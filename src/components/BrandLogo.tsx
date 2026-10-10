@@ -1,6 +1,7 @@
-import { useId } from 'react'
+import { useId, useMemo } from 'react'
 import { APP_NAME } from '../shared/config/app'
 import { SYMBOL_GRID } from './symbolGrid'
+import { getUpcomingLogoPixels, UPCOMING_LOGO_FILL_PATH } from './upcomingLogoPixels'
 import './BrandLogo.css'
 
 interface Props {
@@ -12,6 +13,9 @@ interface Props {
 export function BrandLogo({ className = '', decorative = false, variant = 'compact' }: Props) {
   const viewBox = variant === 'upcoming' ? '0 16 1788 900' : variant === 'mark' ? '640 158 890 386' : variant === 'compact' ? '0 0 2172 724' : '-160 0 2520 724'
   const clipId = useId().replaceAll(':', '')
+  const pixels = useMemo(() => variant === 'upcoming' ? getUpcomingLogoPixels().map((pixel) => (
+    <rect key={pixel.index} className="brand-logo-pixel" x={pixel.x} y={pixel.y} width={SYMBOL_GRID.cellWidth - 2} height={SYMBOL_GRID.cellHeight - 2} fill="#FF5964" fillOpacity={pixel.opacity} style={{ animationDelay: `${pixel.delay}ms` }} />
+  )) : null, [variant])
 
   return (
     <svg className={`brand-logo brand-logo--${variant} ${className}`.trim()} viewBox={viewBox} shapeRendering="geometricPrecision" role={decorative ? undefined : 'img'} aria-hidden={decorative || undefined} aria-label={decorative ? undefined : variant === 'upcoming' ? 'вииииз' : APP_NAME.toLocaleLowerCase('ru-RU')}>
@@ -21,8 +25,8 @@ export function BrandLogo({ className = '', decorative = false, variant = 'compa
         <clipPath id={`${clipId}-i-3`}><rect x="1090" y="158" width="440" height="386" /></clipPath>
         {variant === 'upcoming' && <>
           <clipPath id={`${clipId}-pixel-fill`}>
-            <path d="M620 162.18 693 74.42V479.89L871 265.89V762.82L798 850.58V457.11L620 671.11Z" />
-            <path transform="translate(314 0)" d="M620 162.18 693 74.42V479.89L871 265.89V762.82L798 850.58V457.11L620 671.11Z" />
+            <path d={UPCOMING_LOGO_FILL_PATH} />
+            <path transform="translate(314 0)" d={UPCOMING_LOGO_FILL_PATH} />
           </clipPath>
           <mask id={`${clipId}-guide-lower`} maskUnits="userSpaceOnUse" x="580" y="140" width="240" height="760">
             <g fill="none" stroke="white" strokeWidth="60" strokeLinecap="square" strokeLinejoin="miter">
@@ -61,18 +65,7 @@ export function BrandLogo({ className = '', decorative = false, variant = 'compa
       </g>
       {variant === 'upcoming' ? <>
         <g className="brand-logo-pixel-fill" clipPath={`url(#${clipId}-pixel-fill)`} aria-hidden="true">
-          {Array.from({ length: 26 * 36 }, (_, index) => {
-            const column = index % 26
-            const row = Math.floor(index / 26)
-            const x = column * SYMBOL_GRID.cellWidth
-            const y = row * SYMBOL_GRID.cellHeight
-            const centerX = x < 282 ? 125.5 : 439.5
-            const distance = Math.min(1, Math.hypot((x + 11 - centerX) / 500, (y + 11 - 388) / 388))
-            const intensity = (1 - distance) ** 1.3
-            const seed = (column * 7 + row * 11) % 10
-            const variation = seed >= 8 ? 1.25 : 0.8 + seed * 0.02
-            return <rect key={index} className="brand-logo-pixel" x={620 + x} y={74 + y} width={SYMBOL_GRID.cellWidth - 2} height={SYMBOL_GRID.cellHeight - 2} fill="#FF5964" fillOpacity={0.04 + intensity * variation * 0.76} style={{ animationDelay: `${2400 + Math.round(distance * 420)}ms` }} />
-          })}
+          {pixels}
         </g>
         <g className="brand-logo-incoming-lines" fill="none" stroke="#FF5964" strokeWidth="18" aria-hidden="true">
           <path className="brand-logo-incoming-line" d="M451 888.36L789 482" pathLength="1" />

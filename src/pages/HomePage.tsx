@@ -38,7 +38,11 @@ export function HomePage() {
         if (entry.intersectionRatio < 0.95) return
         played = true
         animations.forEach((animation) => animation.play())
+        void Promise.all(animations.map((animation) => animation.finished)).then(() => {
+          if (upcomingRef.current === section) section.dataset.animate = 'false'
+        }, () => { /* Reduced motion or unmounting may cancel the animations. */ })
         observer?.disconnect()
+        observer = undefined
       }, { threshold: 0.95, rootMargin: '-64px 0px 0px 0px' })
       observer.observe(logo)
     }
