@@ -1,13 +1,20 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Pagination } from '@heroui/react'
-import { ArrowRightLeft, ChevronLeft, ChevronRight, TriangleAlert } from 'lucide-react'
+import { Pagination, Tabs } from '@heroui/react'
+import { ArrowRightLeft, CalendarDays, ChevronLeft, ChevronRight, Hash, ToggleLeft, TriangleAlert, Type } from 'lucide-react'
 import type { ColumnType, DataIssue, DataTable } from '../core/types'
 import { formatTimeValue } from '../core/timeFrequency'
 import { findDuplicateRowIndices } from '../core/dataQuality'
 import { SettingsCheckbox } from './SettingsCheckbox'
+import './DataReview.css'
 
 const typeLabels: Record<ColumnType, string> = { text: 'Текст', number: 'Число', date: 'Дата', boolean: 'Логический' }
 const typeIcons: Record<ColumnType, string> = { text: 'Aa', number: '#', date: '◷', boolean: '◐' }
+const dataTypes = [
+  { id: 'text', icon: Type, hint: 'Названия, категории и свободный текст.' },
+  { id: 'number', icon: Hash, hint: 'Числовые значения для сравнения и расчётов.' },
+  { id: 'date', icon: CalendarDays, hint: 'Даты и периоды для временных рядов.' },
+  { id: 'boolean', icon: ToggleLeft, hint: 'Два значения: да и нет, истина и ложь.' },
+] as const
 
 interface Props {
   table: DataTable
@@ -107,9 +114,14 @@ export function DataReview({ table, types, issues, onRename, onType, onConfigure
 
         <aside className="column-inspector">
           <div className="inspector-heading"><div><h3>{activeColumn}</h3><span>{typeLabels[types[activeColumn]]}</span></div><span className={`inspector-status ${activeSeverity}`} role="img" aria-label={activeSeverityLabel} title={activeSeverityLabel}>{activeSeverity === 'clean' ? '✓' : '!'}</span></div>
-          <div className="inspector-section"><label>Название<input defaultValue={activeColumn} key={activeColumn} onBlur={(event) => rename(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}/></label><label>Тип данных<select value={types[activeColumn]} onChange={(event) => onType(activeColumn, event.target.value as ColumnType)}>{Object.entries(typeLabels).map(([value, label]) => <option value={value} key={value}>{label}</option>)}</select></label></div>
+          <div className="inspector-section"><label>Название<input defaultValue={activeColumn} key={activeColumn} onBlur={(event) => rename(event.target.value)} onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}/></label><section className="column-type-picker" aria-label="Тип данных"><div className="column-type-heading"><span>Тип данных</span><strong aria-live="polite">{typeLabels[types[activeColumn]]}</strong></div>
+            <Tabs className="settings-tabs column-type-tabs" selectedKey={types[activeColumn] ?? 'text'} onSelectionChange={(key) => { if (key !== types[activeColumn]) onType(activeColumn, String(key) as ColumnType) }}>
+              <Tabs.ListContainer><Tabs.List aria-label="Тип данных столбца">{dataTypes.map(({ id, icon: Icon }) => <Tabs.Tab id={id} key={id}><Tabs.Indicator/><span title={typeLabels[id]} aria-hidden="true"><Icon aria-hidden="true" size={18}/></span><span className="sr-only">{typeLabels[id]}</span></Tabs.Tab>)}</Tabs.List></Tabs.ListContainer>
+              {dataTypes.map(({ id, hint }) => <Tabs.Panel id={id} key={id}><p className="column-type-description">{hint}</p></Tabs.Panel>)}
+            </Tabs>
+          </section></div>
 
-          {types[activeColumn] === 'date' && <div className="inspector-section date-settings"><div className="inspector-section-title"><span>Временные данные</span>{timeProfile && <b>{timeProfile.confidence}%</b>}</div>{timeProfile && <div className="frequency-card"><span>◷</span><div><strong>{timeProfile.label}</strong><small>Периодичность ряда</small></div></div>}<button className="date-format-button" onClick={() => onConfigureDate(activeColumn)}><span>⌘</span><div><strong>Формат даты</strong><small>{table.dateRules?.[activeColumn]?.format ?? normalization?.format ?? 'Определён автоматически'}</small></div><b>Настроить →</b></button></div>}
+          {types[activeColumn] === 'date' && <div className="inspector-section date-settings"><div className="inspector-section-title"><span>Временные данные</span>{timeProfile && <b>{timeProfile.confidence}%</b>}</div>{timeProfile && <div className="frequency-card"><span>Периодичность</span><strong>{timeProfile.label}</strong></div>}<button className="date-format-button" onClick={() => onConfigureDate(activeColumn)}><span><CalendarDays size={18} aria-hidden="true"/></span><div><strong>Формат даты</strong><small>{table.dateRules?.[activeColumn]?.format ?? 'Распознан автоматически'}</small></div><ChevronRight size={18} aria-hidden="true"/></button></div>}
 
           <div className="inspector-section"><div className="inspector-section-title"><span>Качество данных</span></div><div className="column-stats"><div><strong>{table.rows.length - missingCount}</strong><small>заполнено</small></div><div className={missingCount ? 'has-missing' : ''}><strong>{missingCount}</strong><small>пропусков</small></div><div><strong>{uniqueCount}</strong><small>уникальных</small></div></div></div>
 

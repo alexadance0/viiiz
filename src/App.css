@@ -2672,3 +2672,12 @@
 .logical-canvas .direct-label-handle{border-color:var(--canvas-ui-ink)}
 .logical-canvas .direct-label-handle:focus-visible{outline-color:var(--canvas-ui-ink)}
 .annotation-placement-overlay line,.annotation-placement-overlay rect{stroke:var(--canvas-ui-ink)}
+
+/* Keep data-step navigation visible while the review content scrolls. */
+.app-shell--data{display:flex;flex-direction:column;height:100dvh;min-height:0;overflow:hidden}
+.app-shell--data>.topbar,.app-shell--data>.stepper{flex-shrink:0}
+.app-shell--data>.data-step{display:flex;flex-direction:column;flex:1;min-height:0;width:100%;margin:0 auto;padding-bottom:0;overflow:hidden}
+.data-step-content{flex:1;min-height:0;overflow:auto;padding-bottom:16px}
+.data-step>.step-footer{flex-shrink:0;gap:12px;margin-top:0;padding:12px 0;border-top:1px solid var(--line);background:var(--paper)}
+.data-step>.step-footer .button{min-height:44px}
+@media(max-width:600px){.data-step>.step-footer{gap:8px}.data-step>.step-footer .button{padding:10px;font-size:12px}}
