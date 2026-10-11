@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
+import { applyCanvasTheme } from '../src/core/chartTextStyle'
 import { createDefaultChartConfig } from '../src/entities/chart/model/defaultChartConfig'
 import { parseProject, serializeProject, type EditorProject } from '../src/features/projects/project'
 
@@ -110,4 +111,61 @@ test('file opening remains available when browser storage is unavailable and fit
   expect(brand!.x + brand!.width).toBeLessThanOrEqual(projectButton!.x)
   expect(exportButton!.x + exportButton!.width).toBeLessThanOrEqual(320)
   await page.screenshot({ path: 'output/project-editor-mobile.png' })
+})
+
+
+test('project and export menus close each other for pointer and keyboard on desktop and mobile', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/editor')
+  await openProject(page, fixture())
+  const project = page.locator('.project-menu'), exports = page.locator('.export-menu')
+  for (const width of [1280, 320]) {
+    await page.setViewportSize({ width, height: 844 })
+    await project.locator('summary').click()
+    await expect(project).toHaveJSProperty('open', true)
+    await exports.locator('summary').click()
+    await expect(exports).toHaveJSProperty('open', true)
+    await expect(project).toHaveJSProperty('open', false)
+    await project.locator('summary').press('Enter')
+    await expect(project).toHaveJSProperty('open', true)
+    await expect(exports).toHaveJSProperty('open', false)
+    await project.locator('summary').press('Enter')
+    await expect(project).toHaveJSProperty('open', false)
+  }
+})
+
+test('chart switches preserve dark surfaces and individually customized axis text colors', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const project = fixture()
+  project.config = applyCanvasTheme(project.config, 'dark')
+  project.config.xAxisLabelText = { ...project.config.xAxisLabelText!, color: '#aaddff' }
+  project.config.yAxisLabelText = { ...project.config.yAxisLabelText!, color: '#ffddaa' }
+  project.config.legendText = { ...project.config.legendText, color: '#ffccee' }
+  await page.goto('/editor')
+  await openProject(page, project)
+  for (const label of ['Столбцы', 'Линейчатая', 'Тепловая карта', 'Линия']) {
+    await page.getByRole('navigation', { name: 'Этапы создания графика' }).getByRole('button', { name: /Тип графика/ }).click()
+    await page.locator('.chart-choice-grid button').filter({ has: page.locator('b').filter({ hasText: new RegExp(`^${label}$`) }) }).click()
+    await expect(page.locator('.chart-canvas-shell')).toHaveAttribute('data-render-status', 'settled')
+    await expect(page.locator('.chart-canvas svg text[fill="#aaddff"]').first()).toBeVisible()
+    await expect(page.locator('.chart-canvas svg text[fill="#ffddaa"]').first()).toBeVisible()
+    await page.getByRole('button', { name: /Настроить оформление/ }).click()
+    const saved = await downloadProject(page)
+    expect(saved.config.canvasTheme).toBe('dark')
+    expect(saved.config.canvasBackground).toBe('#151922')
+    expect(saved.config.axisLineColor).toBe(project.config.axisLineColor)
+    expect(saved.config.gridColor).toBe(project.config.gridColor)
+    expect(saved.config.legendText.color).toBe('#ffccee')
+    expect(saved.config.treemapGroupText?.color).toBe('#f4f4f5')
+    expect(saved.config.directLabelText?.color).toBe('#f4f4f5')
+  }
+  await page.locator('.export-menu > summary').click()
+  const pending = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Скачать SVG', exact: true }).click()
+  const svg = await readFile((await (await pending).path())!, 'utf8')
+  expect(svg).toContain('#151922')
+  expect(svg).toContain('#aaddff')
+  expect(svg).toContain('#ffddaa')
+  await page.screenshot({ path: 'output/dark-chart-after-switch.png' })
 })

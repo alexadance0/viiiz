@@ -2,6 +2,7 @@ import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it } from 'vitest'
 import App, { resetChartPresentation, chartModeDefaults, chartModeState, compatibleMeasureSelection, designChangeKey, moveTreemapItem, rememberDataSelection, shouldHideXAxisTitle } from './App'
+import { applyCanvasTheme, canvasThemeColors } from './core/chartTextStyle'
 import { chartRegistry } from './core/chartRegistry'
 import { createDefaultChartConfig } from './entities/chart/model/defaultChartConfig'
 import { chartTransitionMode } from './components/ChartCanvas'
@@ -38,12 +39,39 @@ describe('editor startup', () => {
     expect(chartModeState(customized)).toMatchObject({ showValues: true, showLegend: true, showVerticalGrid: true })
   })
 
-  it('resets the entire chart presentation while retaining the document and mapping', () => {
+  it('resets chart layout and marks while retaining the document and mapping', () => {
     const previous = { ...createDefaultChartConfig(), kind: 'marimekko' as const, title: 'Мой график', canvasWidth: 1200, distributionGroupField: 'region', yFields: ['a', 'b'], xAxisLabelRotate: 0 as const, xAxisLabelOverflow: 'wrap' as const, showValues: true, showLegend: true, showVerticalGrid: true, yAxisPosition: 'right' as const, legendPosition: 'right' as const, yAxisMin: 10, elementStyles: { a: { color: '#ffffff' } }, butterflyCategoryPosition: 'right' as const }
     const next = resetChartPresentation(previous)
     expect(next).toMatchObject({ title: 'Мой график', canvasWidth: 1200, distributionGroupField: 'region', yFields: ['a', 'b'], xAxisLabelRotate: 'auto', xAxisLabelOverflow: 'auto', showValues: false, showLegend: false, showVerticalGrid: false, yAxisPosition: 'left', legendPosition: 'top', yAxisMin: null, elementStyles: {} })
     expect(next.butterflyCategoryPosition).toBeUndefined()
     expect(previous.showValues).toBe(true)
+  })
+
+  it.each(['light', 'dark'] as const)('keeps %s canvas colors when resetting for another chart type', (theme) => {
+    const previous = applyCanvasTheme(createDefaultChartConfig(), theme)
+    const next = resetChartPresentation(previous)
+    expect(next.canvasTheme).toBe(theme)
+    expect(next.canvasBackground).toBe(canvasThemeColors[theme].background)
+    expect(next.axisLineColor).toBe(previous.axisLineColor)
+    expect(next.gridColor).toBe(previous.gridColor)
+    for (const key of ['axisTitleText', 'axisLabelText', 'xAxisTitleText', 'yAxisTitleText', 'xAxisLabelText', 'yAxisLabelText', 'legendText', 'valueText', 'directLabelText', 'waffleUnitLegendText', 'treemapGroupText', 'treemapLeafText'] as const) {
+      expect(next[key]?.color, key).toBe(canvasThemeColors[theme].text)
+    }
+    expect(next.noteText.color).toBe(canvasThemeColors[theme].muted)
+  })
+
+  it('keeps individual text colors and shared fallbacks while resetting chart typography', () => {
+    const previous = createDefaultChartConfig()
+    previous.xAxisLabelText = { ...previous.axisLabelText, color: '#aaddff', size: 36 }
+    previous.yAxisLabelText = undefined
+    previous.axisLabelText = { ...previous.axisLabelText, color: '#ccffaa' }
+    previous.directLabelText = { ...previous.legendText, color: '#ffccee' }
+    const next = resetChartPresentation(previous)
+    expect(next.xAxisLabelText?.color).toBe('#aaddff')
+    expect(next.xAxisLabelText?.size).toBe(createDefaultChartConfig().xAxisLabelText?.size)
+    expect(next.yAxisLabelText?.color).toBe('#ccffaa')
+    expect(next.directLabelText?.color).toBe('#ffccee')
+    expect(previous.xAxisLabelText.size).toBe(36)
   })
 
   it('hides date-axis titles before a non-scatter chart is first rendered', () => {

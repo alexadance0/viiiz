@@ -108,11 +108,12 @@ export const chartModeDefaults = (kind: ChartKind): ChartModeState => ({
   ...(kind === 'heatmap' ? { showYAxisTitle: false } : {}),
   ...(isMapChart(kind) || kind === 'treemap' || kind === 'sankey' ? { showXAxisTitle: false, showYAxisTitle: false, showXAxisLine: false, showYAxisLine: false, showXTicks: false, showYTicks: false, showHorizontalGrid: false, showVerticalGrid: false, showValues: !isMapChart(kind), showLegend: false, showDirectLabels: false } : {}),
 })
-// A chart switch keeps the document and data, but starts a fresh visual setup.
+// A chart switch keeps document colors while resetting chart-specific layout and marks.
 export function resetChartPresentation(previous: ChartConfig): ChartConfig {
   const next = createDefaultChartConfig()
   const documentKeys = [
-    'canvasPreset', 'canvasWidth', 'canvasHeight', 'canvasBackground', 'autoFitCanvas',
+    'canvasPreset', 'canvasWidth', 'canvasHeight', 'canvasBackground', 'canvasTheme', 'autoFitCanvas',
+    'axisLineColor', 'gridColor', 'zeroLineColor',
     'canvasMarginTop', 'canvasMarginRight', 'canvasMarginBottom', 'canvasMarginLeft',
     'title', 'subtitle', 'note', 'source', 'titleHtml', 'subtitleHtml', 'noteHtml', 'sourceHtml',
     'titleText', 'subtitleText', 'noteText', 'sourceText', 'showTitle', 'showSubtitle', 'showNote', 'showSource',
@@ -120,7 +121,17 @@ export function resetChartPresentation(previous: ChartConfig): ChartConfig {
     'palette', 'paletteName', 'paletteBaseColor', 'paletteGradientColors', 'paletteGradientSteps', 'paletteReversed', 'color', 'customFonts',
     'xField', 'yField', 'yFields', 'seriesField', 'preferredDataSelection', 'aggregation', 'distributionGroupField',
   ] as const
-  return { ...next, ...Object.fromEntries(documentKeys.map((key) => [key, previous[key]])), xAxisTitle: previous.xField, yAxisTitle: previous.yField } as ChartConfig
+  const textColors = [
+    ['axisTitleText', 'axisTitleText'], ['axisLabelText', 'axisLabelText'],
+    ['xAxisTitleText', 'axisTitleText'], ['yAxisTitleText', 'axisTitleText'],
+    ['xAxisLabelText', 'axisLabelText'], ['yAxisLabelText', 'axisLabelText'],
+    ['legendText', 'legendText'], ['valueText', 'valueText'], ['directLabelText', 'legendText'],
+    ['waffleUnitLegendText', 'legendText'], ['treemapGroupText', 'valueText'], ['treemapLeafText', 'valueText'],
+  ] as const
+  const styles = Object.fromEntries(textColors.map(([key, fallback]) => [key, {
+    ...(next[key] ?? next[fallback]), color: (previous[key] ?? previous[fallback]).color,
+  }]))
+  return { ...next, ...Object.fromEntries(documentKeys.map((key) => [key, previous[key]])), ...styles, xAxisTitle: previous.xField, yAxisTitle: previous.yField } as ChartConfig
 }
 export const shouldHideXAxisTitle = (kind: ChartKind, xFieldType: ColumnType | undefined) => xFieldType === 'date' && !isScatterChart(kind)
 export const compatibleMeasureSelection = (selected: string[], available: string[], fallback: string) => {
