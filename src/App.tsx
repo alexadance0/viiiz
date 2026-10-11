@@ -264,8 +264,8 @@ function App() {
   useEffect(() => { if (selectedAnnotation || selectedDecoration) setSettingsCategory('annotations') }, [selectedAnnotation, selectedDecoration])
   const moveTreemapElement = (source: ChartElementSelection, target: ChartElementSelection, placement: 'before' | 'after') => {
     setConfig((current) => {
-      if (source.key.startsWith('treemap-group:')) {
-        const groups = valueLabels.filter((item) => item.key.startsWith('treemap-group:')).map((item) => item.seriesName)
+      if (!current.treemapSubcategoryField || source.key.startsWith('treemap-group:')) {
+        const groups = valueLabels.filter((item) => !current.treemapSubcategoryField || item.key.startsWith('treemap-group:')).map((item) => item.seriesName)
         return { ...current, treemapGroupOrder: moveTreemapItem(groups, source.seriesName, target.seriesName, placement) }
       }
       const leaves = valueLabels.filter((item) => !item.key.startsWith('treemap-group:') && item.seriesName === source.seriesName).map((item) => item.label ?? item.category)

@@ -974,18 +974,20 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       if (nativeSelectionHits.length) {
         // Hit targets stay above focused marks so hover cannot change the target mid-click.
         const hits = nativeSelectionHits.map((hit, index) => ({ id: `native-selection-hit-${index}`, selectionKey: hit.info.elementKey, selectionTarget: hit.info.selectionTarget, type: hit.points ? 'polygon' : 'rect', z: hit.info.selectionTarget === 'value-label' ? 3201 : 3200, cursor: 'pointer', shape: hit.points ? { points: hit.points } : hit.rect, onmouseover: () => {
+          if (treemapDrag.current?.moved) return
           if (!hit.info.sourceSeriesName || hit.info.selectionTarget === 'category-label' || hit.info.selectionTarget === 'guide') return
           hoveredSeriesRef.current = hit.info.sourceSeriesName; updateActiveTooltip(hit.info.sourceSeriesName); setHoveredSeriesName(hit.info.sourceSeriesName); setHoveredElementKey(hit.info.elementKey)
           const series = (option.series ?? []) as Array<{ interactionLayer?: string; tooltip?: { show?: boolean }; data?: Array<{ elementKey?: string } | null> }>
           const seriesIndex = series.findIndex((item) => item.interactionLayer !== 'hit' && item.tooltip?.show !== false && item.data?.some((point) => point?.elementKey === hit.info.elementKey))
           if (seriesIndex >= 0) instance.dispatchAction({ type: 'showTip', seriesIndex, dataIndex: series[seriesIndex].data!.findIndex((point) => point?.elementKey === hit.info.elementKey) })
-        }, onmouseout: () => { hoveredSeriesRef.current = null; updateActiveTooltip(null); setHoveredSeriesName(null); setHoveredElementKey(null) }, style: { fill: 'rgba(0,0,0,0)' }, onmousedown: (event: { offsetX?: number; offsetY?: number }) => {
+        }, onmouseout: () => { if (treemapDrag.current?.moved) return; hoveredSeriesRef.current = null; updateActiveTooltip(null); setHoveredSeriesName(null); setHoveredElementKey(null) }, style: { fill: 'rgba(0,0,0,0)' }, onmousedown: (event: { offsetX?: number; offsetY?: number }) => {
           const point = hit.info, seriesName = point.sourceSeriesName
           if (plotKind !== 'treemap') return
           const group = { key: `treemap-group:${seriesName}`, seriesName, category: seriesName, value: '', label: seriesName, target: 'value-label' } satisfies ChartElementSelection
           const leaf = { key: point.elementKey, seriesName, category: point.displayCategory, value: point.displayValue, label: point.displayLabel } satisfies ChartElementSelection
-          const source = selectionRef.current.selectedElementKey === point.elementKey ? leaf : group
-          treemapDrag.current = { source, click: selectionRef.current.selectedTreemapSeriesName === seriesName ? leaf : group, start: [Number(event.offsetX ?? 0), Number(event.offsetY ?? 0)], moved: false }
+          const source = !config.treemapSubcategoryField || selectionRef.current.selectedElementKey === point.elementKey ? leaf : group
+          suppressTreemapClick.current = false
+          treemapDrag.current = { source, click: !config.treemapSubcategoryField || selectionRef.current.selectedTreemapSeriesName === seriesName ? leaf : group, start: [Number(event.offsetX ?? 0), Number(event.offsetY ?? 0)], moved: false }
         }, onclick: () => {
           const point = hit.info, seriesName = point.sourceSeriesName
           if (plotKind === 'treemap') return
@@ -1116,6 +1118,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         }
       }
       const hoverHandler = (params: unknown) => {
+        if (treemapDrag.current?.moved) return
         const event = params as { componentType?: string; targetType?: string; seriesName?: string; event?: { offsetX?: number; offsetY?: number }; data?: { elementKey?: string; sourceSeriesName?: string; directLegendLabel?: boolean; selectionTarget?: ChartElementSelection['target'] } }
         if (event.componentType === 'legend' || event.targetType === 'endLabel' || event.data?.directLegendLabel || event.data?.selectionTarget === 'guide') { leaveChart(); return }
         const nearby = event.seriesName?.startsWith('__hit__:') && event.event ? nearestPoint(pointHits.current, Number(event.event.offsetX), Number(event.event.offsetY)) : undefined
@@ -1152,7 +1155,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         if (!layer) return
         const preview = treemapDragPreview.current ?? Object.assign(document.createElement('div'), { className: 'treemap-drag-preview' })
         if (!preview.parentElement) layer.append(preview)
-        preview.textContent = label
+        if (preview.textContent !== label) preview.textContent = label
         preview.style.transform = `translate(${x + 12}px, ${y + 12}px)`
         treemapDragPreview.current = preview
       }
@@ -1173,50 +1176,79 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       const updateTreemapDropTarget = (x: number, y: number) => {
         const drag = treemapDrag.current
         if (!drag?.moved) return
-        const hits = nativeTreemapHits.current
-        const leaves = hits.filter((hit) => !hit.info.elementKey.startsWith('treemap-group:'))
-        const hit = leaves.filter(({ rect }) => x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height).sort((left, right) => left.rect.width * left.rect.height - right.rect.width * right.rect.height)[0]
-        if (!hit) return
         const sourceIsGroup = drag.source.key.startsWith('treemap-group:')
-        const category = hit.info.sourceSeriesName
-        const targetHit = sourceIsGroup ? hits.find((candidate) => candidate.info.elementKey === `treemap-group:${category}`) : hit
-        if (!targetHit || targetHit.info.elementKey === drag.source.key || !sourceIsGroup && category !== drag.source.seriesName) return
+        const targetHit = nativeTreemapHits.current.find(({ rect, info }) =>
+          info.elementKey.startsWith('treemap-group:') === sourceIsGroup &&
+          x >= rect.x && x <= rect.x + rect.width && y >= rect.y && y <= rect.y + rect.height)
+        if (!targetHit || targetHit.info.elementKey === drag.source.key || config.treemapSubcategoryField && !sourceIsGroup && targetHit.info.sourceSeriesName !== drag.source.seriesName) {
+          drag.target = undefined; drag.placement = undefined; drag.signature = undefined
+          treemapDropIndicator.current?.remove(); treemapDropIndicator.current = null
+          return
+        }
         const rect = { left: targetHit.rect.x, top: targetHit.rect.y, width: targetHit.rect.width, height: targetHit.rect.height }
         const horizontalSplit = rect.width >= rect.height
         const placement: 'before' | 'after' = horizontalSplit ? x < rect.left + rect.width / 2 ? 'before' : 'after' : y < rect.top + rect.height / 2 ? 'before' : 'after'
-        showTreemapIndicator(horizontalSplit ? { left: placement === 'before' ? rect.left : rect.left + rect.width, top: rect.top, width: 3, height: rect.height } : { left: rect.left, top: placement === 'before' ? rect.top : rect.top + rect.height, width: rect.width, height: 3 })
-        const target: ChartElementSelection = { key: targetHit.info.elementKey, seriesName: category, category: targetHit.info.displayCategory, value: targetHit.info.displayValue, label: targetHit.info.displayLabel }
+        const target: ChartElementSelection = { key: targetHit.info.elementKey, seriesName: targetHit.info.sourceSeriesName, category: targetHit.info.displayCategory, value: targetHit.info.displayValue, label: targetHit.info.displayLabel }
         const signature = `${target.key}:${placement}`
         if (drag.signature === signature) return
+        showTreemapIndicator(horizontalSplit ? { left: placement === 'before' ? rect.left : rect.left + rect.width, top: rect.top, width: 3, height: rect.height } : { left: rect.left, top: placement === 'before' ? rect.top : rect.top + rect.height, width: rect.width, height: 3 })
+        treemapDropIndicator.current!.dataset.target = target.key
+        treemapDropIndicator.current!.dataset.placement = placement
         drag.target = target; drag.placement = placement; drag.signature = signature
-        sendTreemapMove(drag.source, target, placement)
       }
-      const treemapMove = (event: { offsetX?: number; offsetY?: number }) => {
+      const treemapMove = (x: number, y: number) => {
         const drag = treemapDrag.current
         if (!drag) return
-        const x = Number(event.offsetX ?? 0), y = Number(event.offsetY ?? 0)
-        const distance = Math.hypot(x - drag.start[0], y - drag.start[1])
-        if (distance > 6) {
-          instance.dispatchAction({ type: 'hideTip' })
+        if (!drag.moved) {
+          if (Math.hypot(x - drag.start[0], y - drag.start[1]) <= 6) return
           drag.moved = true
+          leaveChart()
           renderer.setCursorStyle('grabbing')
-          showTreemapPreview(x, y, drag.source.label ?? drag.source.seriesName)
-          updateTreemapDropTarget(x, y)
         }
+        showTreemapPreview(x, y, drag.source.label ?? drag.source.seriesName)
+        updateTreemapDropTarget(x, y)
       }
-      const finishTreemapDrag = () => {
-        const drag = treemapDrag.current
-        if (!drag) return
+      let dragFrame: number | undefined
+      let pendingPoint: [number, number] | undefined
+      const pointerPosition = (event: PointerEvent): [number, number] | undefined => {
+        const element = container.current, rect = element?.getBoundingClientRect()
+        if (!rect?.width || !rect.height) return undefined
+        return [(event.clientX - rect.left) * instance.getWidth() / rect.width, (event.clientY - rect.top) * instance.getHeight() / rect.height]
+      }
+      const pointerMove = (event: PointerEvent) => {
+        if (!treemapDrag.current) return
+        pendingPoint = pointerPosition(event)
+        if (dragFrame == null) dragFrame = requestAnimationFrame(() => {
+          dragFrame = undefined
+          if (pendingPoint) treemapMove(...pendingPoint)
+          pendingPoint = undefined
+        })
+      }
+      const finishTreemapDrag = (event: PointerEvent) => {
+        if (!treemapDrag.current) return
+        if (dragFrame != null) cancelAnimationFrame(dragFrame)
+        dragFrame = undefined; pendingPoint = undefined
+        const position = pointerPosition(event)
+        if (position) treemapMove(...position)
+        const drag = treemapDrag.current!
         treemapDrag.current = null
         renderer.setCursorStyle('default')
         clearTreemapDragVisuals()
-        if (!drag.moved) {
-          suppressTreemapClick.current = true
-          selectElement(drag.click)
-          return
-        }
         suppressTreemapClick.current = true
+        if (!drag.moved) { selectElement(drag.click); return }
+        // Commit once on release so the indicator's target cannot move underneath it.
+        if (drag.target && drag.placement) sendTreemapMove(drag.source, drag.target, drag.placement)
       }
+      const cancelTreemapDrag = () => {
+        if (!treemapDrag.current) return
+        suppressTreemapClick.current = true
+        treemapDrag.current = null
+        if (dragFrame != null) cancelAnimationFrame(dragFrame)
+        dragFrame = undefined; pendingPoint = undefined
+        renderer.setCursorStyle('default')
+        clearTreemapDragVisuals()
+      }
+      const cancelOnEscape = (event: KeyboardEvent) => { if (event.key === 'Escape') cancelTreemapDrag() }
       instance.on('click', handler)
       instance.on('mouseover', hoverHandler)
       instance.on('globalout', leaveChart)
@@ -1224,9 +1256,12 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       instance.on('legendselectchanged', legendHandler)
       renderer.on('click', nativeGuideHandler)
       renderer.on('click', backgroundHandler)
-      renderer.on('mousemove', treemapMove)
+      window.addEventListener('pointermove', pointerMove, { passive: true })
+      window.addEventListener('pointerup', finishTreemapDrag)
+      window.addEventListener('pointercancel', cancelTreemapDrag)
+      window.addEventListener('blur', cancelTreemapDrag)
+      window.addEventListener('keydown', cancelOnEscape)
       renderer.on('mousemove', tooltipMove)
-      renderer.on('mouseup', finishTreemapDrag)
       return () => {
         if (!instance.isDisposed()) {
           instance.off('click', handler)
@@ -1237,9 +1272,13 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         }
         renderer.off('click', nativeGuideHandler)
         renderer.off('click', backgroundHandler)
-        renderer.off('mousemove', treemapMove)
+        window.removeEventListener('pointermove', pointerMove)
+        window.removeEventListener('pointerup', finishTreemapDrag)
+        window.removeEventListener('pointercancel', cancelTreemapDrag)
+        window.removeEventListener('blur', cancelTreemapDrag)
+        window.removeEventListener('keydown', cancelOnEscape)
+        if (dragFrame != null) cancelAnimationFrame(dragFrame)
         renderer.off('mousemove', tooltipMove)
-        renderer.off('mouseup', finishTreemapDrag)
         if (!treemapDrag.current) clearTreemapDragVisuals()
       }
     }, [activeCategoryLabel?.axis, activeCategoryLabel?.category, config, onAnnotationSelect, onClearSettingsFocus, onSelect, onSeriesSelect, onSettingsFocus, onTreemapMove, readyKind, renderedPlotKind, selectedElementKey, selectedSeriesName, selectedSettingsSection, selectedTreemapSeriesName, table, selectElement])

@@ -36,7 +36,8 @@ export function resolveNativeTreemapScene(scene: NativeTreemapChartScene): Resol
   const fake = nonCartesianFrame(scene)
 
   const base = resolveNativeCartesianScene(fake)
-  const rects: Record<string, Rect> = {}; tile(scene.plot.nodes, base.geometry.plot, scene.plot.groupGap, rects)
+  const categoryGap = scene.plot.nodes.some((node) => node.role === 'group') ? scene.plot.groupGap : scene.plot.leafGap
+  const rects: Record<string, Rect> = {}; tile(scene.plot.nodes, base.geometry.plot, categoryGap, rects)
   const nodes: ResolvedTreemapGeometry['nodes'] = {}
   for (const group of scene.plot.nodes) {
     const groupRect = rects[group.id]
@@ -44,10 +45,20 @@ export function resolveNativeTreemapScene(scene: NativeTreemapChartScene): Resol
     const groupLabel = group.role === 'group' ? fittedLabel(group, groupRect) : undefined
     nodes[group.id] = { rect: groupRect, ...(groupLabel ? { labelRect: groupLabel.rect, labelText: groupLabel.text, fontSize: groupLabel.fontSize, lineHeight: groupLabel.lineHeight } : {}) }
     if (!group.children.length) { if (!groupLabel) { const label = fittedLabel(group, groupRect); if (label) Object.assign(nodes[group.id], { labelRect: label.rect, labelText: label.text, fontSize: label.fontSize, lineHeight: label.lineHeight }) } continue }
-    const reserved = groupLabel ? groupLabel.rect.height : 0
-    const childRect = groupLabel && group.label.position.startsWith('bottom') ? { ...groupRect, height: Math.max(0, groupRect.height - reserved) } : groupLabel && !group.label.position.startsWith('center') ? { x: groupRect.x, y: groupRect.y + reserved, width: groupRect.width, height: Math.max(0, groupRect.height - reserved) } : groupRect
-    const childRects: Record<string, Rect> = {}; tile(group.children, childRect, scene.plot.leafGap, childRects)
-    for (const leaf of group.children) { const rect = childRects[leaf.id]; if (!rect) continue; const label = fittedLabel(leaf, rect); nodes[leaf.id] = { rect, ...(label ? { labelRect: label.rect, labelText: label.text, fontSize: label.fontSize, lineHeight: label.lineHeight } : {}) } }
+    // Cancel the inset on outer edges so only internal separators get the leaf gap.
+    const childRects: Record<string, Rect> = {}; tile(group.children, inset(groupRect, -scene.plot.leafGap / 2), scene.plot.leafGap, childRects)
+    for (const leaf of group.children) {
+      const rect = childRects[leaf.id]; if (!rect) continue
+      let labelArea = rect
+      if (groupLabel && rect.y < groupLabel.rect.y + groupLabel.rect.height && rect.y + rect.height > groupLabel.rect.y) {
+        // Only move child text out of the heading; the blocks keep their full area.
+        const top = { ...rect, height: Math.max(0, groupLabel.rect.y - rect.y) }
+        const bottom = { ...rect, y: groupLabel.rect.y + groupLabel.rect.height, height: Math.max(0, rect.y + rect.height - groupLabel.rect.y - groupLabel.rect.height) }
+        labelArea = top.height > bottom.height ? top : bottom
+      }
+      const label = fittedLabel(leaf, labelArea)
+      nodes[leaf.id] = { rect, ...(label ? { labelRect: label.rect, labelText: label.text, fontSize: label.fontSize, lineHeight: label.lineHeight } : {}) }
+    }
   }
   return { ...scene, resolvedReservations: base.resolvedReservations, geometry: { ...base.geometry, elements: { ...base.geometry.elements, ...Object.fromEntries(Object.entries(nodes).map(([id, item]) => [id, item.rect])) }, treemap: { nodes } } }
 }
