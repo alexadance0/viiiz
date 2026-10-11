@@ -5,7 +5,7 @@ import './ChartGallerySection.css'
 type PreviewKind = 'bar' | 'line' | 'area' | 'scatter' | 'lollipop' | 'heatmap' | 'bubble' | 'slope' | 'boxplot'
 type Preview = { title: string; note: string; kind: PreviewKind; color: string; image: string; fullSize?: boolean }
 
-const columns: Preview[][] = [
+const rows: Preview[][] = [
   [
     { title: 'Столбчатый', note: 'Сравнение категорий', kind: 'bar', color: '#18aeda', image: '/chart-gallery/01.png' },
     { title: 'Линейный', note: 'Динамика во времени', kind: 'line', color: '#1677a6', image: '/chart-gallery/02.png' },
@@ -29,15 +29,22 @@ const columns: Preview[][] = [
   ],
 ]
 
-export const galleryPreviews = columns.flat()
+export const galleryPreviews = rows.flat()
 
 export function ChartGallerySection() {
   return (
     <section className="chart-gallery-section" id="chart-types" aria-label="Примеры графиков">
-      <div className="chart-gallery-columns">
-        {columns.map((items, columnIndex) => (
-          <div className={`chart-marquee ${columnIndex === 1 ? 'is-reverse' : ''}`} key={columnIndex}>
-            <div className="chart-marquee-track" style={{ '--gallery-duration': `${32 + columnIndex * 4}s` } as CSSProperties}>
+      <div className="chart-gallery-copy">
+        <h2 id="chart-gallery-title">
+          <span className="chart-gallery-title-line">Найдется график</span><br/>
+          <span className="chart-gallery-title-line">для любой истории</span>
+        </h2>
+        <Link className="site-button dark chart-gallery-cta" to="/editor">Создай свой график</Link>
+      </div>
+      <div className="chart-gallery-rows">
+        {rows.map((items, rowIndex) => (
+          <div className={`chart-marquee ${rowIndex === 1 ? 'is-reverse' : ''}`} key={rowIndex}>
+            <div className="chart-marquee-track" style={{ '--gallery-duration': `${32 + rowIndex * 4}s` } as CSSProperties}>
               {[0, 1].map((copy) => (
                 <div className="chart-marquee-group" aria-hidden={copy === 1} inert={copy === 1} key={copy}>
                   {items.map((item) => <ChartPreview {...item} key={`${copy}-${item.title}`} />)}
@@ -47,13 +54,7 @@ export function ChartGallerySection() {
           </div>
         ))}
       </div>
-      <div className="chart-gallery-copy">
-        <h2 id="chart-gallery-title">
-          <span className="chart-gallery-title-line" data-mask="Найдется график">Найдется график</span><br/>
-          <span className="chart-gallery-title-line" data-mask="для любой истории">для любой истории</span>
-        </h2>
-        <Link className="site-button dark chart-gallery-cta" to="/editor">Создай свой график</Link>
-      </div>
+
     </section>
   )
 }

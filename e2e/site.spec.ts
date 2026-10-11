@@ -96,7 +96,7 @@ test('gallery page exposes examples and animated navigation states', async ({ pa
     await expect(link.locator('img')).toHaveCSS('object-fit', 'contain')
   }
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
-  await expect(navigation.getByRole('link')).toHaveCount(2)
+  await expect(navigation.getByRole('link')).toHaveCount(3)
   const galleryLink = navigation.getByRole('link', { name: 'Галерея' })
   const blogLink = navigation.getByRole('link', { name: 'Блог' })
   await expect(galleryLink).toHaveClass(/active/)
@@ -105,10 +105,13 @@ test('gallery page exposes examples and animated navigation states', async ({ pa
   await blogLink.hover()
   await expect(blogLink).toHaveCSS('color', 'rgb(224, 51, 171)')
   await expect.poll(() => blogLink.evaluate((element) => getComputedStyle(element, '::after').transform)).toContain('1, 0, 0, 1')
+  const projectsLink = navigation.getByRole('link', { name: 'Мои проекты', exact: true })
+  await projectsLink.hover()
+  await expect(projectsLink).toHaveCSS('color', 'rgb(52, 84, 245)')
   await expect(page.getByRole('link', { name: 'Поддержать проект' })).toBeVisible()
 })
 
-test('blog replaces projects and keeps the editorial card grid responsive', async ({ page }) => {
+test('blog keeps the editorial card grid responsive and projects remain accessible', async ({ page }) => {
   await page.goto('/blog')
 
   await expect(page.getByRole('heading', { name: 'Блог', level: 1 })).toBeVisible()
@@ -152,7 +155,7 @@ test('blog replaces projects and keeps the editorial card grid responsive', asyn
   await uploads.first().setInputFiles('public/favicon.svg')
   await expect(page.locator('.blog-card').first().locator('img')).toBeVisible()
 
-  await page.goto('/projects')
-  await expect(page).toHaveURL('/')
-  await expect(page.getByText('Мои проекты', { exact: true })).toHaveCount(0)
+  await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Мои проекты', exact: true }).click()
+  await expect(page).toHaveURL('/projects')
+  await expect(page.getByRole('heading', { name: 'Мои проекты', exact: true })).toBeVisible()
 })

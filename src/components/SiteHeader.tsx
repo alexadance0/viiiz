@@ -11,6 +11,7 @@ export function SiteHeader() {
     <header className="site-header">
       <Logo />
       <nav aria-label="Основная навигация">
+        <NavLink className="projects-nav-link" to="/projects">Мои проекты</NavLink>
         <NavLink className="gallery-nav-link" to="/gallery">Галерея</NavLink>
         <NavLink className="blog-nav-link" to="/blog">Блог</NavLink>
       </nav>

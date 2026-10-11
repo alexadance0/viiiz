@@ -8,6 +8,7 @@ export interface EditorProject {
   format: 'viiiz-project'
   version: 1
   updatedAt: string
+  name?: string
   table: DataTable
   types: Record<string, ColumnType>
   config: ChartConfig
@@ -82,7 +83,7 @@ const configSchema: z.ZodType = z.lazy(() => z.looseObject({
   multiples: z.looseObject({ columns: number.int().min(1).max(16), rows: number.int().min(1).max(16), gap: number.min(0), panels: z.array(z.object({ id: text, config: configSchema }).nullable()).max(256), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(), sharedCategoryLabels: z.boolean().optional(), equalCategorySpacing: z.boolean().optional() }).optional(),
 }))
 const projectSchema = z.object({
-  format: z.literal('viiiz-project'), version: z.literal(1), updatedAt: z.string().datetime(),
+  format: z.literal('viiiz-project'), version: z.literal(1), updatedAt: z.string().datetime(), name: z.string().trim().min(1).max(120).optional(),
   table: tableSchema, types: record(z.enum(['text', 'number', 'date', 'boolean'])), config: configSchema,
   step: z.enum(['source', 'data', 'chart', 'design']), multiplesMode: z.boolean(),
 }).refine((project) => project.table.columns.every((column) => Object.hasOwn(project.types, column)), 'Не заданы типы столбцов')

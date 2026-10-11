@@ -128,7 +128,7 @@ const prepareSvg = async (svg: SVGSVGElement, config: Pick<ChartConfig, 'canvasW
   const height = Math.round(svg.viewBox?.baseVal.height || Math.min(1000, config.canvasHeight ?? svg.clientHeight))
   const exported = svg.cloneNode(true) as SVGSVGElement
   exported.style.fontSynthesis = 'style'
-  exported.setAttribute('viewBox', svg.getAttribute('viewBox') ?? `0 0 ${svg.clientWidth} ${svg.clientHeight}`)
+  exported.setAttribute('viewBox', svg.getAttribute('viewBox') ?? `0 0 ${width} ${height}`)
   exported.setAttribute('width', String(width * scale))
   exported.setAttribute('height', String(height * scale))
   appendStyledText(exported, textBlocks)
@@ -149,6 +149,22 @@ const download = (href: string, filename: string) => {
 }
 
 export interface ChartExportOptions { filename?: string; scale?: number }
+
+export async function createChartThumbnail(svg: SVGSVGElement, config: Pick<ChartConfig, 'canvasWidth' | 'canvasHeight' | 'customFonts'>) {
+  const { exported, width, height } = await prepareSvg(svg, config)
+  const url = URL.createObjectURL(new Blob([new XMLSerializer().serializeToString(exported)], { type: 'image/svg+xml' }))
+  try {
+    const image = new Image()
+    await new Promise<void>((resolve, reject) => { image.onload = () => resolve(); image.onerror = () => reject(new Error('Не удалось подготовить превью')); image.src = url })
+    const canvas = document.createElement('canvas')
+    canvas.width = 320; canvas.height = 200
+    const context = canvas.getContext('2d')
+    if (!context) return undefined
+    const scale = Math.min(canvas.width / width, canvas.height / height)
+    context.drawImage(image, (canvas.width - width * scale) / 2, (canvas.height - height * scale) / 2, width * scale, height * scale)
+    return canvas.toDataURL('image/png')
+  } finally { URL.revokeObjectURL(url) }
+}
 
 export async function exportChartAsSvg(svg: SVGSVGElement, config: Pick<ChartConfig, 'canvasWidth' | 'canvasHeight' | 'customFonts'>, options: ChartExportOptions = {}, textBlocks?: ExportTextBlock[]) {
   await document.fonts?.ready

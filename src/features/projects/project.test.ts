@@ -8,6 +8,13 @@ function fixture(): EditorProject {
 }
 
 describe('project files', () => {
+  it('round-trips project names separately from source data and rejects blank names', () => {
+    const project = { ...fixture(), name: 'Мой первый график' }
+    const result = parseProject(serializeProject(project))
+    expect(result.name).toBe('Мой первый график')
+    expect(result.table.name).toBe('Исследование')
+    expect(() => validateProject({ ...project, name: '   ' })).toThrow()
+  })
   it('round-trips dates, raw data, preprocessing metadata and chart settings', () => {
     const project = fixture()
     expect(parseProject(serializeProject(project))).toEqual(project)

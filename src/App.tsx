@@ -52,6 +52,7 @@ import { useEditorHistory } from './features/editor/model/useEditorHistory'
 import { EditorHeader } from './features/editor/ui/EditorHeader'
 import { MAX_PROJECT_BYTES, parseProject, serializeProject, type EditorProject } from './features/projects/project'
 import { useProjectAutosave } from './features/projects/useProjectAutosave'
+import { useNavigate } from 'react-router-dom'
 import { EditorStepper, type EditorStep } from './features/editor/ui/EditorStepper'
 import { MultiplesControls } from './features/editor/ui/MultiplesControls'
 import { MultiplesCanvas } from './features/editor/ui/MultiplesCanvas'
@@ -335,28 +336,57 @@ function App() {
     setSelectedElement(null); setSelectedSeries(null); setSelectedAnnotation(null); setSelectedDecoration(null); setSelectedSettingsSection(null)
   }
   const [projectError, setProjectError] = useState('')
+  const [projectName, setProjectName] = useState('')
+  const navigate = useNavigate()
+  const [projectRevision, setProjectRevision] = useState(0)
   const project = useMemo<EditorProject | null>(() => hasData ? {
-    format: 'viiiz-project', version: 1, updatedAt: new Date().toISOString(), table, types,
+    format: 'viiiz-project', version: 1, updatedAt: new Date().toISOString(), name: projectName || table.name.slice(0, 120), table, types,
     config: documentConfig, step, multiplesMode: wantsMultiples && !!documentConfig.multiples,
-  } : null, [hasData, table, types, documentConfig, step, wantsMultiples])
+  } : null, [hasData, table, types, documentConfig, step, wantsMultiples, projectName])
   const restoreProject = (saved: EditorProject) => {
+    setProjectRevision((current) => current + 1); setCanvasZoom(1)
     ++importSequence.current
     processingController.current?.abort()
     clearCanvasSelection(); dataHistory.clear(); designHistory.clear()
     skipDesignHistory.current = true; lastDesignCommit.current = 0; lastDesignChange.current = ''
     lastSelectedPanel.current = null
     setSelectedPanel(null); setMultiplesMode(saved.multiplesMode)
+    setProjectName(saved.name ?? saved.table.name.slice(0, 120))
     setTable(saved.table); setTypes(saved.types); setDocumentConfig(saved.config)
     setHasData(true); setStep(saved.step); setSettingsCategory('chart')
     setExcelWorkbook(null); setLoading(false); setError(''); setProjectError('')
   }
-  const autosave = useProjectAutosave(project, restoreProject)
+  const resetProject = () => {
+    setProjectRevision((current) => current + 1); setCanvasZoom(1)
+    ++importSequence.current; processingController.current?.abort()
+    clearCanvasSelection(); dataHistory.clear(); designHistory.clear()
+    skipDesignHistory.current = true; lastDesignCommit.current = 0; lastDesignChange.current = ''
+    lastSelectedPanel.current = null; setSelectedPanel(null); setMultiplesMode(false)
+    setHasData(false); setProjectName(''); setTable({ name: 'Новый проект', columns: [], rows: [] }); setTypes({})
+    setDocumentConfig(createDefaultChartConfig()); setStep('source'); setSettingsCategory('chart')
+    setExcelWorkbook(null); setLoading(false); setError(''); setProjectError('')
+  }
+  const captureProjectThumbnail = async () => {
+    const handle = multiplesMode ? multiplesRef.current : chartRef.current
+    if (!handle || (step !== 'chart' && step !== 'design')) return undefined
+    const { createChartThumbnail } = await import('./features/chart-export/chartExport')
+    const customFonts = [...(documentConfig.customFonts ?? []), ...(documentConfig.multiples?.panels.flatMap((panel) => panel?.config.customFonts ?? []) ?? [])]
+    for (let frame = 0; frame < 60 && document.querySelector('.canvas-paper .chart-canvas-shell:not([data-render-status="settled"])'); frame++) {
+      await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+    }
+    return createChartThumbnail(await handle.getSvg(), { ...documentConfig, customFonts })
+  }
+  const autosave = useProjectAutosave(project, restoreProject, resetProject, captureProjectThumbnail)
+  const newProject = async () => {
+    try { await autosave.createNew() }
+    catch { setProjectError('Не удалось сохранить текущий проект. Скачайте его перед созданием нового.') }
+  }
   const saveProjectFile = () => {
     if (!project) return
     try {
       const url = URL.createObjectURL(new Blob([serializeProject(project)], { type: 'application/json' }))
       const link = document.createElement('a')
-      link.href = url; link.download = `${table.name.replace(/[\\/:*?"<>|]/g, '-').slice(0, 100)}.viiiz`
+      link.href = url; link.download = `${(project.name ?? table.name).replace(/[\\/:*?"<>|]/g, '-').slice(0, 100)}.viiiz`
       link.click(); window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       setProjectError('')
     } catch (cause) { setProjectError(cause instanceof Error ? cause.message : 'Не удалось сохранить файл проекта') }
@@ -368,7 +398,7 @@ function App() {
     try {
       if (file.size > MAX_PROJECT_BYTES) throw new Error('Файл проекта больше 64 МБ')
       const saved = parseProject(await file.text())
-      if (sequence === importSequence.current) restoreProject(saved)
+      if (sequence === importSequence.current) await autosave.openProject(saved)
     } catch (cause) { if (sequence === importSequence.current) setProjectError(cause instanceof Error ? cause.message : 'Не удалось открыть проект') }
     finally { if (sequence === importSequence.current) setLoading(false) }
   }
@@ -824,9 +854,9 @@ function App() {
       if (format === 'svg') await handle?.exportSvg(options); else await handle?.exportPng(options)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Ошибка экспорта') }
   }
-  const renderCanvas = (panelConfig: ChartConfig, ref: Ref<ChartCanvasHandle>, active: boolean) => <ChartCanvas directLabelControlsHost={active ? directLabelControlsHost : null} onDirectLabelPositionsChange={active ? (directLabelPositions) => setConfig((current) => ({ ...current, directLabelPositions })) : undefined} onDecorationLayout={active ? updateDecorationLayouts : undefined} pickingDecorationText={active && pickingDecorationAnchor === 'text'} onDecorationAnchorRequest={(kind, endpoint) => { setPickingDecorationEndpoint(endpoint ?? (kind === 'text' ? 'start' : 'end')); setPickingDecorationAnchor(kind) }} onDecorationTextPick={(annotationId, position) => { const decoration = decorationLayouts.find((item) => item.id === selectedDecoration); if (decoration) updateDecoration({ ...decoration, type: decoration.type === 'horizontal-line' || decoration.type === 'vertical-line' ? 'line' : decoration.type, [pickingDecorationEndpoint === 'start' ? 'startAnchor' : 'endAnchor']: { annotationId, position, side: 'auto' } }); setPickingDecorationAnchor(null) }} pickingDecorationPoint={active && pickingDecorationAnchor === 'data'} onDecorationPointCancel={() => setPickingDecorationAnchor(null)} onDecorationPointPick={(elementKey) => { const decoration = decorationLayouts.find((item) => item.id === selectedDecoration); if (decoration) updateDecoration({ ...decoration, type: decoration.type === 'horizontal-line' || decoration.type === 'vertical-line' ? 'line' : decoration.type, [pickingDecorationEndpoint === 'start' ? 'startAnchor' : 'endAnchor']: { elementKey } }); setPickingDecorationAnchor(null) }} annotationTool={active ? annotationTool : null} onAnnotationPlace={placeAnnotation} onAnnotationCancel={() => setAnnotationTool(null)} ref={ref} table={table} config={panelConfig} disableViewGestures={multiplesMode} viewZoom={multiplesMode ? 1 : canvasZoom} selectedSettingsSection={active ? selectedSettingsSection : null} onSettingsFocus={focusSettings} onClearSettingsFocus={() => setSelectedSettingsSection(null)} onTextStyleChange={(field, style) => setConfig((current) => { const key = `${field}Text` as 'titleText' | 'subtitleText' | 'noteText' | 'sourceText'; return { ...current, [key]: { ...current[key], ...style } } })} onRichTextChange={(field, html, text) => setConfig((current) => ({ ...current, [field]: text, [`${field}Html`]: html }))} onCategoryLabelChange={(axis, category, text) => setConfig((current) => ({ ...current, categoryLabelOverrides: { ...current.categoryLabelOverrides, [axis]: { ...current.categoryLabelOverrides?.[axis], [category]: text } } }))} onTreemapMove={moveTreemapElement} selectedSeriesName={active ? selectedSeries?.name : undefined} selectedElementKey={active ? selectedElement?.key : undefined} selectedElementTarget={active ? selectedElement?.target : undefined} selectedAnnotationId={active ? selectedAnnotation : null} selectedDecorationId={active ? selectedDecoration : null} onDecorationChange={updateDecoration} onSeriesSelect={(selection) => { dismissCanvasHint(); setSettingsCategory('chart'); setSelectedSeries(selection); setSelectedElement(config.kind === 'treemap' ? { key: `treemap-group:${selection.name}`, seriesName: selection.name, category: selection.name, value: '', color: selection.color, target: 'value-label' } : null); setSelectedAnnotation(null); setSelectedDecoration(null) }} onSelect={(selection) => { dismissCanvasHint(); setSettingsCategory('chart'); const resolved = valueLabels.find((item) => item.key === selection.key); setSelectedElement({ ...resolved, ...selection, target: selection.target ?? 'element' }); setSelectedAnnotation(null); setSelectedDecoration(null) }} onAnnotationSelect={(id) => { dismissCanvasHint(); setSettingsCategory('annotations'); setSelectedAnnotation(id); setSelectedSettingsSection(null); setSelectedDecoration(null); setSelectedElement(null); setSelectedSeries(null) }} onAnnotationChange={(changed) => setConfig((current) => ({ ...current, annotations: current.annotations.map((item) => item.id === changed.id ? changed : item) }))} onAnnotationDuplicate={duplicateAnnotation} onAnnotationDelete={(id) => { setConfig((current) => ({ ...current, annotations: current.annotations.filter((item) => item.id !== id), decorations: current.decorations?.map((item) => detachDecorationText(item, id, decorationLayouts.find((layout) => layout.id === item.id))) })); setSelectedAnnotation(null) }}/>
+  const renderCanvas = (panelConfig: ChartConfig, ref: Ref<ChartCanvasHandle>, active: boolean) => <ChartCanvas key={projectRevision} directLabelControlsHost={active ? directLabelControlsHost : null} onDirectLabelPositionsChange={active ? (directLabelPositions) => setConfig((current) => ({ ...current, directLabelPositions })) : undefined} onDecorationLayout={active ? updateDecorationLayouts : undefined} pickingDecorationText={active && pickingDecorationAnchor === 'text'} onDecorationAnchorRequest={(kind, endpoint) => { setPickingDecorationEndpoint(endpoint ?? (kind === 'text' ? 'start' : 'end')); setPickingDecorationAnchor(kind) }} onDecorationTextPick={(annotationId, position) => { const decoration = decorationLayouts.find((item) => item.id === selectedDecoration); if (decoration) updateDecoration({ ...decoration, type: decoration.type === 'horizontal-line' || decoration.type === 'vertical-line' ? 'line' : decoration.type, [pickingDecorationEndpoint === 'start' ? 'startAnchor' : 'endAnchor']: { annotationId, position, side: 'auto' } }); setPickingDecorationAnchor(null) }} pickingDecorationPoint={active && pickingDecorationAnchor === 'data'} onDecorationPointCancel={() => setPickingDecorationAnchor(null)} onDecorationPointPick={(elementKey) => { const decoration = decorationLayouts.find((item) => item.id === selectedDecoration); if (decoration) updateDecoration({ ...decoration, type: decoration.type === 'horizontal-line' || decoration.type === 'vertical-line' ? 'line' : decoration.type, [pickingDecorationEndpoint === 'start' ? 'startAnchor' : 'endAnchor']: { elementKey } }); setPickingDecorationAnchor(null) }} annotationTool={active ? annotationTool : null} onAnnotationPlace={placeAnnotation} onAnnotationCancel={() => setAnnotationTool(null)} ref={ref} table={table} config={panelConfig} disableViewGestures={multiplesMode} viewZoom={multiplesMode ? 1 : canvasZoom} selectedSettingsSection={active ? selectedSettingsSection : null} onSettingsFocus={focusSettings} onClearSettingsFocus={() => setSelectedSettingsSection(null)} onTextStyleChange={(field, style) => setConfig((current) => { const key = `${field}Text` as 'titleText' | 'subtitleText' | 'noteText' | 'sourceText'; return { ...current, [key]: { ...current[key], ...style } } })} onRichTextChange={(field, html, text) => setConfig((current) => ({ ...current, [field]: text, [`${field}Html`]: html }))} onCategoryLabelChange={(axis, category, text) => setConfig((current) => ({ ...current, categoryLabelOverrides: { ...current.categoryLabelOverrides, [axis]: { ...current.categoryLabelOverrides?.[axis], [category]: text } } }))} onTreemapMove={moveTreemapElement} selectedSeriesName={active ? selectedSeries?.name : undefined} selectedElementKey={active ? selectedElement?.key : undefined} selectedElementTarget={active ? selectedElement?.target : undefined} selectedAnnotationId={active ? selectedAnnotation : null} selectedDecorationId={active ? selectedDecoration : null} onDecorationChange={updateDecoration} onSeriesSelect={(selection) => { dismissCanvasHint(); setSettingsCategory('chart'); setSelectedSeries(selection); setSelectedElement(config.kind === 'treemap' ? { key: `treemap-group:${selection.name}`, seriesName: selection.name, category: selection.name, value: '', color: selection.color, target: 'value-label' } : null); setSelectedAnnotation(null); setSelectedDecoration(null) }} onSelect={(selection) => { dismissCanvasHint(); setSettingsCategory('chart'); const resolved = valueLabels.find((item) => item.key === selection.key); setSelectedElement({ ...resolved, ...selection, target: selection.target ?? 'element' }); setSelectedAnnotation(null); setSelectedDecoration(null) }} onAnnotationSelect={(id) => { dismissCanvasHint(); setSettingsCategory('annotations'); setSelectedAnnotation(id); setSelectedSettingsSection(null); setSelectedDecoration(null); setSelectedElement(null); setSelectedSeries(null) }} onAnnotationChange={(changed) => setConfig((current) => ({ ...current, annotations: current.annotations.map((item) => item.id === changed.id ? changed : item) }))} onAnnotationDuplicate={duplicateAnnotation} onAnnotationDelete={(id) => { setConfig((current) => ({ ...current, annotations: current.annotations.filter((item) => item.id !== id), decorations: current.decorations?.map((item) => detachDecorationText(item, id, decorationLayouts.find((layout) => layout.id === item.id))) })); setSelectedAnnotation(null) }}/>
 
-  const editorHeader = <EditorHeader projectName={hasData ? table.name : 'Новый проект'} projectMeta={hasData ? `${table.rows.length.toLocaleString('ru-RU')} строк · ${autosave.status}` : 'не сохранён'} canSave={hasData} busy={loading || !autosave.ready} saveStatus={autosave.status} onSaveProject={saveProjectFile} onOpenProject={(file) => { void openProjectFile(file) }} canExport={step === 'design' && (!multiplesMode || !!documentConfig.multiples?.panels.some(Boolean))} onExportSvg={(options) => { void exportCanvas('svg', options) }} onExportPng={(options) => { void exportCanvas('png', options) }}/>
+  const editorHeader = <EditorHeader projectName={hasData ? project?.name ?? table.name : 'Новый проект'} projectMeta={hasData ? `${table.rows.length.toLocaleString('ru-RU')} строк · ${autosave.status}` : 'не сохранён'} canSave={hasData} busy={loading || !autosave.ready} saveStatus={autosave.status} onSaveProject={saveProjectFile} onProjectLibrary={() => { void autosave.preserveCurrent().then(() => navigate('/projects')).catch(() => setProjectError('Не удалось сохранить проект. Скачайте файл проекта перед переходом.')) }} onNewProject={() => { void newProject() }} onOpenProject={(file) => { void openProjectFile(file) }} canExport={step === 'design' && (!multiplesMode || !!documentConfig.multiples?.panels.some(Boolean))} onExportSvg={(options) => { void exportCanvas('svg', options) }} onExportPng={(options) => { void exportCanvas('png', options) }}/>
   if (!autosave.ready) return <div className="app-shell">{editorHeader}<main className="source-step"><p role="status">Восстанавливаем проект…</p></main></div>
   return (
     <div className="app-shell">

@@ -46,3 +46,6 @@
 @keyframes upcoming-incoming-line{0%{stroke-dasharray:0 1;stroke-dashoffset:0;opacity:1;animation-timing-function:cubic-bezier(.22,.8,.36,.84)}60%{stroke-dasharray:.55 1;stroke-dashoffset:-.1;opacity:1;animation-timing-function:cubic-bezier(.4,.124,.7,.2)}99%{opacity:1}100%{stroke-dasharray:0 1;stroke-dashoffset:-1;opacity:0}}
 @keyframes upcoming-diagonal-draw{0%{stroke-dashoffset:1;animation-timing-function:cubic-bezier(.22,.8,.36,.84)}60%{stroke-dashoffset:.35;animation-timing-function:cubic-bezier(.4,.124,.7,.2)}100%{stroke-dashoffset:0}}
 @keyframes upcoming-letter-slide{from{opacity:0;transform:translateX(var(--letter-start))}to{opacity:1;transform:translateX(var(--letter-end))}}
+
+.site-header nav .projects-nav-link{--nav-accent:#3454f5}
+@media(max-width:480px){.site-header .site-logo{width:48px}.site-header nav{gap:10px}.site-header nav a{white-space:nowrap}.header-support .support-label-short{display:none}.header-support.site-button{padding:8px;min-width:36px}}

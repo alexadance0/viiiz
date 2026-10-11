@@ -7,9 +7,11 @@ interface Props {
   status: string
   onSave(): void
   onOpen(file: File): void
+  onLibrary(): void
+  onNew(): void
 }
 
-export function ProjectActions({ canSave, busy, status, onSave, onOpen }: Props) {
+export function ProjectActions({ canSave, busy, status, onSave, onOpen, onLibrary, onNew }: Props) {
   const input = useRef<HTMLInputElement>(null)
   const menu = useRef<HTMLDetailsElement>(null)
   return <>
@@ -21,6 +23,8 @@ export function ProjectActions({ canSave, busy, status, onSave, onOpen }: Props)
     <details ref={menu} className="project-menu">
       <summary className="button">Проект</summary>
       <div className="project-menu-panel">
+        <button type="button" disabled={busy} onClick={() => { menu.current!.open = false; menu.current?.querySelector('summary')?.focus(); onLibrary() }}>Мои проекты</button>
+        <button type="button" disabled={busy} onClick={() => { menu.current!.open = false; onNew() }}>Новый проект</button>
         <button type="button" disabled={busy} onClick={() => { menu.current!.open = false; input.current?.click() }}>Открыть проект…</button>
         <button type="button" disabled={!canSave || busy} onClick={() => { menu.current!.open = false; onSave() }}>Скачать проект</button>
         <p role="status" aria-live="polite">{canSave ? status : 'Добавьте данные, чтобы сохранить проект.'}</p>

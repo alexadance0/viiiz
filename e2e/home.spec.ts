@@ -89,13 +89,28 @@ test('process section connects four workflow stages with the scroll stream', asy
   expect(previewBox?.y).toBeGreaterThan(copyBox?.y ?? Infinity)
 })
 
-test('chart gallery runs three alternating vertical marquees and pauses on hover', async ({ page }) => {
+test('chart gallery runs three alternating horizontal marquees and pauses on hover', async ({ page }) => {
   await page.goto('/')
+  await expect(page.locator('.marketing-page')).toHaveAttribute('aria-busy', 'false')
+  await expect(page.locator('.home-intro')).toHaveCount(0)
   const gallery = page.locator('.chart-gallery-section')
   await gallery.scrollIntoViewIfNeeded()
   await expect(page.getByRole('region', { name: 'Примеры графиков' })).toBeVisible()
   await expect(gallery.locator('.chart-marquee')).toHaveCount(3)
   await expect(gallery.locator('.chart-marquee-group')).toHaveCount(6)
+
+  const movement = await gallery.locator('.chart-marquee-track').evaluateAll((tracks) => tracks.map((track) => {
+    const animation = track.getAnimations()[0]
+    animation.pause()
+    animation.currentTime = 1000
+    const before = new DOMMatrix(getComputedStyle(track).transform)
+    animation.currentTime = 2000
+    const after = new DOMMatrix(getComputedStyle(track).transform)
+    animation.currentTime = 0
+    return { x: after.m41 - before.m41, y: after.m42 - before.m42 }
+  }))
+  expect(movement.map(({ x }) => Math.sign(x))).toEqual([-1, 1, -1])
+  expect(movement.every(({ y }) => y === 0)).toBe(true)
 
   const firstMarquee = gallery.locator('.chart-marquee').first()
   const firstCard = firstMarquee.locator('.chart-gallery-card').first()
@@ -104,4 +119,40 @@ test('chart gallery runs three alternating vertical marquees and pauses on hover
   await expect(gallery.locator('.chart-marquee-track').first()).toHaveCSS('animation-play-state', 'paused')
   await expect(firstCard).toHaveCSS('opacity', '1')
   await expect(firstCard.locator('img')).toHaveAttribute('src', '/chart-gallery/01.png')
+
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const width of [1280, 390, 320]) {
+    await page.setViewportSize({ width, height: 720 })
+    const rows = await gallery.locator('.chart-marquee').evaluateAll((elements) => elements.map((element) => element.getBoundingClientRect().y))
+    expect(rows[1]).toBeGreaterThan(rows[0])
+    expect(rows[2]).toBeGreaterThan(rows[1])
+    const cards = await gallery.locator('.chart-marquee-group').first().locator('figure').evaluateAll((elements) => elements.map((element) => { const box = element.getBoundingClientRect(); return { x: box.x, y: box.y } }))
+    expect(cards.every((card) => card.y === cards[0].y)).toBe(true)
+    expect(cards[1].x).toBeGreaterThan(cards[0].x)
+    const sizes = await gallery.locator('.chart-gallery-card').evaluateAll((elements) => elements.map((element) => { const box = element.getBoundingClientRect(); return { width: box.width, height: box.height } }))
+    expect(sizes.every((size) => size.width === sizes[0].width && size.height === sizes[0].height)).toBe(true)
+    expect(sizes[0].height).toBeGreaterThan(150)
+    const copy = gallery.locator('.chart-gallery-copy')
+    const copyBox = (await copy.boundingBox())!
+    const titleBox = (await copy.locator('h2').boundingBox())!
+    const buttonBox = (await copy.locator('a').boundingBox())!
+    const galleryBox = (await gallery.locator('.chart-gallery-rows').boundingBox())!
+    if (width > 900) expect((await gallery.boundingBox())!.height + (await page.locator('.site-header').boundingBox())!.height).toBeLessThanOrEqual(720)
+    await expect(copy).toHaveCSS('border-top-width', '0px')
+    expect(titleBox.x).toBeGreaterThanOrEqual(copyBox.x)
+    expect(titleBox.x + titleBox.width).toBeLessThanOrEqual(copyBox.x + copyBox.width)
+    expect(buttonBox.y).toBeGreaterThan(titleBox.y + titleBox.height)
+    if (width > 900) expect(copyBox.x + copyBox.width).toBeLessThan(galleryBox.x)
+    else expect(copyBox.y + copyBox.height).toBeLessThan(galleryBox.y)
+
+    const preview = gallery.locator('.is-photo img').first()
+    await expect.poll(() => preview.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBe(4000)
+    const imageBox = (await preview.boundingBox())!
+    expect(imageBox.height).toBeGreaterThan(150)
+    expect(imageBox.width / imageBox.height).toBeCloseTo(4 / 3, 2)
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width)
+    await expect(gallery.locator('.chart-marquee-track').first()).toHaveCSS('animation-play-state', 'paused')
+    await gallery.screenshot({ path: `output/horizontal-gallery-${width}.png` })
+  }
 })
