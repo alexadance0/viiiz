@@ -1,6 +1,5 @@
 import type { PreparedChartData } from '../../../core/chartData'
 import { prepareVisibleChartData } from '../../../core/chartScale'
-import { measureTextWidth } from '../../../core/textMetrics'
 import { formatChartNumber } from '../../../core/numberFormat'
 import type { ChartConfig, DataTable } from '../../../core/types'
 import { chartDocumentFromLegacy } from '../../../entities/chart/model/legacyChartConfigAdapter'
@@ -45,14 +44,6 @@ export function compileNativeBumpScene(table: DataTable, config: ChartConfig): N
     yAxisScaleType: 'linear', yAxisMin: null, yAxisMax: null, yAxisStep: 1, showZeroLine: false,
     numberDecimals: 0, numberOperation: 'none', numberFactor: 1, numberPrefix: '', numberSuffix: '',
     seriesStyles: Object.fromEntries(prepared.series.map((item) => [item.name, { showMarker: true, ...config.seriesStyles[item.name] }])),
-  }
-  if (config.showDirectLabels && (config.bumpShowStartLabels ?? false) && config.yAxisPosition === 'left') {
-    const labelWidth = Math.max(0, ...prepared.series.map((item) => {
-      const style = config.seriesStyles[item.name]
-      const text = style?.directLabelText ?? config.directLabelText ?? config.legendText
-      return measureTextWidth(style?.legendLabel || item.name, text.size, text.fontFamily, text.weight)
-    }))
-    effective.yAxisLabelGap = labelWidth + (config.directLabelGap ?? 14) + 12
   }
   const scene = compilePreparedPointScene(table, effective, config.bumpSmooth ? 'spline' : 'line', ranked, { directSide: 'right' }) as NativeLineChartScene
   scene.document = chartDocumentFromLegacy(table, config)

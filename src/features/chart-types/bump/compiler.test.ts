@@ -65,6 +65,22 @@ describe('bump chart', () => {
     const hidden = resolveNativeScene(compileNativeBumpScene(table, config))
     expect(hidden.geometry.reservations['guide:bump-start']).toBeUndefined()
   })
+  it.each(['left', 'right'] as const)('reserves endpoint labels once and keeps rank numbers outside on the %s', (yAxisPosition) => {
+    const settings = { ...config, yAxisPosition }
+    const hidden = resolveNativeScene(compileNativeBumpScene(table, settings))
+    const visible = resolveNativeScene(compileNativeBumpScene(table, { ...settings, bumpShowStartLabels: true }))
+    const start = visible.geometry.reservations['guide:bump-start']!
+    expect(visible.geometry.plot.x - hidden.geometry.plot.x).toBeCloseTo(start.width, 6)
+    expect(start.width).toBeLessThan(80)
+    expect(visible.plot.kind === 'line' && visible.plot.valueAxis.labels.gap).toBe(config.yAxisLabelGap)
+    const ranks = visible.geometry.axes.value!
+    if (yAxisPosition === 'left') expect(ranks.x + ranks.width).toBeLessThanOrEqual(start.x)
+    else {
+      const end = visible.geometry.reservations['guide:direct-series']!
+      expect(end.x + end.width).toBeLessThanOrEqual(ranks.x)
+    }
+  })
+
   it('keeps ranking points unchanged when using smooth interpolation', () => {
     const straight = compileNativeBumpScene(table, config)
     const smooth = compileNativeBumpScene(table, { ...config, bumpSmooth: true })
