@@ -1714,7 +1714,7 @@ describe('chart composition alignment', () => {
   it('keeps the complete registry order and compiles every chart kind natively', () => {
     expect(chartRegistry.map((plugin) => plugin.id)).toEqual([
       'marimekko', 'bar', 'stacked-bar', 'normalized-stacked-bar', 'waterfall', 'horizontal-bar', 'butterfly', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'lollipop', 'horizontal-lollipop', 'dumbbell', 'dot-plot', 'arrow-plot',
-      'line', 'spline', 'step-line', 'indexed-line', 'seasonal-line', 'slope', 'bump', 'moving-average-line', 'moving-average-scatter', 'range-line', 'step-range-line', 'confidence-line',
+      'line', 'spline', 'step-line', 'indexed-line', 'seasonal-line', 'slope', 'bump', 'dual-axis', 'moving-average-line', 'moving-average-scatter', 'range-line', 'step-range-line', 'confidence-line',
       'stream-graph', 'area', 'stacked-area', 'normalized-stacked-area', 'scatter', 'connected-scatter', 'bubble', 'boxplot', 'violinplot', 'raincloud', 'histogram', 'kde-plot', 'ridgeline', 'beeswarm', 'strip-plot', 'jitter-plot', 'counts-plot', 'barcode-plot', 'heatmap', 'pie', 'donut', 'waffle', 'treemap', 'map-russia', 'map-usa', 'map-europe', 'map-world', 'tilemap-russia', 'tilemap-usa', 'tilemap-europe', 'tilemap-world', 'sankey',
     ])
     const first = new Date(2024, 0, 1), second = new Date(2025, 0, 1)

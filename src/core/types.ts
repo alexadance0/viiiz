@@ -54,7 +54,7 @@ export interface DataIssue {
   examples?: string[]
 }
 
-export type ChartKind = 'bar' | 'stacked-bar' | 'normalized-stacked-bar' | 'waterfall'
+export type ChartKind = 'dual-axis' | 'bar' | 'stacked-bar' | 'normalized-stacked-bar' | 'waterfall'
   | 'horizontal-bar' | 'butterfly' | 'horizontal-stacked-bar' | 'horizontal-normalized-stacked-bar'
   | 'lollipop' | 'horizontal-lollipop' | 'dumbbell' | 'dot-plot' | 'arrow-plot'
   | 'bump' | 'line' | 'spline' | 'step-line' | 'indexed-line' | 'seasonal-line' | 'slope' | 'range-line' | 'step-range-line' | 'confidence-line'
@@ -75,6 +75,7 @@ export interface MarkerStyle { showMarker?: boolean; markerShape?: MarkerShape; 
 export type TreemapLabelPosition = 'top-left' | 'top-center' | 'top-right' | 'center-left' | 'center' | 'center-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
 export interface ChartElementStyle extends MarkerStyle { color?: string; fillOpacity?: number; borderColor?: string; borderWidth?: number; barWidth?: number; showLabel?: boolean; showName?: boolean; showValue?: boolean; labelAutoContrast?: boolean; label?: string; labelPosition?: 'top' | 'right' | 'bottom' | 'left'; waterfallLabelPosition?: ChartConfig['valueLabelPosition']; treemapLabelPosition?: TreemapLabelPosition; valueText?: ChartTextStyle; lineWidth?: number; lineType?: 'solid' | 'dashed' | 'dotted' }
 export interface ChartSeriesStyle extends MarkerStyle {
+  dualAxisSide?: 'left' | 'right'
   color?: string
   fillOpacity?: number
   borderColor?: string
@@ -149,7 +150,29 @@ export interface ChartDecoration {
   controlPoints?: { first: { x: number; y: number }; second: { x: number; y: number } }
 }
 
+export type DualAxisSide = 'left' | 'right'
+export const DUAL_AXIS_SETTING_KEYS = ['yAxisScaleType', 'yAxisMin', 'yAxisMax', 'yAxisStep', 'yAxisTitle', 'showYAxisTitle', 'showYAxisLabels', 'showYAxisLine', 'showYTicks', 'yAxisTitleText', 'yAxisLabelText', 'yAxisTitleGap', 'yAxisLabelGap', 'numberLocale', 'numberDecimals', 'numberOperation', 'numberFactor', 'numberGrouping', 'numberZeroLabel', 'numberPrefix', 'numberSuffix', 'yAxisAffixScope', 'valueLabelAffixesLinked', 'valueLabelPrefix', 'valueLabelSuffix'] as const
+export type DualAxisOverrides = Partial<Pick<ChartConfig, typeof DUAL_AXIS_SETTING_KEYS[number]>>
+export interface DualAxisGroup {
+  type: 'line' | 'bar' | 'area'
+  stacking: 'none' | 'stacked' | 'normalized'
+  interpolation: 'linear' | 'spline' | 'step'
+  stepPosition?: 'start' | 'end'
+  axis?: DualAxisOverrides
+}
+export interface DualAxisConfig {
+  left: DualAxisGroup
+  right: DualAxisGroup
+  tickAlignment: 'independent' | 'aligned'
+  gridSide: DualAxisSide
+  matchColors: boolean
+  legendSideLabels: boolean
+  axisTitlePosition?: 'top' | 'side'
+  legendLayout?: 'split' | 'combined'
+  legendLabels?: 'none' | 'series' | 'groups'
+}
 export interface ChartConfig {
+  dualAxis?: DualAxisConfig
   colorEncoding?: {
     mode: 'single' | 'categories' | 'bins'
     field?: string
@@ -165,6 +188,8 @@ export interface ChartConfig {
     columns: number
     rows: number
     gap: number
+    columnWeights?: number[]
+    rowWeights?: number[]
     sharedValueScale?: boolean
     sharedXScale?: boolean
     sharedScaleLabels?: 'all' | 'left' | 'bottom'
@@ -559,7 +584,7 @@ export type DateLabelFormat = 'auto' | 'year-full' | 'year-short' | 'year-first-
 export interface ChartPlugin {
   id: ChartKind
   label: string
-  category: 'point-comparison' | 'comparison' | 'bar-horizontal' | 'trend' | 'smoothing' | 'area' | 'relationship' | 'distribution' | 'heatmap' | 'hierarchy' | 'composition' | 'geography'
+  category: 'dual-axis' | 'point-comparison' | 'comparison' | 'bar-horizontal' | 'trend' | 'smoothing' | 'area' | 'relationship' | 'distribution' | 'heatmap' | 'hierarchy' | 'composition' | 'geography'
   capabilities: ChartCapabilities
   settings: ChartSettingsCapabilities
   defaultConfig: Partial<ChartConfig>

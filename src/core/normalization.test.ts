@@ -144,3 +144,15 @@ describe('column normalization', () => {
     expect(table.rows[1].value).toBeNull()
   })
 })
+
+describe('boolean missing marker context', () => {
+  it('preserves negative answers in a yes/no column', () => {
+    const table = normalizeImportedTable({ name: 'flags', columns: ['active'], rows: [{ active: 'да' }, { active: 'нет' }, { active: null }, { active: 'нет' }] })
+    expect(table.rows.map((row) => row.active)).toEqual([true, false, null, false])
+    expect(table.rawRows?.[1].active).toBe('нет')
+  })
+  it('keeps нет as a missing marker in a numeric column', () => {
+    const table = normalizeImportedTable({ name: 'values', columns: ['value'], rows: [{ value: '10' }, { value: 'нет' }, { value: '20' }] })
+    expect(table.rows.map((row) => row.value)).toEqual([10, null, 20])
+  })
+})

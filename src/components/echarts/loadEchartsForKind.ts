@@ -9,7 +9,7 @@ const distributionKinds = new Set<ChartKind>(['boxplot', 'violinplot', 'rainclou
 export const loadEchartsForKind = (kind: ChartKind) => Promise.all([
   import('./loadCustom'),
   ...((kind === 'pie' || kind === 'donut') ? [import('./loadPie')] : []),
-  ...(barKinds.has(kind) ? [import('./loadBar')] : []),
+  ...(barKinds.has(kind) || kind === 'dual-axis' ? [import('./loadBar')] : []),
   ...(scatterKinds.has(kind) ? [import('./loadScatter'), import('./loadLine')] : []),
   ...(distributionKinds.has(kind) ? [import('./loadScatter'), import('./loadLine')] : []),
   ...(!isMapChart(kind) && !barKinds.has(kind) && !comparisonStemKinds.has(kind) && kind !== 'sankey' && kind !== 'treemap' && kind !== 'pie' && kind !== 'donut' && kind !== 'waffle' && !scatterKinds.has(kind) && !distributionKinds.has(kind) ? [import('./loadLine')] : []),

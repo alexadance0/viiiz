@@ -2530,13 +2530,7 @@
 }
 .settings-search button:hover{background:var(--surface-subtle);color:var(--ink)}
 .settings-search-content{display:contents}
-.settings-search-empty{
-  margin:0;
-  padding:28px 18px;
-  color:var(--muted);
-  font:500 11px/1.5 'Wix Madefor Text',sans-serif;
-  text-align:center;
-}
+
 
 .settings-panel{--settings-control-height:38px}
 .settings-panel .settings-group>summary,
@@ -2653,7 +2647,15 @@
 .chart-canvas-shell,.multiples-paper{font-synthesis:style}
 .canvas-rich-text-display p,.canvas-rich-text-content p{margin:0}
 
-.series-color-list{display:grid;gap:10px;margin-bottom:12px}.series-color-list>label{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:12px;min-width:0;overflow-wrap:anywhere}.series-color-list .hero-color-control{flex:0 0 auto;max-width:140px}
+.series-color-list{display:grid;gap:0;margin-bottom:12px}
+.series-color-row{display:grid;grid-template-columns:minmax(0,1fr) 144px;align-items:center;gap:12px;min-width:0;padding:9px 0;border-bottom:1px solid var(--line)}
+.series-color-row:last-child{border-bottom:0}
+.series-color-name{min-width:0;color:var(--ink);font:500 12px/1.45 'Wix Madefor Text',sans-serif;text-align:left;overflow-wrap:anywhere}
+.series-color-list .hero-color-control{width:100%;min-width:0;max-width:none}
+.series-color-list .hero-color-trigger{display:grid;grid-template-columns:22px minmax(0,1fr) 12px;justify-content:stretch;gap:7px;width:100%;min-width:0;padding:6px 8px;text-align:left}
+.series-color-list .hero-color-trigger .color-swatch{width:22px;height:22px}
+.series-color-list .hero-color-control code{color:var(--ink);font:500 11px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace;text-align:left;text-overflow:clip}
+.series-color-list .hero-color-chevron{width:12px;height:12px}
 
 .marker-settings{display:grid;gap:11px}
 

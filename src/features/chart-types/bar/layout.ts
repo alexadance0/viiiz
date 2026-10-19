@@ -21,7 +21,7 @@ const railRect = (plot: Rect, side: 'top' | 'right' | 'bottom' | 'left'): Rect =
     : side === 'left' ? { x: plot.x, y: plot.y, width: 0, height: plot.height }
       : { x: plot.x + plot.width, y: plot.y, width: 0, height: plot.height }
 
-function measuredAxis(scene: NativeCartesianScene, source: AxisSpec, estimatedPlot: Rect): AxisSpec {
+export function measuredAxis(scene: NativeCartesianScene, source: AxisSpec, estimatedPlot: Rect): AxisSpec {
   const config = scene.compatibilityConfig
   if (source.channel === 'category') {
     const dateAxis = source.timeScale ? fitCalendarAxis(source.timeScale, config, source.orientation === 'horizontal' ? estimatedPlot.width : estimatedPlot.height, source.orientation) : undefined

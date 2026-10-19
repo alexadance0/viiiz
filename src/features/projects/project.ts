@@ -1,3 +1,4 @@
+import { dualAxisSchema } from '../chart-types/dual-axis/schema'
 import { z } from 'zod'
 import type { ChartConfig, ColumnType, DataTable } from '../../core/types'
 import { createDefaultChartConfig } from '../../entities/chart/model/defaultChartConfig'
@@ -49,6 +50,7 @@ function settingsSchema(value: unknown): z.ZodType {
 const defaults = createDefaultChartConfig()
 const defaultSettings = Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, settingsSchema(value).optional()]))
 const styleSchema = z.looseObject({
+  dualAxisSide: z.enum(['left', 'right']).optional(),
   color: text.optional(), fillOpacity: number.min(0).max(1).optional(),
   lineWidth: number.min(0).optional(), borderWidth: number.min(0).optional(),
   valueText: settingsSchema(defaults.valueText).optional(),
@@ -67,8 +69,9 @@ const decorationSchema = z.looseObject({
   lineType: z.enum(['solid', 'dashed', 'dotted']), startAnchor: anchorSchema.optional(), endAnchor: anchorSchema.optional(),
   controlPoints: z.object({ first: point, second: point }).optional(),
 })
-const kinds = ['bar', 'stacked-bar', 'normalized-stacked-bar', 'waterfall', 'horizontal-bar', 'butterfly', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'lollipop', 'horizontal-lollipop', 'dumbbell', 'dot-plot', 'arrow-plot', 'bump', 'line', 'spline', 'step-line', 'indexed-line', 'seasonal-line', 'slope', 'range-line', 'step-range-line', 'confidence-line', 'map-russia', 'map-usa', 'map-europe', 'map-world', 'tilemap-russia', 'tilemap-usa', 'tilemap-europe', 'tilemap-world', 'moving-average-line', 'moving-average-scatter', 'heatmap', 'treemap', 'sankey', 'pie', 'donut', 'waffle', 'marimekko', 'area', 'stacked-area', 'normalized-stacked-area', 'stream-graph', 'scatter', 'bubble', 'connected-scatter', 'boxplot', 'violinplot', 'raincloud', 'histogram', 'kde-plot', 'ridgeline', 'beeswarm', 'strip-plot', 'jitter-plot', 'counts-plot', 'barcode-plot'] as const
+const kinds = ['dual-axis', 'bar', 'stacked-bar', 'normalized-stacked-bar', 'waterfall', 'horizontal-bar', 'butterfly', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'lollipop', 'horizontal-lollipop', 'dumbbell', 'dot-plot', 'arrow-plot', 'bump', 'line', 'spline', 'step-line', 'indexed-line', 'seasonal-line', 'slope', 'range-line', 'step-range-line', 'confidence-line', 'map-russia', 'map-usa', 'map-europe', 'map-world', 'tilemap-russia', 'tilemap-usa', 'tilemap-europe', 'tilemap-world', 'moving-average-line', 'moving-average-scatter', 'heatmap', 'treemap', 'sankey', 'pie', 'donut', 'waffle', 'marimekko', 'area', 'stacked-area', 'normalized-stacked-area', 'stream-graph', 'scatter', 'bubble', 'connected-scatter', 'boxplot', 'violinplot', 'raincloud', 'histogram', 'kde-plot', 'ridgeline', 'beeswarm', 'strip-plot', 'jitter-plot', 'counts-plot', 'barcode-plot'] as const
 const configSchema: z.ZodType = z.lazy(() => z.looseObject({
+  dualAxis: dualAxisSchema.optional(),
   ...defaultSettings, kind: z.enum(kinds), xField: text, yField: text, yFields: strings, seriesField: text,
   xAxisLabelRotate: z.union([z.literal('auto'), number]).optional(),
   canvasWidth: number.positive().max(10000).optional(), canvasHeight: number.positive().max(10000).optional(),
@@ -80,7 +83,7 @@ const configSchema: z.ZodType = z.lazy(() => z.looseObject({
   legendItemOverrides: record(z.object({ label: text.optional(), visible: z.boolean().optional() })).optional(),
   categoryLabelOverrides: z.object({ x: record(text).optional(), y: record(text).optional() }).optional(),
   colorEncoding: z.object({ mode: z.enum(['single', 'categories', 'bins']), field: text.optional(), categories: z.array(z.object({ value: text, label: text.optional(), color: text })).optional(), thresholds: z.array(number).optional(), binColors: strings.optional(), binLabels: strings.optional(), missingColor: text.optional(), missingLabel: text.optional(), missingPattern: z.enum(['none', 'diagonal']).optional() }).optional(),
-  multiples: z.looseObject({ columns: number.int().min(1).max(16), rows: number.int().min(1).max(16), gap: number.min(0), panels: z.array(z.object({ id: text, config: configSchema }).nullable()).max(256), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(), sharedCategoryLabels: z.boolean().optional(), equalCategorySpacing: z.boolean().optional() }).optional(),
+  multiples: z.looseObject({ columns: number.int().min(1).max(16), rows: number.int().min(1).max(16), gap: number.min(0), columnWeights: z.array(number.positive().max(1_000_000)).max(256).optional(), rowWeights: z.array(number.positive().max(1_000_000)).max(256).optional(), panels: z.array(z.object({ id: text, config: configSchema }).nullable()).max(256), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(), sharedCategoryLabels: z.boolean().optional(), equalCategorySpacing: z.boolean().optional() }).optional(),
 }))
 const projectSchema = z.object({
   format: z.literal('viiiz-project'), version: z.literal(1), updatedAt: z.string().datetime(), name: z.string().trim().min(1).max(120).optional(),

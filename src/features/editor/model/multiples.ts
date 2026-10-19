@@ -1,3 +1,4 @@
+import { dualAxisLayerConfig, dualAxisSettings } from '../../chart-types/dual-axis/config'
 import type { ChartConfig, DataTable } from '../../../core/types'
 import { getChartPlugin } from '../../../core/chartRegistry'
 import { chartDataValueKey } from '../../../core/chartData'
@@ -6,6 +7,23 @@ import { isNormalizedStackedChart, usesHorizontalAxes } from '../../../core/char
 import { resolveNativeScene } from '../../chart-renderer/echarts/renderScene'
 
 export type Multiples = NonNullable<ChartConfig['multiples']>
+
+export function multiplesTrackSizes(weights: number[] | undefined, count: number, available: number): number[] {
+  const valid = weights?.length === count && weights.every((value) => Number.isFinite(value) && value > 0)
+  const values = valid ? weights : Array.from({ length: count }, () => 1)
+  const sum = values.reduce((total, value) => total + value, 0)
+  return values.map((value) => Math.max(count, available) * value / sum)
+}
+
+/** Move one boundary while preserving its neighbours' combined space. */
+export function resizeMultiplesTracks(sizes: number[], index: number, delta: number, minimum = 96): number[] {
+  if (index < 0 || index >= sizes.length - 1 || !Number.isFinite(delta)) return sizes
+  const next = [...sizes], pair = sizes[index] + sizes[index + 1]
+  const min = Math.min(minimum, pair / 2)
+  next[index] = Math.max(min, Math.min(pair - min, sizes[index] + delta))
+  next[index + 1] = pair - next[index]
+  return next
+}
 
 export function sharedCategoryRows(table: DataTable, grid: Multiples) {
   if (!grid.sharedCategoryLabels) return []
@@ -38,10 +56,10 @@ const horizontalCategoryCount = (table: DataTable, config: ChartConfig) => {
 }
 
 /** Allocate the plot space by category count; headings and axes reserve fixed space. */
-export function resolveMultiplesRowHeights(table: DataTable, grid: Multiples, width: number, availableHeight: number, categoryRows = sharedCategoryRows(table, grid)) {
+export function resolveMultiplesRowHeights(table: DataTable, grid: Multiples, width: number | number[], availableHeight: number, categoryRows = sharedCategoryRows(table, grid)) {
   const equalHeight = Math.max(1, availableHeight / grid.rows)
   const heights = Array.from({ length: grid.rows }, () => equalHeight)
-  if (!grid.equalCategorySpacing) return heights
+  if (!grid.equalCategorySpacing) return multiplesTrackSizes(grid.rowWeights, grid.rows, availableHeight)
   const counts = heights.map((_, row) => {
     const panels = grid.panels.filter((panel, index) => panel && Math.floor(index / grid.columns) === row)
     const categories = panels.map((panel) => horizontalCategoryCount(table, panel!.config))
@@ -63,18 +81,20 @@ export function resolveMultiplesRowHeights(table: DataTable, grid: Multiples, wi
 }
 
 /** Resolve shared ranges from the existing compilers, including stacks and cumulative values. */
-export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width: number, height: number | number[], categoryRows = sharedCategoryRows(table, grid)) {
+export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width: number | number[], height: number | number[], categoryRows = sharedCategoryRows(table, grid)) {
+  const panelWidth = (index: number) => Math.round(typeof width === 'number' ? width : width[index % grid.columns])
   const panelHeight = (index: number) => Math.round(typeof height === 'number' ? height : height[Math.floor(index / grid.columns)])
-  const configs = grid.panels.map((panel, index) => panel ? { ...panel.config, canvasWidth: Math.round(width), canvasHeight: panelHeight(index), autoFitCanvas: true } : null)
+  const configs = grid.panels.map((panel, index) => panel ? { ...panel.config, canvasWidth: panelWidth(index), canvasHeight: panelHeight(index), autoFitCanvas: true } : null)
   if (!grid.sharedValueScale && !grid.sharedXScale && !categoryRows.length && !grid.equalCategorySpacing) return configs
   const alignmentGroups: number[][] = categoryRows.map((row) => row.indices)
   if (grid.equalCategorySpacing) alignmentGroups.push(configs.flatMap((config, index) => config && horizontalCategoryCount(table, config) !== null ? [index] : []))
   for (const row of categoryRows) for (const index of row.indices) configs[index] = { ...configs[index]!, categoryOrder: row.order, categoryAxisInverse: row.reference.categoryAxisInverse ?? true, showXAxisLabels: false, showXAxisTitle: false, showXTicks: false, showXAxisLine: false }
-  const valueGroups = new Map<string, Array<{ index: number; min: number; max: number }>>()
+  const valueGroups = new Map<string, Array<{ index: number; min: number; max: number; side?: 'left' | 'right' }>>()
   const xGroups = new Map<string, Array<{ index: number; min: number; max: number; type: 'date' | 'number'; continuous: boolean }>>()
   configs.forEach((config, index) => {
     if (!config) return
-    const scene = compilePanel(table, { ...config, ...(grid.sharedValueScale ? { yAxisMin: null, yAxisMax: null, yAxisStep: null } : {}), ...(grid.sharedXScale ? { xAxisMin: '', xAxisMax: '' } : {}) })
+    const settings = dualAxisSettings(config)
+    const scene = compilePanel(table, { ...config, ...(grid.sharedValueScale ? { yAxisMin: null, yAxisMax: null, yAxisStep: null, ...(config.kind === 'dual-axis' ? { dualAxis: { ...settings, left: { ...settings.left, axis: { ...settings.left.axis, yAxisMin: null, yAxisMax: null, yAxisStep: null } }, right: { ...settings.right, axis: { ...settings.right.axis, yAxisMin: null, yAxisMax: null, yAxisStep: null } } } } : {}) } : {}), ...(grid.sharedXScale ? { xAxisMin: '', xAxisMax: '' } : {}) })
     if (!scene) return
     const plot = scene.plot
     if (grid.sharedValueScale && ('valueDomain' in plot || plot.kind === 'xy')) {
@@ -88,6 +108,14 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
       const group = valueGroups.get(key) ?? []
       group.push({ index, min, max: Math.max(domain.max, config.yAxisScaleType === 'log' ? min * 10 : min) }); valueGroups.set(key, group)
     }
+    if (grid.sharedValueScale && plot.kind === 'dual-axis') {
+      plot.layers.forEach((layer, layerIndex) => {
+        const side = layerIndex ? 'right' as const : 'left' as const
+        const key = `dual-axis:${side}:${valueScaleKey(dualAxisLayerConfig(config, side))}`
+        const group = valueGroups.get(key) ?? []
+        group.push({ index, side, min: layer.plot.valueDomain.min, max: layer.plot.valueDomain.max }); valueGroups.set(key, group)
+      })
+    }
     if (grid.sharedXScale) {
       const values = plot.kind === 'xy' ? [plot.xScale.minimum ?? plot.xScale.automaticDomain.minimum, plot.xScale.maximum ?? plot.xScale.automaticDomain.maximum] : 'categories' in plot ? plot.categories.flatMap(({ value }) => value instanceof Date ? [value.getTime()] : typeof value === 'number' ? [value] : []) : []
       if (!values.length) return
@@ -99,11 +127,16 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
   })
   for (const group of valueGroups.values()) {
     const automatic = niceNumericScale(group.flatMap(({ min, max }) => [min, max]))
-    const logarithmic = configs[group[0].index]!.yAxisScaleType === 'log'
+    const firstConfig = group[0].side ? dualAxisLayerConfig(configs[group[0].index]!, group[0].side) : configs[group[0].index]!
+    const logarithmic = firstConfig.yAxisScaleType === 'log'
     const [manualMin, manualMax] = orderedBounds(grid.valueMin, grid.valueMax)
     const min = logarithmic ? manualMin != null && manualMin > 0 ? manualMin : Math.min(...group.map((item) => item.min)) : manualMin ?? Math.min(...group.map((item) => item.min))
     const max = Math.max(manualMax ?? Math.max(...group.map((item) => item.max)), logarithmic ? min * (manualMax != null && manualMax > min ? 1 : 10) : min + automatic.step)
-    for (const { index } of group) configs[index] = { ...configs[index]!, yAxisMin: min, yAxisMax: max, yAxisStep: logarithmic ? null : grid.valueStep != null && grid.valueStep > 0 ? grid.valueStep : automatic.step }
+    for (const { index, side } of group) {
+      const config = configs[index]!, range = { yAxisMin: min, yAxisMax: max, yAxisStep: logarithmic ? null : grid.valueStep != null && grid.valueStep > 0 ? grid.valueStep : automatic.step }
+      if (side) { const settings = dualAxisSettings(config); configs[index] = { ...config, dualAxis: { ...settings, [side]: { ...settings[side], axis: { ...settings[side].axis, ...range } } } } }
+      else configs[index] = { ...config, ...range }
+    }
     alignmentGroups.push(group.map((item) => item.index))
   }
   for (const group of xGroups.values()) {
@@ -120,7 +153,7 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
       const plot = layouts[index]
       if (!plot) continue
       insets.top = Math.max(insets.top, plot.y); insets.left = Math.max(insets.left, plot.x)
-      insets.bottom = Math.max(insets.bottom, panelHeight(index) - plot.y - plot.height); insets.right = Math.max(insets.right, Math.round(width) - plot.x - plot.width)
+      insets.bottom = Math.max(insets.bottom, panelHeight(index) - plot.y - plot.height); insets.right = Math.max(insets.right, panelWidth(index) - plot.x - plot.width)
     }
     for (const index of indices) if (layouts[index]) {
       const previous = configs[index]!.minimumPlotInsets
@@ -152,7 +185,7 @@ export function resizeMultiples(grid: Multiples, columns: number, rows: number):
   const occupied = grid.panels.findLastIndex(Boolean) + 1
   // Preserve every chart when a smaller preset is selected.
   rows = Math.max(rows, Math.ceil(occupied / columns))
-  return { ...grid, columns, rows, panels: Array.from({ length: columns * rows }, (_, index) => grid.panels[index] ?? null) }
+  return { ...grid, columns, rows, columnWeights: columns === grid.columns ? grid.columnWeights : undefined, rowWeights: rows === grid.rows ? grid.rowWeights : undefined, panels: Array.from({ length: columns * rows }, (_, index) => grid.panels[index] ?? null) }
 }
 
 export function createPanelConfig(config: ChartConfig, title: string): ChartConfig {

@@ -24,7 +24,7 @@ describe('editor startup', () => {
     const line = chartModeDefaults('line')
     expect(slope).toMatchObject({ showValues: true, showLegend: false, showYAxisTitle: false, showHorizontalGrid: false })
     expect(line).toMatchObject({ showValues: false, showLegend: false, showXAxisTitle: false, showYAxisTitle: false, showHorizontalGrid: true })
-    for (const { id } of chartRegistry) expect(chartModeDefaults(id)).toMatchObject({ showXAxisTitle: false, showYAxisTitle: false })
+    for (const { id } of chartRegistry) expect(chartModeDefaults(id)).toMatchObject({ showXAxisTitle: false, showYAxisTitle: id === 'dual-axis' })
     expect(chartModeDefaults('moving-average-line').showLegend).toBe(false)
     expect(chartModeDefaults('moving-average-scatter').showLegend).toBe(false)
     expect(chartModeDefaults('histogram').showLegend).toBe(true)

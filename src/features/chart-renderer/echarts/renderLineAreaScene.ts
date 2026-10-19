@@ -74,7 +74,7 @@ function legendGroupGraphics(items: CategoricalLegendItem[], rail: Rect | undefi
 }
 
 // Point categories at the edges may use the label rail, without moving the grid.
-const usesEdgeCategoryLabels = (scene: ResolvedCartesianPointRenderModel) => scene.plot.categoryAxis.labels.visible && scene.compatibilityConfig.xAxisLabelOverflow !== 'truncate' && scene.plot.categories.every((category) => typeof category.value === 'string')
+const usesEdgeCategoryLabels = (scene: ResolvedCartesianPointRenderModel) => scene.plot.categoryPlacement !== 'band' && scene.plot.categoryAxis.labels.visible && scene.compatibilityConfig.xAxisLabelOverflow !== 'truncate' && scene.plot.categories.every((category) => typeof category.value === 'string')
 function edgeCategoryLabels(scene: ResolvedCartesianPointRenderModel) {
   if (!usesEdgeCategoryLabels(scene)) return []
   const { categories, categoryAxis: axis } = scene.plot
@@ -107,7 +107,7 @@ function categoryAxis(scene: ResolvedCartesianPointRenderModel) {
   const slot = scene.geometry.plot.width / Math.max(1, scene.plot.categories.length - 1)
   if (axis.timeScale) return renderTimeAxis({ ...axis, labels: { ...axis.labels, rotation: scene.plot.categoryLabelPlan.rotation } }, config, scene.geometry.plot, scene.geometry.axes.category)
   return {
-    type: 'category', boundaryGap: false, position: side, data: scene.plot.categories.map((category) => category.coordinate), triggerEvent: true,
+    type: 'category', boundaryGap: scene.plot.categoryPlacement === 'band', position: side, data: scene.plot.categories.map((category) => category.coordinate), triggerEvent: true,
     name: axis.title?.visible ? axis.title.text : '', nameLocation: 'middle', nameGap, nameTextStyle: axis.title ? textStyle(axis.title.style) : undefined,
     axisLine: { show: axis.line.visible, onZero: false, lineStyle }, axisTick: { show: axis.ticks.visible, inside: false, alignWithLabel: true, interval, length: axis.ticks.length, lineStyle },
     axisLabel: { show: axis.labels.visible, inside: false, margin: axis.labels.gap, rotate: scene.plot.categoryLabelPlan.rotation, interval, hideOverlap: scene.plot.categoryLabelPlan.hideOverlap, showMinLabel: true, showMaxLabel: scene.plot.categoryLabelPlan.showMaxLabel, width: !scene.plot.categoryLabelPlan.rotation && config.xAxisLabelOverflow === 'truncate' ? Math.max(20, slot - 8) : undefined, overflow: config.xAxisLabelOverflow === 'truncate' ? 'truncate' : undefined, formatter: (_value: string, index: number) => { const numeric = scene.plot.categories.flatMap((category, categoryIndex) => typeof category.value === 'number' ? [categoryIndex] : []); const position = index === numeric[0] ? 'first' : index === numeric.at(-1) ? 'last' : 'middle'; if (usesEdgeCategoryLabels(scene) && (index === 0 || index === scene.plot.categories.length - 1)) return ''; const label = scene.plot.categories[index]?.label ?? ''; const categoryText = config.xAxisLabelOverflow === 'wrap' && !scene.plot.categoryLabelPlan.rotation ? wrapMeasuredText(label, axis.labels.style.size, Math.max(20, slot - 8), axis.labels.style.fontFamily, axis.labels.style.weight, false).text : label; return typeof scene.plot.categories[index]?.value === 'number' && usesXAxisEdgeOverlay(config) && axisAffixApplies(config.xAxisAffixScope, position) ? '' : categoryText }, ...textStyle(axis.labels.style), ...horizontalCategoryLabelPlacement(side as 'top' | 'bottom' | undefined, scene.plot.categoryLabelPlan.rotation), fontSize: scene.plot.categoryLabelPlan.fontSize },
@@ -147,7 +147,8 @@ function axisAffixSeries(scene: ResolvedCartesianPointRenderModel) {
       const label = formatYAxisNumber(value, config, position)
       const prefix = config.numberPrefix && label.startsWith(config.numberPrefix) ? config.numberPrefix : ''
       const bareWidth = measureTextWidth(bare, yStyle.size, yStyle.fontFamily, yStyle.weight) + measureTextWidth(prefix, yStyle.size, yStyle.fontFamily, yStyle.weight)
-      const left = config.yAxisPosition === 'left', edge = left ? params.coordSys.x - (config.yAxisLabelGap ?? 8) : params.coordSys.x + params.coordSys.width + (config.yAxisLabelGap ?? 8)
+      const left = config.yAxisPosition === 'left'
+      const edge = left ? params.coordSys.x - (config.yAxisLabelGap ?? 8) : params.coordSys.x + params.coordSys.width + (config.yAxisLabelGap ?? 8)
       return { type: 'text', style: { x: left ? edge - bareWidth : edge + bareWidth, y: api.coord([0, value])[1], text: label, ...graphicTextStyle(yStyle), align: left ? 'left' : 'right', verticalAlign: 'middle', backgroundColor: config.canvasBackground ?? '#ffffff', padding: left ? [1, 3, 1, 0] : [1, 0, 1, 3] } }
     },
   }] : []
@@ -199,7 +200,16 @@ export function renderCartesianPointBase(scene: ResolvedCartesianPointRenderMode
     const name = wrapMeasuredText(direct?.label ?? item.name, directStyle.size, directWidth, directStyle.fontFamily, directStyle.weight, false).text
     const note = direct?.note ? wrapMeasuredText(direct.note, Math.max(8, directStyle.size - 2), directWidth, directStyle.fontFamily, directStyle.weight, false).text : ''
     const directText = `{name|${name}}${note ? `\n{note|${note}}` : ''}`
-    const directLabel = { show: true, distance: config.directLabelGap ?? 14, formatter: config.kind === 'bump' ? `${name}${note ? `\n${note}` : ''}` : directText, verticalAlign: 'middle', ...textStyle(directStyle), rich: config.kind === 'bump' ? undefined : { name: textStyle(directStyle), note: { ...textStyle(directStyle), fontSize: Math.max(8, directStyle.size - 2), opacity: .75 } } }
+    const directRail = scene.geometry.reservations['guide:direct-series']
+    const endpointIndex = directLeft ? firstIndex : lastIndex
+    const coordinate = scene.plot.categories[endpointIndex]?.value
+    const fraction = scene.plot.dateAxis ? (Number(coordinate) - scene.plot.dateAxis.min) / Math.max(1, scene.plot.dateAxis.max - scene.plot.dateAxis.min)
+      : scene.plot.categoryPlacement === 'band' ? (endpointIndex + .5) / Math.max(1, scene.plot.categories.length) : endpointIndex / Math.max(1, scene.plot.categories.length - 1)
+    const endpointX = scene.geometry.plot.x + scene.geometry.plot.width * fraction
+    const distance = directGuide?.placement === 'outside-axis' && directRail
+      ? Math.max(0, directLeft ? endpointX - directRail.x - directRail.width : directRail.x - endpointX) + (config.directLabelGap ?? 14)
+      : config.directLabelGap ?? 14
+    const directLabel = { show: true, distance, formatter: config.kind === 'bump' ? `${name}${note ? `\n${note}` : ''}` : directText, verticalAlign: 'middle', ...textStyle(directStyle), rich: config.kind === 'bump' ? undefined : { name: textStyle(directStyle), note: { ...textStyle(directStyle), fontSize: Math.max(8, directStyle.size - 2), opacity: .75 } } }
     const endLabel = showDirect && !directLeft && firstIndex === 0 ? directLabel : undefined
     const defaultZ = 30 + (scene.plot.series.length - seriesIndex) * 10
     const z = item.presentation?.emphasis === 'accent' ? 1000 + (item.presentation.layerPriority ?? seriesIndex) : defaultZ + (item.presentation?.layerPriority ?? 0)

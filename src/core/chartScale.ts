@@ -1,3 +1,4 @@
+import { dualAxisSettings, dualAxisSide } from '../features/chart-types/dual-axis/config'
 import { chartDataValueKey, prepareChartData } from './chartData'
 import type { ChartConfig, DataTable, DataValue } from './types'
 import { isBarChart, isNormalizedStackedChart, isLineLikeChart } from './chartKinds'
@@ -47,15 +48,18 @@ const orderSeries = <T extends { name: string }>(series: T[], order?: string[]) 
 
 const sortBarCategories = (prepared: ReturnType<typeof prepareChartData>, config: ChartConfig) => {
   const mode = config.barCategorySort ?? 'none'
-  if (!isBarChart(config.kind) || mode === 'none' || prepared.categories.some((category) => category instanceof Date || typeof category === 'number')) return prepared
-  const selected = prepared.series.find((series) => series.name === config.barCategorySortSeries)
+  const dualBars = config.kind === 'dual-axis' && (dualAxisSettings(config).left.type === 'bar' || dualAxisSettings(config).right.type === 'bar')
+  if ((!isBarChart(config.kind) && !dualBars) || mode === 'none' || prepared.categories.some((category) => category instanceof Date || typeof category === 'number')) return prepared
+  const names = prepared.series.map((series) => series.name)
+  const sortable = dualBars ? prepared.series.filter((series) => dualAxisSettings(config)[dualAxisSide(config, series.name, names)].type === 'bar') : prepared.series
+  const selected = sortable.find((series) => series.name === config.barCategorySortSeries)
   const indices = prepared.categories.map((_, index) => index)
   indices.sort((left, right) => {
     if (mode === 'name-asc' || mode === 'name-desc') {
       const result = String(prepared.categories[left] ?? '').localeCompare(String(prepared.categories[right] ?? ''), 'ru', { numeric: true, sensitivity: 'base' })
       return mode === 'name-desc' ? -result : result
     }
-    const value = (index: number) => selected ? selected.data[index] : prepared.series.reduce((sum, series) => sum + (series.data[index] ?? 0), 0)
+    const value = (index: number) => selected ? selected.data[index] : sortable.reduce((sum, series) => sum + (series.data[index] ?? 0), 0)
     const leftValue = value(left), rightValue = value(right)
     if (leftValue == null) return rightValue == null ? left - right : 1
     if (rightValue == null) return -1

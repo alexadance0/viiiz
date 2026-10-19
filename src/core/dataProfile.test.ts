@@ -98,3 +98,12 @@ describe('reversible column type conversion', () => {
     expect(editCell(table, 0, 'date', '', 'date').rows[0].date).toBeNull()
   })
 })
+
+describe('actionable column issues', () => {
+  it('identifies missing values and invalid dates with examples', () => {
+    const table = { name: 'issues', columns: ['date', 'value'], rows: [{ date: '31.02.2024', value: null }, { date: new Date(2024, 1, 1), value: 20 }] }
+    const issues = profileData(table, { date: 'date', value: 'number' })
+    expect(issues.find((issue) => issue.column === 'date' && issue.kind === 'invalid')?.examples).toEqual(['31.02.2024'])
+    expect(issues.find((issue) => issue.column === 'value' && issue.kind === 'missing')?.examples).toEqual(['Строка 1'])
+  })
+})

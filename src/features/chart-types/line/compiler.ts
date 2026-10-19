@@ -109,17 +109,16 @@ export function compilePreparedPointScene(table: DataTable, config: ChartConfig,
     })
     if (area) return { id, name: source.name, color, visible: true, interpolation: 'linear', missing: config.missingMode, stroke, marker, points, fill: { color, opacity: style?.fillOpacity ?? config.areaFillOpacity ?? .32 }, presentation: policy.presentation?.(source, seriesIndex) }
     const valid = points.flatMap((point, index) => point.value == null ? [] : [index])
+    const customSegments = kind !== 'spline' && points.some((point) => { const style = config.elementStyles[point.legacyKey]; return style && (style.color != null || style.lineWidth != null || style.lineType != null) })
     const segments: LineSegmentScene[] = valid.slice(1).flatMap((right, pairIndex) => {
-      if (kind === 'spline') return []
+      if (!customSegments) return []
       const left = valid[pairIndex]
       if (config.missingMode !== 'connect' && right !== left + 1) return []
       const rightOverride = config.elementStyles[points[right].legacyKey]
       const firstOverride = left === 0 ? config.elementStyles[points[left].legacyKey] : undefined
       const candidate = rightOverride ?? firstOverride
-      const customized = candidate && (candidate.color != null || candidate.lineWidth != null || candidate.lineType != null)
-      if (!customized) return []
       const segmentDatum = syntheticDatumId('segment', `${points[left].datumId}:${points[right].datumId}`)
-      return [{ id: markElementId(id, segmentDatum), from: points[left].datumId, to: points[right].datumId, fromIndex: left, toIndex: right, stroke: { color: candidate.color ?? stroke.color, width: candidate.lineWidth ?? stroke.width, type: candidate.lineType ?? stroke.type, opacity: 1 } }]
+      return [{ id: markElementId(id, segmentDatum), from: points[left].datumId, to: points[right].datumId, fromIndex: left, toIndex: right, stroke: { color: candidate?.color ?? stroke.color, width: candidate?.lineWidth ?? stroke.width, type: candidate?.lineType ?? stroke.type, opacity: 1 } }]
     })
     return { id, name: source.name, color, visible: true, interpolation: interpolation(kind, config), missing: config.missingMode, stroke: { ...stroke, opacity: segments.length ? 0 : 1 }, marker, points, segments, presentation: policy.presentation?.(source, seriesIndex) }
   })

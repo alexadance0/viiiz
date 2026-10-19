@@ -27,10 +27,11 @@ interface Props {
   onRemoveDuplicates(): void
   onDeleteRows(indices: number[]): void
   onDeleteColumns(columns: string[]): void
+  onTransform?(column: string, operation: 'fill' | 'change'): void
   onTranspose(): void
 }
 
-export function DataReview({ table, types, issues, onRename, onType, onConfigureDate, onEditCell, onRemoveDuplicates, onDeleteRows, onDeleteColumns, onTranspose }: Props) {
+export function DataReview({ table, types, issues, onRename, onType, onConfigureDate, onEditCell, onRemoveDuplicates, onDeleteRows, onDeleteColumns, onTranspose, onTransform }: Props) {
   const [selectedColumn, setSelectedColumn] = useState(table.columns[0])
   const [editing, setEditing] = useState<{ row: number; column: string; value: string } | null>(null)
   const [page, setPage] = useState(0)
@@ -124,6 +125,8 @@ export function DataReview({ table, types, issues, onRename, onType, onConfigure
           {types[activeColumn] === 'date' && <div className="inspector-section date-settings"><div className="inspector-section-title"><span>Временные данные</span>{timeProfile && <b>{timeProfile.confidence}%</b>}</div>{timeProfile && <div className="frequency-card"><span>Периодичность</span><strong>{timeProfile.label}</strong></div>}<button className="date-format-button" onClick={() => onConfigureDate(activeColumn)}><span><CalendarDays size={18} aria-hidden="true"/></span><div><strong>Формат даты</strong><small>{table.dateRules?.[activeColumn]?.format ?? 'Распознан автоматически'}</small></div><ChevronRight size={18} aria-hidden="true"/></button></div>}
 
           <div className="inspector-section"><div className="inspector-section-title"><span>Качество данных</span></div><div className="column-stats"><div><strong>{table.rows.length - missingCount}</strong><small>заполнено</small></div><div className={missingCount ? 'has-missing' : ''}><strong>{missingCount}</strong><small>пропусков</small></div><div><strong>{uniqueCount}</strong><small>уникальных</small></div></div></div>
+
+          {issues.some((issue) => issue.column === activeColumn) && <div className="inspector-section"><div className="inspector-section-title"><span>Что проверить</span></div><ul className="column-issues">{issues.filter((issue) => issue.column === activeColumn).map((issue, index) => <li key={index}><p>{issue.message}</p>{issue.examples?.length ? <small>{issue.examples.join(' · ')}</small> : null}{(issue.kind === 'time-gap' || (issue.kind === 'missing' && types[activeColumn] === 'number')) && onTransform && <button onClick={() => onTransform(activeColumn, 'fill')}>Обработать пропуски <ChevronRight size={14}/></button>}{(issue.kind === 'invalid' || issue.kind === 'ambiguous') && types[activeColumn] === 'date' && <button onClick={() => onConfigureDate(activeColumn)}>Проверить формат даты <ChevronRight size={14}/></button>}</li>)}</ul></div>}
 
           {normalization && <div className="inspector-section auto-rule"><div className="inspector-section-title"><span>Обработка</span></div><p>Формат <b>{normalization.format}</b></p><div><span>Преобразовано</span><b>{normalization.converted}</b></div><div><span>Уверенность</span><b>{normalization.confidence}%</b></div></div>}
         </aside>

@@ -1,11 +1,31 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultChartConfig } from '../../../entities/chart/model/defaultChartConfig'
-import { createPanelConfig, resizeMultiples, resolveMultiplesPanels, resolveMultiplesRowHeights, sharedCategoryRows, type Multiples } from './multiples'
+import { createPanelConfig, multiplesTrackSizes, resizeMultiplesTracks, resizeMultiples, resolveMultiplesPanels, resolveMultiplesRowHeights, sharedCategoryRows, type Multiples } from './multiples'
 import type { ChartConfig, DataTable } from '../../../core/types'
 import { getChartPlugin } from '../../../core/chartRegistry'
 import { resolveNativeScene } from '../../chart-renderer/echarts/renderScene'
 
 describe('multiples composition', () => {
+  it('allocates proportional tracks and falls back to equal sizes for invalid saved weights', () => {
+    expect(multiplesTrackSizes([2, 1], 2, 900)).toEqual([600, 300])
+    for (const weights of [undefined, [], [1], [1, 0], [NaN, 2], [1, -1]]) expect(multiplesTrackSizes(weights, 2, 900)).toEqual([450, 450])
+  })
+
+  it('moves only the neighbouring tracks, clamps small panels and preserves total size', () => {
+    const sizes = [300, 300, 200]
+    expect(resizeMultiplesTracks(sizes, 0, 200)).toEqual([500, 100, 200])
+    expect(resizeMultiplesTracks(sizes, 0, 10000)).toEqual([504, 96, 200])
+    expect(resizeMultiplesTracks(sizes, 0, -10000)).toEqual([96, 504, 200])
+    expect(resizeMultiplesTracks([30, 30], 0, 100)).toEqual([30, 30])
+    expect(resizeMultiplesTracks(sizes, 2, 20)).toBe(sizes)
+    expect(sizes).toEqual([300, 300, 200])
+  })
+
+  it('preserves proportions on an unchanged axis when changing the grid', () => {
+    const source: Multiples = { columns: 2, rows: 2, gap: 20, panels: [null, null, null, null], columnWeights: [2, 1], rowWeights: [3, 1] }
+    expect(resizeMultiples(source, 2, 3)).toMatchObject({ columnWeights: [2, 1], rowWeights: undefined })
+    expect(resizeMultiples(source, 3, 2)).toMatchObject({ columnWeights: undefined, rowWeights: [3, 1] })
+  })
   it('keeps every occupied slot when narrowing or shrinking the grid', () => {
     const panel = { id: 'last', config: createDefaultChartConfig() }
     const grid = { columns: 2, rows: 2, gap: 24, panels: [null, null, null, panel] }
@@ -34,6 +54,14 @@ const panel = (field: string, patch: Partial<ChartConfig> = {}) => ({ ...createP
 const grid = (configs: ChartConfig[], patch: Partial<Multiples> = {}): Multiples => ({ columns: configs.length, rows: 1, gap: 20, panels: configs.map((config, index) => ({ id: String(index), config })), ...patch })
 
 describe('shared multiples axes', () => {
+  it('uses each panel width and each row height with proportional shared scales', () => {
+    const source = grid([panel('a'), panel('b'), panel('a'), panel('b')], { columns: 2, rows: 2, sharedValueScale: true, rowWeights: [1, 2] })
+    const heights = resolveMultiplesRowHeights(table, source, [600, 300], 900)
+    expect(heights).toEqual([300, 600])
+    const configs = resolveMultiplesPanels(table, source, [600, 300], heights)
+    expect(configs.map((config) => [config!.canvasWidth, config!.canvasHeight])).toEqual([[600, 300], [300, 300], [600, 600], [300, 600]])
+    expect(new Set(configs.map((config) => config!.yAxisMax)).size).toBe(1)
+  })
   it('gives two- and four-category rows the same category spacing, allowing for headings and shared scales', () => {
     const categories: DataTable = { name: 'Groups', columns: ['sex', 'age', 'value'], rows: Array.from({ length: 4 }, (_, index) => ({ sex: index % 2 ? 'Женщины' : 'Мужчины', age: `${index + 1} возрастная группа`, value: 10 + index })) }
     const source = grid([panel('value', { xField: 'sex', aggregation: 'average' }), panel('value', { xField: 'age', title: 'Длинный заголовок, который переносится на несколько строк' })], { columns: 1, rows: 2, equalCategorySpacing: true, sharedValueScale: true, sharedScaleLabels: 'bottom' })

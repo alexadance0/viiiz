@@ -46,7 +46,7 @@ function customBarSeries(scene: ResolvedNativeBarScene) {
         const start = api.coord(scene.plot.orientation === 'horizontal' ? [previous, categoryIndex] : [categoryIndex, previous])
         const end = api.coord(scene.plot.orientation === 'horizontal' ? [previous + value, categoryIndex] : [categoryIndex, previous + value])
         const band = scene.plot.categoryAxis.timeScale ? categoryBand(scene) : Math.abs(api.size(scene.plot.orientation === 'horizontal' ? [0, 1] : [1, 0])[scene.plot.orientation === 'horizontal' ? 1 : 0])
-        const geometry = barSeriesGeometry(band, { ...config, barWidth: mark.style.width ?? scene.plot.barWidth }, scene.plot.series.length, seriesIndex, stacked)
+        const geometry = barSeriesGeometry(band, config, scene.plot.series.length, seriesIndex, stacked, mark.style.width)
         const shape = scene.plot.orientation === 'horizontal'
           ? { x: Math.min(start[0], end[0]), y: end[1] + geometry.offset - geometry.width / 2, width: Math.abs(end[0] - start[0]), height: geometry.width, r: mark.style.borderRadius }
           : { x: end[0] + geometry.offset - geometry.width / 2, y: Math.min(start[1], end[1]), width: geometry.width, height: Math.abs(end[1] - start[1]), r: mark.style.borderRadius }
@@ -80,7 +80,7 @@ function absorbedLabelSeries(scene: ResolvedNativeBarScene) {
         const start = api.coord(horizontal ? [previous, coordinate] : [coordinate, previous])
         const end = api.coord(horizontal ? [previous + value, coordinate] : [coordinate, previous + value])
         const band = scene.plot.categoryAxis.timeScale ? categoryBand(scene) : Math.abs(api.size(horizontal ? [0, 1] : [1, 0])[horizontal ? 1 : 0])
-        const geometry = barSeriesGeometry(band, { ...config, barWidth: mark.style.width ?? scene.plot.barWidth }, scene.plot.series.length, seriesIndex, stacked)
+        const geometry = barSeriesGeometry(band, config, scene.plot.series.length, seriesIndex, stacked, mark.style.width)
         const category = end[horizontal ? 1 : 0] + geometry.offset
         const width = Math.max(...mark.label.text.split('\n').map((line) => measureTextWidth(line, mark.label.style.size, mark.label.style.fontFamily, mark.label.style.weight)))
         const height = Math.round(mark.label.style.size * mark.label.style.lineHeight / 100) * mark.label.text.split('\n').length
@@ -100,7 +100,7 @@ function directLabelSeries(scene: ResolvedNativeBarScene) {
   const horizontal = scene.plot.orientation === 'horizontal'
   return scene.plot.series.flatMap((series, seriesIndex) => {
     const item = guide.items.find((candidate) => candidate.seriesId === series.id)
-    const index = horizontal ? series.marks.findIndex((mark) => mark.value != null) : series.marks.findLastIndex((mark) => mark.value != null)
+    const index = horizontal || guide.placement === 'outside-axis' && guide.side === 'left' ? series.marks.findIndex((mark) => mark.value != null) : series.marks.findLastIndex((mark) => mark.value != null)
     const mark = series.marks[index]
     if (!item?.visible || !mark || mark.value == null) return []
     const previous = scene.plot.stacking === 'none' ? config.yAxisScaleType === 'log' ? scene.plot.valueDomain.min : 0 : scene.plot.series.slice(0, seriesIndex).reduce((sum, candidate) => {
@@ -115,14 +115,17 @@ function directLabelSeries(scene: ResolvedNativeBarScene) {
         const coordinate = categoryCoordinate(scene, index)
         const anchor = api.coord(horizontal ? [data.value[1], coordinate] : [coordinate, data.value[1]])
         const band = scene.plot.categoryAxis.timeScale ? categoryBand(scene) : Math.abs(api.size(horizontal ? [0, 1] : [1, 0])[horizontal ? 1 : 0])
-        const geometry = barSeriesGeometry(band, { ...config, barWidth: mark.style.width ?? scene.plot.barWidth }, scene.plot.series.length, seriesIndex, scene.plot.stacking !== 'none')
+        const geometry = barSeriesGeometry(band, config, scene.plot.series.length, seriesIndex, scene.plot.stacking !== 'none', mark.style.width)
         const gap = config.directLabelGap ?? 14
         const left = guide.side === 'left'
         const labelWidth = Math.max(40, Math.floor(scene.geometry.plot.width / Math.max(1, scene.plot.series.length)) - 12)
-        const labelText = `${item.label}${item.note ? `\n${item.note}` : ''}`
+        const rawLabel = `${item.label}${item.note ? `\n${item.note}` : ''}`
+        const rail = scene.geometry.reservations['guide:direct-series']
+        const outside = guide.placement === 'outside-axis' && rail
+        const labelText = outside ? wrapMeasuredText(rawLabel, item.style.size, Math.max(20, rail.width - gap), item.style.fontFamily, item.style.weight, false).text : rawLabel
         return { type: 'text', info: data, style: {
           ...graphicTextStyle(item.style), text: horizontal ? wrapMeasuredText(labelText, item.style.size, labelWidth, item.style.fontFamily, item.style.weight, false).text : labelText,
-          x: horizontal ? anchor[0] : anchor[0] + geometry.offset + (left ? -1 : 1) * (geometry.width / 2 + gap),
+          x: outside ? left ? rail.x + rail.width - gap : rail.x + gap : horizontal ? anchor[0] : anchor[0] + geometry.offset + (left ? -1 : 1) * (geometry.width / 2 + gap),
           y: horizontal ? anchor[1] + geometry.offset - geometry.width / 2 - gap : anchor[1],
           align: horizontal ? 'center' : left ? 'right' : 'left', verticalAlign: horizontal ? 'bottom' : 'middle',
         } }
@@ -262,7 +265,7 @@ export function renderNativeCartesianAxis(scene: ResolvedCartesianAxisScene, cha
     type: config.yAxisScaleType === 'log' ? 'log' : 'value', position: side, min: scene.plot.valueDomain.min, max: scene.plot.valueDomain.max, interval: config.yAxisScaleType === 'log' ? undefined : scene.plot.valueDomain.step,
     name: axis.orientation === 'vertical' ? '' : axis.title?.visible ? axis.title.text : '', nameLocation: 'middle', nameGap, nameRotate: axis.orientation === 'vertical' ? 90 : 0, nameTextStyle: axis.title ? textStyle(axis.title.style) : undefined,
     axisLine: { show: axis.line.visible, lineStyle }, axisTick: { show: axis.ticks.visible, inside: false, length: axis.ticks.length, lineStyle },
-    axisLabel: { show: axis.labels.visible, hideOverlap: axis.orientation === 'horizontal', formatter: (value: number) => { const position = tickPosition(value); return edgeOverlay && (config.yAxisAffixScope === position || config.yAxisAffixScope === 'edges' && position !== 'middle') ? formatYAxisNumber(value, { ...config, numberPrefix: '', numberSuffix: '', yAxisAffixScope: 'all' }) : formatter(value, config, position) }, ...textStyle(axis.labels.style), ...(axis.orientation === 'vertical' ? verticalAxisLabelPlacement(side as 'left' | 'right' | undefined, axis.labels.size, reservedAxisLabelGap(axis, scene.geometry.plot, scene.geometry.axes[channel]), axis.ticks.visible ? axis.ticks.length : 0, 'outer') : { margin: axis.labels.gap, align: 'center' as const }) },
+    axisLabel: { show: axis.labels.visible, hideOverlap: axis.orientation === 'horizontal', formatter: (value: number) => { const position = tickPosition(value); return edgeOverlay && (config.yAxisAffixScope === position || config.yAxisAffixScope === 'edges' && position !== 'middle') ? '' : formatter(value, config, position) }, ...textStyle(axis.labels.style), ...(axis.orientation === 'vertical' ? verticalAxisLabelPlacement(side as 'left' | 'right' | undefined, axis.labels.size, reservedAxisLabelGap(axis, scene.geometry.plot, scene.geometry.axes[channel]), axis.ticks.visible ? axis.ticks.length : 0, 'outer') : { margin: axis.labels.gap, align: 'center' as const }) },
     splitLine: { show: scene.plot.orientation === 'horizontal' ? config.showVerticalGrid : config.showHorizontalGrid, lineStyle: { color: config.gridColor, width: config.gridWidth, type: config.gridType } },
   }
 }
@@ -282,7 +285,7 @@ function directLeaderGraphics(scene: ResolvedNativeBarScene) {
     const style = config.seriesStyles[series.name]
     const guideItem = guide?.kind === 'direct-series' ? guide.items.find((item) => item.seriesId === series.id) : undefined
     if (!guideItem?.visible || !(style?.showLegendLine ?? config.showDirectLabelLines)) return []
-    const index = horizontal ? series.marks.findIndex((mark) => mark.value != null) : series.marks.findLastIndex((mark) => mark.value != null)
+    const index = horizontal || guide?.kind === 'direct-series' && guide.placement === 'outside-axis' && guide.side === 'left' ? series.marks.findIndex((mark) => mark.value != null) : series.marks.findLastIndex((mark) => mark.value != null)
     const value = series.marks[index]?.value
     if (index < 0 || value == null) return []
     const previous = scene.plot.stacking === 'none' ? config.yAxisScaleType === 'log' ? scene.plot.valueDomain.min : 0 : scene.plot.series.slice(0, seriesIndex).reduce((sum, candidate) => {

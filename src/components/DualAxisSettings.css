@@ -1,0 +1,77 @@
+.dual-axis-group { display: grid; gap: 12px; border-top: 1px solid var(--line, #d4d4d4); padding-top: 14px; }
+.chart-data-section > .dual-axis-mapping { display: flex; flex-direction: column; align-items: stretch; gap: 16px; margin: 16px 0 0; }
+.dual-axis-mapping-hint, .dual-axis-empty { margin: 0; color: #55515e; font: 400 11px/1.5 'Wix Madefor Text', sans-serif; }
+.dual-axis-data-group { display: grid; gap: 10px; padding-top: 14px; border-top: 1px solid #d4d4d4; }
+.dual-axis-data-group > header { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.dual-axis-data-group > header strong { color: #202027; font: 700 12px/1.3 'Wix Madefor Text', sans-serif; }
+.dual-axis-data-group > header span { color: #55515e; font: 400 10px/1.3 'Wix Madefor Text', sans-serif; }
+.dual-axis-type-picker { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px; background: #f5f5f5; padding: 3px; }
+.dual-axis-type-picker button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 54px; border: 1px solid transparent; background: transparent; color: #55515e; font: 500 10px/1.2 'Wix Madefor Text', sans-serif; cursor: pointer; }
+.dual-axis-type-picker button:hover { background: #fff; color: #202027; }
+.dual-axis-type-picker button[aria-pressed=true] { background: #202027; color: #fff; font-weight: 600; }
+.dual-axis-type-picker .chart-type-icon { width: 29px; height: 21px; }
+.dual-axis-type-picker button:focus-visible, .dual-axis-data-row button:focus-visible, .dual-axis-swap:focus-visible { outline: 2px solid #202027; outline-offset: 2px; }
+.dual-axis-data-rows { display: grid; gap: 2px; }
+.dual-axis-data-row { display: flex; align-items: center; gap: 2px; min-height: 36px; }
+.dual-axis-data-row > span { display: flex; align-items: center; gap: 7px; min-width: 0; flex: 1; color: #202027; font: 500 11px/1.4 'Wix Madefor Text', sans-serif; overflow-wrap: anywhere; }
+.dual-axis-data-row i { flex: 0 0 7px; width: 7px; height: 7px; border-radius: 50%; }
+.dual-axis-data-row button { display: grid; place-items: center; flex: 0 0 28px; height: 30px; border: 0; background: transparent; color: #55515e; cursor: pointer; }
+.dual-axis-data-row button:hover { background: #f5f5f5; color: #202027; }
+.dual-axis-data-option { display: flex; flex-direction: column; gap: 5px; color: #55515e; font: 500 10px/1.3 'Wix Madefor Text', sans-serif; }
+.dual-axis-swap { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 36px; border: 1px solid #d4d4d4; background: #fff; color: #202027; font: 500 11px/1.3 'Wix Madefor Text', sans-serif; cursor: pointer; }
+.dual-axis-swap:hover { background: #f5f5f5; }
+.dual-axis-mapping-status { margin: 0; color: #55515e; font: 400 10px/1.5 'Wix Madefor Text', sans-serif; }
+.dual-axis-mapping-status:empty { display: none; }
+@media (max-width: 700px) { .dual-axis-type-picker button { min-height: 60px; font-size: 12px; } .dual-axis-data-row button { flex-basis: 36px; height: 40px; } }
+.chart-picker:has(.dual-axis-mapping) .panel-title { padding: 16px 18px; }
+.dual-axis-type-picker button { min-height: 46px; }
+
+.dual-axis-data-group .chart-data-field{margin:0}
+.dual-axis-data-group .chart-data-field-label{display:block;margin-bottom:8px}
+.dual-axis-target-tabs{background:var(--paper,#fff)}
+.dual-axis-target-tabs .tabs__list{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));width:100%}
+.dual-axis-target-tabs .tabs__tab{padding:9px 4px;font-size:11px;min-width:0}
+.dual-axis-inspector>h4{margin:0;padding:14px 0 10px;font:700 13px/1.4 'Wix Madefor Text',sans-serif;overflow-wrap:anywhere}
+.dual-axis-inspector>div{padding:0!important;display:flex;flex-direction:column;gap:12px}
+.dual-axis-number-format{border-top:1px solid var(--line);padding-top:14px;margin-top:6px}
+.dual-axis-number-format>h4{font-size:12px;margin:0 0 12px}
+.dual-axis-number-format>div{display:flex;flex-direction:column;gap:12px}
+.dual-axis-axis-appearance{border-top:1px solid var(--line);padding-top:12px}
+.dual-axis-axis-appearance>summary{font:600 12px/1.5 'Wix Madefor Text',sans-serif;cursor:pointer}
+.dual-axis-axis-appearance>div{display:flex;flex-direction:column;gap:12px;padding-top:12px}
+.dual-axis-series-group>h4{font-size:11px;font-weight:600;margin:12px 0 7px;color:var(--ink)}
+.dual-axis-series-group:first-child>h4{margin-top:0}
+.inline-text-style>h5{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 10px;font-size:12px}
+.inline-text-style>div{padding:0!important}
+.dual-axis-inspector{padding:0 18px 18px;min-width:0}
+
+.dual-axis-appearance-hint{margin:0;padding:14px 18px;color:#55515e;font:400 11px/1.6 'Wix Madefor Text',sans-serif}
+.dual-axis-appearance-group{border-top:1px solid var(--line);padding:0 18px 18px;min-width:0}
+.dual-axis-appearance-group>h4{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0!important;padding:16px 0 12px;font:700 13px/1.4 'Wix Madefor Text',sans-serif}
+.dual-axis-layer-type{font-size:11px;font-weight:500;color:#55515e}
+.dual-axis-group-options{display:flex;flex-direction:column;gap:8px;padding:14px 0;border-bottom:1px solid var(--line)}
+.dual-axis-group-options>label{display:flex;flex-direction:column;gap:7px}
+.dual-axis-group-options>small{font:400 11px/1.5 'Wix Madefor Text',sans-serif;color:#55515e}
+.dual-axis-series-editor{margin:0!important;padding:0!important;border:0!important}
+.dual-axis-series-editor>header{padding:14px 0!important;border:0!important}
+.dual-axis-series-editor>header>div{min-width:0}
+.dual-axis-series-editor>header strong{overflow-wrap:anywhere}
+.dual-axis-series-editor>div{padding:0!important;display:flex;flex-direction:column;gap:12px}
+.dual-axis-series-editor fieldset{display:flex;flex-direction:column;gap:12px;margin:0;min-width:0}
+.dual-axis-series-editor fieldset>legend{margin-bottom:12px;font:600 12px/1.5 'Wix Madefor Text',sans-serif}
+.dual-axis-series-editor .dual-axis-fill-fields,.dual-axis-series-editor .dual-axis-line-fields{padding:12px 0 0;border:0;border-top:1px solid var(--line)}
+.dual-axis-series-editor .bar-selection-fields{padding:0;border:0}
+.dual-axis-series-editor .bar-selection-fields>legend{display:none}
+.dual-axis-series-editor .style-transfer-actions{margin-top:4px}
+.dual-axis-group-options>label{font:500 11px/1.4 'Wix Madefor Text',sans-serif}
+.dual-axis-appearance-group .ordered-series-list>div.active{background:var(--surface-subtle);box-shadow:none}
+.dual-axis-appearance-group .series-name-button[aria-pressed=true]{font-weight:700;color:var(--ink)}
+.settings-panel .dual-axis-group-options .bar-settings>summary{padding:10px 0;min-height:38px}
+.settings-panel .dual-axis-group-options .bar-settings>div{padding:4px 0 8px}
+.settings-panel .dual-axis-appearance .dual-axis-series-editor>header span{font:500 11px/1.5 'Wix Madefor Text',sans-serif;letter-spacing:0;text-transform:none;color:#55515e}
+.dual-axis-series-editor[hidden]{display:none!important}
+.dual-axis-common-options{margin-top:10px}
+.dual-axis-common-options>summary,.dual-axis-style-actions>summary{padding:10px 0;font:500 11px/1.5 'Wix Madefor Text',sans-serif;color:#55515e;cursor:pointer}
+.dual-axis-style-actions{border-top:1px solid var(--line)}
+.dual-axis-style-actions>div{display:flex;flex-direction:column;gap:10px;padding:4px 0 8px}
+.dual-axis-series-editor>header>button{flex:0 0 30px}

@@ -11,6 +11,7 @@ const categories = [
   { id: 'bar-horizontal', label: 'Линейчатые', hint: 'Сравнить категории по горизонтали', accent: '#18aeda' },
   { id: 'point-comparison', label: 'Точки и изменения', hint: 'Сравнить значения и переходы между состояниями', accent: '#1923e3' },
   { id: 'trend', label: 'Динамика', hint: 'Изменения во времени', accent: '#36a476' },
+  { id: 'dual-axis', label: 'Двойные оси', hint: 'Сочетать показатели на двух шкалах', accent: '#1677a6' },
   { id: 'smoothing', label: 'Сглаживание', hint: 'Отделить тренд от колебаний', accent: '#e4a52c' },
   { id: 'area', label: 'Области', hint: 'Показать объём и структуру', accent: '#e033ab' },
   { id: 'relationship', label: 'Связи', hint: 'Найти зависимости', accent: '#4568e1' },
@@ -21,6 +22,7 @@ const categories = [
 ] as const
 
 const descriptions: Record<ChartKind, string> = {
+  'dual-axis': 'Сопоставить показатели с разными единицами на двух шкалах',
   marimekko: 'Показать размер групп шириной, а их состав — высотой сегментов',
   'map-russia': 'Регионы России, включая заявленные новые регионы',
   'map-usa': '50 штатов и округ Колумбия',

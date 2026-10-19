@@ -1,3 +1,4 @@
+import { compileDualAxisScene, validateDualAxisMapping } from '../features/chart-types/dual-axis/compiler'
 import { validateColorEncoding } from './colorEncoding'
 import { compileStreamScene, validateStreamMapping } from '../features/chart-types/stream/compiler'
 import { compileMarimekkoScene, validateMarimekkoMapping } from '../features/chart-types/marimekko/compiler'
@@ -71,6 +72,7 @@ const genericSettings = (id: ChartKind, category: ChartPlugin['category']): Char
 })
 
 const capabilities = (id: ChartKind): ChartPlugin['capabilities'] => {
+  if (id === 'dual-axis') return { coordinateSystem: 'cartesian', axes: { category: { placements: ['side'] }, value: { scaleTypes: ['linear', 'log'] } }, guides: ['legend'], valueLabels: true, markers: true, stacking: ['none', 'stacked', 'normalized'] }
   if (id === 'stream-graph') return { coordinateSystem: 'cartesian', axes: { category: { placements: ['side'] }, value: { scaleTypes: ['linear'] } }, guides: ['legend', 'direct-series'], valueLabels: true, markers: false, stacking: ['stacked'] }
   if (id === 'marimekko') return { coordinateSystem: 'cartesian', axes: { category: { placements: ['side'] }, value: { scaleTypes: ['linear'] } }, guides: ['legend'], valueLabels: true, markers: false, orientation: ['vertical', 'horizontal'], stacking: ['stacked', 'normalized'] }
   if (id === 'waffle') return { coordinateSystem: 'matrix', axes: {}, guides: ['legend'], valueLabels: true, markers: false }
@@ -90,6 +92,7 @@ const capabilities = (id: ChartKind): ChartPlugin['capabilities'] => {
 
 const compile = (table: DataTable, config: ChartConfig): NativeChartScene => {
   const id = config.kind
+  if (id === 'dual-axis') return compileDualAxisScene(table, config)
   if (id === 'marimekko') return compileMarimekkoScene(table, config)
   if (isMapChart(id)) return compileNativeMapScene(table, config)
   if (id === 'bump') return compileNativeBumpScene(table, config)
@@ -161,6 +164,7 @@ const descriptors: Descriptor[] = [
   ...barChartDefinitions.map(([id, label, category]) => ({ id, label, category, settings: barSettings(id, category) })),
   ...([['dumbbell', 'Гантельная'], ['dot-plot', 'Dot Plot'], ['arrow-plot', 'Arrow Plot']] as const).map(([id, label]) => ({ id, label, category: 'point-comparison' as const, defaultConfig: { kind: id, dumbbellOrientation: 'horizontal' as const, showHorizontalGrid: false, showVerticalGrid: true, ...(id === 'arrow-plot' ? { dumbbellConnectorColor: '#1923e3', showLegend: false } : {}) }, settings: { ...genericSettings(id, 'point-comparison'), series: ['color', 'markers'] as ChartPlugin['settings']['series'], features: { ...genericSettings(id, 'point-comparison').features, directLabels: false, barLayout: false, lineVariant: true } } })),
   ...lineChartDefinitions.map(([id, label]) => ({ id, label, category: 'trend' as const, settings: lineSettings(id), ...(id === 'bump' ? { defaultConfig: { kind: id, bumpMode: 'value' as const, bumpShowStartLabels: false, showDirectLabels: true, showLegend: false } } : {}) })),
+  { id: 'dual-axis', label: 'Двойные оси', category: 'dual-axis', defaultConfig: { kind: 'dual-axis', valueMode: 'absolute', yAxisScaleType: 'linear', showLegend: true, showDirectLabels: false }, settings: { ...genericSettings('dual-axis', 'dual-axis'), features: { ...genericSettings('dual-axis', 'dual-axis').features, directLabels: false } } },
   ...smoothingChartDefinitions.map(([id, label]) => ({ id, label, category: 'smoothing' as const, settings: genericSettings(id, 'smoothing') })),
   ...intervalChartDefinitions.map(([id, label]) => ({ id, label, category: 'trend' as const, settings: { ...genericSettings('line', 'trend'), features: { ...genericSettings('line', 'trend').features, lineVariant: true } } })),
   { id: 'stream-graph', label: 'Stream Graph', category: 'area', defaultConfig: { kind: 'stream-graph', aggregation: 'sum', missingMode: 'zero', streamBaseline: 'centered', areaFillOpacity: .85, showLegend: false, showDirectLabels: true, showYAxisLabels: false, showYAxisLine: false, showYTicks: false, showYAxisTitle: false, showHorizontalGrid: false, showZeroLine: false, yAxisScaleType: 'linear' }, settings: { ...genericSettings('stream-graph', 'area'), features: { ...genericSettings('stream-graph', 'area').features, lineVariant: true } } },
@@ -184,6 +188,7 @@ const validationFor = (id: ChartKind, base: ChartPlugin['validate']): ChartPlugi
   : id === 'indexed-line' ? indexedValidation
   : id === 'seasonal-line' ? seasonalValidation
   : id === 'marimekko' ? (table, config) => { const generic = base(table, config), native = validateMarimekkoMapping(table, config); return { ok: generic.ok && native.ok, errors: [...generic.errors, ...native.errors] } }
+  : id === 'dual-axis' ? (table, config) => { const generic = base(table, config), dual = validateDualAxisMapping(table, config); return { ok: generic.ok && dual.ok, errors: [...generic.errors, ...dual.errors] } }
   : base
 
 export const chartRegistry: ChartPlugin[] = descriptors.map((descriptor) => {

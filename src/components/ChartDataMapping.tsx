@@ -1,3 +1,4 @@
+import { DualAxisDataMapping } from './DualAxisDataMapping'
 import type { ChartConfig, DataTable, DataValue } from '../core/types'
 import { slopePositionKey } from '../core/chartScale'
 import { repeatedChartCategories } from '../core/chartData'
@@ -196,12 +197,14 @@ export function ChartDataMapping({ table, numericColumns, config, onChange, onTo
       }}><option value="">Не разбивать — сравнить показатели</option>{table.columns.filter((column) => !config.yFields.includes(column)).map((column) => <option key={column}>{column}</option>)}</select></label>
       <small>Каждая строка остаётся отдельным наблюдением, без агрегации.</small>
     </div>
+  } else if (config.kind === 'dual-axis') {
+    measures = <DualAxisDataMapping table={table} numericColumns={numericColumns} config={config} onChange={onChange}/>
   } else {
     measures = fieldList('Показатели')
   }
 
   return <section className="chart-data-section">
-    <div><strong>Данные графика</strong><small>Назначьте столбцам понятные роли</small></div>
+    {config.kind !== 'dual-axis' && <div><strong>Данные графика</strong><small>Назначьте столбцам понятные роли</small></div>}
     {!isDistributionChart(config.kind) && <label>{config.kind === 'treemap' || isCompositionChart(config.kind) ? 'Категория' : config.kind === 'marimekko' ? 'Группы / размер полос' : isPointComparisonChart(config.kind) ? 'Категории' : isScatterChart(config.kind) ? 'X / горизонтальная ось' : 'Период / ось X'}<select value={config.xField} onChange={(event) => { const xField = event.target.value; const positions = slopePositions(table, xField); patch({ xField, ...(config.kind === 'treemap' ? { treemapHiddenCategories: [] } : {}), ...(config.kind === 'slope' ? { slopeXValues: positions.length > 1 ? [positions[0][0], positions.at(-1)![0]] : positions.map(([key]) => key) } : {}), ...(config.kind === 'indexed-line' ? { indexBaseXValue: positions[0]?.[0] } : {}), xAxisTitle: config.xAxisTitle === config.xField ? xField : config.xAxisTitle }) }}>{table.columns.map((column) => <option key={column}>{column}</option>)}</select></label>}
     {config.kind === 'treemap' && !!treemapCategories.length && <div className="chart-data-field" role="group" aria-label="Категории Treemap">
       <span className="chart-data-field-label">Какие категории показывать · {visibleTreemapCategories.length} из {treemapCategories.length}</span>

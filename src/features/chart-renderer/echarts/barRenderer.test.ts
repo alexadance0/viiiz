@@ -7,6 +7,26 @@ import { NATIVE_BAR_KINDS } from '../../chart-types/bar/compiler'
 import { renderScene } from './renderScene'
 
 describe('native ECharts bar adapter', () => {
+  it('draws an edge label with units once instead of leaving a second bare number underneath', () => {
+    const source = barFixtures[0]
+    const option = getChartPlugin('bar').buildOption(source.table, { ...source.config, numberSuffix: ' mm', yAxisAffixScope: 'last' }) as { yAxis: { max: number; axisLabel: { formatter(value: number): string } }; series: Array<{ name: string }> }
+    expect(option.yAxis.axisLabel.formatter(option.yAxis.max)).toBe('')
+    expect(option.series.filter((series) => series.name === '__y-axis-edge-affixes')).toHaveLength(1)
+  })
+
+  it('keeps individual 100% widths equal to the group default and allows 200% widths without shifting centers', () => {
+    const source = barFixtures[0]
+    const table = { name: 'Width', columns: ['Category', 'Value'], rows: [{ Category: 'A', Value: 10 }] }
+    const shapes = [50, 100, 200].map((barWidth) => {
+      const option = getChartPlugin('bar').buildOption(table, { ...source.config, kind: 'bar', xField: 'Category', yField: 'Value', yFields: ['Value'], seriesField: '', barWidth: 68, elementStyles: { ['Value\u001fstring:A']: { barWidth } } }) as {
+        series: Array<{ name: string; renderItem?: (params: unknown, api: { value(index: number): number; coord(value: [number, number]): [number, number]; size(value: [number, number]): [number, number] }) => { shape: { x: number; width: number } } }>
+      }
+      return option.series.find((series) => series.name.startsWith('__native-bar:'))!.renderItem!(null, { value: (index) => index ? 10 : 0, coord: ([x, y]) => [50 + x * 100, 200 - y], size: () => [100, 100] }).shape
+    })
+    expect(shapes.map((shape) => shape.width)).toEqual([34, 68, 136])
+    expect(shapes.map((shape) => shape.x + shape.width / 2)).toEqual([50, 50, 50])
+  })
+
   it.each(['bar', 'horizontal-bar', 'stacked-bar'] as const)('%s places dates by elapsed time in native bars and custom label layers', (kind) => {
     const source = barFixtures[0]
     const dates = [new Date(1950, 0, 1), new Date(2010, 0, 1), new Date(2025, 0, 1)]

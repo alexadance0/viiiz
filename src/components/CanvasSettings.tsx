@@ -49,6 +49,7 @@ function SpacingControl({ label, value, shortLabel, compact = false, min = 0, ma
 }
 
 export function CanvasSettings({ config, onChange, sizeLocked = false }: Props) {
+  const composition = Boolean(config.multiples)
   const theme = config.canvasTheme ?? (contrastText(config.canvasBackground ?? '#ffffff') === '#ffffff' ? 'dark' : 'light')
   const patch = (values: Partial<ChartConfig>) => onChange({ ...config, ...values })
   const scaledObjects = (width: number, height: number): Partial<ChartConfig> => {
@@ -80,7 +81,7 @@ export function CanvasSettings({ config, onChange, sizeLocked = false }: Props) 
   const showSubtitle = (config.showSubtitle ?? true) && Boolean(config.subtitle)
   const showNote = (config.showNote ?? true) && Boolean(config.note)
   const showSource = (config.showSource ?? true) && Boolean(config.source)
-  const standardLegend = config.kind === 'waffle' ? config.showValues && config.waffleLabelPosition === 'legend' : config.showLegend && !config.showDirectLabels
+  const standardLegend = !composition && (config.kind === 'waffle' ? config.showValues && config.waffleLabelPosition === 'legend' : config.showLegend && !config.showDirectLabels)
   const legendPosition = config.kind === 'waffle' ? 'top' : config.legendPosition ?? 'top'
   const horizontal = usesHorizontalAxes(config)
   const physicalXAxis = horizontal ? 'Y' : 'X'
@@ -93,8 +94,8 @@ export function CanvasSettings({ config, onChange, sizeLocked = false }: Props) 
   const showPhysicalYAxisTitle = horizontal ? config.showXAxisTitle && Boolean(config.xAxisTitle) : config.showYAxisTitle && Boolean(config.yAxisTitle)
   const showPhysicalXAxisLabels = horizontal ? (config.showYAxisLabels ?? true) : (config.showXAxisLabels ?? true)
   const showPhysicalYAxisLabels = horizontal ? (config.showXAxisLabels ?? true) : (config.showYAxisLabels ?? true)
-  const showPhysicalXAxis = showPhysicalXAxisTitle || showPhysicalXAxisLabels
-  const showPhysicalYAxis = showPhysicalYAxisTitle || showPhysicalYAxisLabels
+  const showPhysicalXAxis = !composition && (showPhysicalXAxisTitle || showPhysicalXAxisLabels)
+  const showPhysicalYAxis = !composition && (showPhysicalYAxisTitle || showPhysicalYAxisLabels)
   const flow: FlowItem[] = []
   const addBlock = (id: string, label: string, tone?: Extract<FlowItem, { type: 'block' }>['tone'], gapKey?: SpacingKey) => {
     const previous = [...flow].reverse().find((item): item is Extract<FlowItem, { type: 'block' }> => item.type === 'block')
@@ -108,10 +109,10 @@ export function CanvasSettings({ config, onChange, sizeLocked = false }: Props) 
   if (config.xAxisPosition === 'top') {
     if (showPhysicalXAxis) {
       addBlock('x-axis', `Ось ${physicalXAxis}`, 'axis', hasTopContent ? standardLegend && legendPosition === 'top' ? 'legendPlotGap' : 'headerPlotGap' : undefined)
-      addBlock('plot', 'График', 'plot')
-    } else addBlock('plot', 'График', 'plot', hasTopContent ? standardLegend && legendPosition === 'top' ? 'legendPlotGap' : 'headerPlotGap' : undefined)
+      addBlock('plot', composition ? 'Сетка графиков' : 'График', 'plot')
+    } else addBlock('plot', composition ? 'Сетка графиков' : 'График', 'plot', hasTopContent ? standardLegend && legendPosition === 'top' ? 'legendPlotGap' : 'headerPlotGap' : undefined)
   } else {
-    addBlock('plot', 'График', 'plot', hasTopContent ? standardLegend && legendPosition === 'top' ? 'legendPlotGap' : 'headerPlotGap' : undefined)
+    addBlock('plot', composition ? 'Сетка графиков' : 'График', 'plot', hasTopContent ? standardLegend && legendPosition === 'top' ? 'legendPlotGap' : 'headerPlotGap' : undefined)
     if (showPhysicalXAxis) addBlock('x-axis', `Ось ${physicalXAxis}`, 'axis')
   }
   if (standardLegend && legendPosition === 'bottom') addBlock('legend-bottom', 'Легенда', 'meta', 'legendPlotGap')
@@ -129,15 +130,15 @@ export function CanvasSettings({ config, onChange, sizeLocked = false }: Props) 
     {showPhysicalXAxisLabels && <SpacingControl compact shortLabel="подп." label={config.xAxisPosition === 'bottom' ? `График → Подписи оси ${physicalXAxis}` : `Подписи оси ${physicalXAxis} → график`} value={config[physicalXAxisLabelGap] ?? spacingDefaults[physicalXAxisLabelGap]} max={80} onChange={setSpacing(physicalXAxisLabelGap)}/>}
     {showPhysicalXAxisTitle && <SpacingControl compact shortLabel="заг." label={config.xAxisPosition === 'bottom' ? `Подписи оси ${physicalXAxis} → заголовок` : `Заголовок оси ${physicalXAxis} → подписи`} value={config[physicalXAxisTitleGap] ?? spacingDefaults[physicalXAxisTitleGap]} max={120} onChange={setSpacing(physicalXAxisTitleGap)}/>}
   </div>
-  return <><details className="settings-group canvas-settings"><summary>Холст</summary><div>
+  return <><details className="settings-group canvas-settings"><summary>{sizeLocked ? 'Фон графика' : 'Размер и фон'}</summary><div>
     {sizeLocked ? <small>Размер ячейки определяется сеткой. Размер всей композиции задаётся в разделе «Вся композиция».</small> : <><div className="canvas-presets">{formats.map((format) => <button type="button" className={config.canvasPreset === format.id ? 'active' : ''} key={format.id} onClick={() => applyFormat(format)}><strong>{format.label}</strong><small>{format.hint}<br/>{format.width} × {format.height}</small></button>)}</div>
     <button type="button" className={`canvas-custom-toggle ${config.canvasPreset === 'custom' ? 'active' : ''}`} onClick={() => patch({ canvasPreset: 'custom' })}>Свой размер</button>
     {config.canvasPreset === 'custom' && <div className="canvas-size-grid"><label>Ширина, px<NumberInput min="320" max="1000" step="10" value={Math.min(1000, config.canvasWidth ?? 1000)} onValueChange={(canvasWidth) => applyCustomSize(canvasWidth, config.canvasHeight ?? 563)}/></label><span>×</span><label>Высота, px<NumberInput min="320" max="1000" step="10" value={Math.min(1000, config.canvasHeight ?? 563)} onValueChange={(canvasHeight) => applyCustomSize(config.canvasWidth ?? 1000, canvasHeight)}/></label></div>}
     <small>Масштаб предпросмотра подстраивается под рабочую область. Экспортный размер не меняется.</small>
     </>}<SettingsCheckbox isSelected={theme === 'dark'} onChange={(dark) => onChange(applyCanvasTheme(config, dark ? 'dark' : 'light'))}>Тёмная тема холста</SettingsCheckbox>
     <small>Фон, надписи, оси и сетка меняются вместе. Цвета можно настроить вручную.</small>
-    <label>Фон холста<div className="canvas-background-control"><ColorControl value={config.canvasBackground ?? '#ffffff'} onChange={(canvasBackground) => patch({ canvasBackground })}/><button type="button" className="canvas-background-reset" onClick={() => patch({ canvasBackground: canvasThemeColors[theme].background })}>Сбросить</button></div></label>
-  </div></details><details className="settings-group spacing-settings"><summary>Отступы и расстояния</summary><div>
+    <label>{sizeLocked ? 'Фон графика' : 'Фон холста'}<div className="canvas-background-control"><ColorControl value={config.canvasBackground ?? '#ffffff'} onChange={(canvasBackground) => patch({ canvasBackground })}/><button type="button" className="canvas-background-reset" onClick={() => patch({ canvasBackground: canvasThemeColors[theme].background })}>Сбросить</button></div></label>
+  </div></details><details className="settings-group spacing-settings"><summary>{sizeLocked ? 'Внутренние отступы' : 'Отступы и расстояния'}</summary><div>
     <div className="spacing-map" aria-label="Схема расстояний на холсте">
       <div className="spacing-margin-panel"><strong>Поля холста</strong><div>
         <SpacingControl compact shortLabel="сверху" label="Поле холста сверху" value={config.canvasMarginTop ?? 24} max={160} onChange={setSpacing('canvasMarginTop')}/>
@@ -149,7 +150,7 @@ export function CanvasSettings({ config, onChange, sizeLocked = false }: Props) 
         ? item.tone === 'plot' ? <div className="spacing-plot-row" key={item.id}>
             {standardLegend && legendPosition === 'left' && <><div className="spacing-block side-legend">Легенда</div><SpacingControl compact label="Легенда → график" value={config.legendPlotGap ?? 24} onChange={setSpacing('legendPlotGap')}/></>}
             {showPhysicalYAxis && config.yAxisPosition === 'left' && sideAxis('left')}
-            <div className="spacing-block plot"><span>График</span></div>
+            <div className="spacing-block plot"><span>{composition ? 'Сетка графиков' : 'График'}</span></div>
             {showPhysicalYAxis && config.yAxisPosition === 'right' && sideAxis('right')}
             {standardLegend && legendPosition === 'right' && <><SpacingControl compact label="График → легенда" value={config.legendPlotGap ?? 24} onChange={setSpacing('legendPlotGap')}/><div className="spacing-block side-legend">Легенда</div></>}
           </div>

@@ -237,8 +237,13 @@ export function normalizeImportedTable(table: DataTable, locale = 'ru-RU', onPro
     const indexed = rows.map((row, index) => ({ value: row[column], index }))
     const strings = indexed.filter(({ value }) => typeof value === 'string').map(({ value }) => cleanText(value))
 
+    // In a boolean column, «нет» means false rather than a missing observation.
+    const booleanCandidates = indexed.filter(({ value }) => value != null && cleanText(value) !== '' && (!MISSING.has(cleanText(value).toLowerCase()) || cleanText(value).toLowerCase() === 'нет') && !CONTEXT_MISSING[cleanText(value).toLowerCase()])
+    const booleanEvidence = booleanCandidates.some(({ value }) => typeof value === 'boolean' || (!['нет', '0', '1'].includes(cleanText(value).toLowerCase()) && (TRUE_VALUES.has(cleanText(value).toLowerCase()) || FALSE_VALUES.has(cleanText(value).toLowerCase()))))
+    const booleanContext = booleanEvidence && booleanCandidates.filter(({ value }) => TRUE_VALUES.has(cleanText(value).toLowerCase()) || FALSE_VALUES.has(cleanText(value).toLowerCase())).length / Math.max(1, booleanCandidates.length) >= .95
+
     let missingConverted = 0
-    for (const item of indexed) if (typeof item.value === 'string' && MISSING.has(cleanText(item.value).toLowerCase())) { rows[item.index][column] = null; missingConverted++ }
+    for (const item of indexed) if (typeof item.value === 'string' && MISSING.has(cleanText(item.value).toLowerCase()) && !(booleanContext && cleanText(item.value).toLowerCase() === 'нет')) { rows[item.index][column] = null; missingConverted++ }
     for (const item of indexed) if (typeof item.value === 'string') {
       const flaggedMissing = cleanText(item.value).match(/^(:|\.{1,3}|…|-|—)\s+([a-z](?:[ ,]+[a-z])*)$/i)
       if (flaggedMissing) {

@@ -49,13 +49,13 @@ export const absorbedBarLabelPlacement = (
   return { inside, x: category, y: coordinate, align: 'center' as const, verticalAlign: verticalAlign as 'top' | 'bottom' }
 }
 
-export const barSeriesGeometry = (band: number, config: Pick<ChartConfig, 'barWidth' | 'barSeriesGap'>, seriesCount: number, seriesIndex: number, stacked: boolean) => {
+export const barSeriesGeometry = (band: number, config: Pick<ChartConfig, 'barWidth' | 'barSeriesGap'>, seriesCount: number, seriesIndex: number, stacked: boolean, widthScale = 100) => {
   const groupWidth = band * Math.max(.1, Math.min(1, (config.barWidth ?? 68) / 100))
   const count = stacked ? 1 : Math.max(1, seriesCount)
   const gapRatio = Math.max(-.9, (config.barSeriesGap ?? 30) / 100)
   const width = groupWidth / Math.max(.1, count + Math.max(0, count - 1) * gapRatio)
   const offset = stacked ? 0 : -groupWidth / 2 + width / 2 + seriesIndex * width * (1 + gapRatio)
-  return { groupWidth, width, offset }
+  return { groupWidth, width: width * Math.max(.1, Math.min(2, Number.isFinite(widthScale) ? widthScale / 100 : 1)), offset }
 }
 
 export const denseValueLabelStride = (

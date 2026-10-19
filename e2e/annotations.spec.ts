@@ -227,7 +227,7 @@ test('draws and configures areas and arrows, cancels placement and retains objec
 test('annotations belong to the selected panel in a composition', async ({ page }) => {
   await page.goto('/editor')
   await page.getByRole('button', { name: 'Группы респондентов', exact: true }).click()
-  await page.getByRole('button', { name: 'Графики', exact: true }).click()
+  await page.getByRole('button', { name: 'Выбранный график', exact: true }).click()
   await page.getByRole('tab', { name: 'Аннотации и акценты', exact: true }).click()
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0)
   await page.getByRole('button', { name: 'Текст', exact: true }).click()

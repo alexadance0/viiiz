@@ -1,3 +1,4 @@
+import type { PreparedChartData } from '../../../core/chartData'
 import { planCategoryDateLabels, planCategoryDateTicks, planDateAxisTicks } from '../../../core/chartDateAxis'
 import { prepareVisibleChartData, niceNumericScale, orderedBounds } from '../../../core/chartScale'
 import { formatChartNumber } from '../../../core/numberFormat'
@@ -33,11 +34,11 @@ function sourceRowIndex(table: DataTable, config: ChartConfig, category: DataVal
   })
 }
 
-export function compileNativeBarScene(table: DataTable, sourceConfig: ChartConfig): NativeBarChartScene {
+export function compileNativeBarScene(table: DataTable, sourceConfig: ChartConfig, preparedData?: PreparedChartData): NativeBarChartScene {
   if (!isNativeBarKind(sourceConfig.kind)) throw new Error(`Native bar compiler cannot compile ${sourceConfig.kind}.`)
   const orientation = horizontal(sourceConfig.kind) || sourceConfig.barOrientation === 'horizontal' ? 'horizontal' : 'vertical'
   const config = orientation === 'horizontal' ? { ...sourceConfig, barOrientation: 'horizontal' as const } : sourceConfig
-  const prepared = prepareVisibleChartData(table, config)
+  const prepared = preparedData ?? prepareVisibleChartData(table, config)
   const encoding = config.colorEncoding ? createColorEncoding(table, config) : null
   const colorRows = encoding ? colorRowGroups(table, config) : null
   const stack = stacking(config.kind as NativeBarKind)

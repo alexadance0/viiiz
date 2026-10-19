@@ -23,6 +23,7 @@ export function applyChartTextStyle(config: ChartConfig, values: Partial<ChartTe
     seriesStyles: Object.fromEntries(Object.entries(config.seriesStyles).map(([key, current]) => [key, { ...current, ...(current.directLabelText ? { directLabelText: style(current.directLabelText) } : {}) }])),
     annotations: config.annotations.map((annotation) => ({ ...annotation, ...(values.fontFamily ? { fontFamily: values.fontFamily } : {}), html: html(annotation.html) ?? '', fragments: annotation.fragments.map((fragment) => ({ ...fragment, ...(values.color ? { color: values.color } : {}) })) })),
   }
+  if (config.dualAxis) next.dualAxis = { ...config.dualAxis, ...Object.fromEntries((['left', 'right'] as const).map((side) => { const group = config.dualAxis![side], axis = group.axis; return [side, { ...group, ...(axis ? { axis: { ...axis, ...(axis.yAxisTitleText ? { yAxisTitleText: style(axis.yAxisTitleText) } : {}), ...(axis.yAxisLabelText ? { yAxisLabelText: style(axis.yAxisLabelText) } : {}) } } : {}) }] })) }
   if (config.multiples) next.multiples = { ...config.multiples, panels: config.multiples.panels.map((panel) => panel ? { ...panel, config: applyChartTextStyle(panel.config, values) } : null) }
   return next
 }

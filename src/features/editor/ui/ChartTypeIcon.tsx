@@ -15,6 +15,12 @@ function glyph(kind: ChartKind): ReactNode {
     return <>{tiles.map((tile, index) => <rect key={index} className={`tone-${index % 3 + 1}`} x={dx + tile.column * size} y={dy + tile.row * size} width={size * .84} height={size * .84} style={{ stroke: 'none' }}/>)}</>
   }
   switch (kind) {
+    case 'dual-axis': return <>
+      <path d="M5 3V25H35V3M2 7H5M2 15H5M35 7H38M35 15H38" fill="none" style={{ strokeWidth: 1.2 }}/>
+      {[[9,16,9],[18,11,14],[27,18,7]].map(([x,y,height]) => <rect key={x} className="tone-2" x={x} y={y} width="5" height={height} style={{ stroke: 'none' }}/>) }
+      {line('11,10 20,16 29,6')}
+      {dots([[11,10],[20,16],[29,6]], 1.1)}
+    </>
     case 'marimekko': return <>{[[4, 7, 7], [12, 15, 12], [28, 8, 5]].flatMap(([x, width, split]) => [<rect key={`${x}-a`} className="tone-1" x={x} y={4 + split} width={width} height={20 - split}/>, <rect key={`${x}-b`} className="tone-2" x={x} y="4" width={width} height={split}/>])}</>
     case 'map-world': return <path d={mapIcons.world} fill="currentColor" fillRule="evenodd" style={{ stroke: 'none' }}/>
     case 'map-russia': return <path d={mapIcons.russia} fill="currentColor" fillRule="evenodd" style={{ stroke: 'none' }}/>

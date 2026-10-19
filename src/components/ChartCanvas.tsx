@@ -75,7 +75,7 @@ export interface ChartCanvasHandle {
   exportPng(options?: ChartExportOptions): Promise<void>
 }
 
-export type ChartSettingsSection = 'title' | 'subtitle' | 'x-axis-title' | 'y-axis-title' | 'x-axis-labels' | 'y-axis-labels' | 'grid' | 'legend' | 'values' | 'note' | 'source' | 'series' | 'element'
+export type ChartSettingsSection = 'right-y-axis-title' | 'right-y-axis-labels' | 'title' | 'subtitle' | 'x-axis-title' | 'y-axis-title' | 'x-axis-labels' | 'y-axis-labels' | 'grid' | 'legend' | 'values' | 'note' | 'source' | 'series' | 'element'
 export type ChartTransitionMode = 'update' | 'morph' | 'fade' | 'none'
 export const chartTransitionMode = (previous: ChartKind | null, next: ChartKind, reducedMotion: boolean): ChartTransitionMode => {
   if (reducedMotion) return 'none'
@@ -342,8 +342,8 @@ function applyEditorVisualState(option: Record<string, unknown>, config: ChartCo
     if (selectedSettingsSection === `${axisKey[0]}-axis-title`) axis.nameTextStyle = { ...axis.nameTextStyle, ...selectionStyle }
   }
   if (selectedSettingsSection === 'legend') {
-    const legend = option.legend as { textStyle?: object } | undefined
-    if (legend) legend.textStyle = { ...legend.textStyle, ...selectionStyle }
+    const legends = (Array.isArray(option.legend) ? option.legend : [option.legend]) as Array<{ textStyle?: object } | undefined>
+    for (const legend of legends) if (legend) legend.textStyle = { ...legend.textStyle, ...selectionStyle }
     if (config.showDirectLabels) {
       const series = option.series as Array<{ endLabel?: Record<string, unknown>; data?: Array<Record<string, unknown> | null> }> | undefined
       series?.forEach((item) => {
@@ -620,8 +620,8 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
               const axis = patch[key] as { nameTextStyle?: Record<string, unknown> } | undefined
               if (axis) axis.nameTextStyle = { backgroundColor: 'transparent', borderWidth: 0, padding: 0, ...axis.nameTextStyle }
             }
-            const legend = patch.legend as { textStyle?: Record<string, unknown> } | undefined
-            if (legend) legend.textStyle = { backgroundColor: 'transparent', borderWidth: 0, padding: 0, ...legend.textStyle }
+            const legends = (Array.isArray(patch.legend) ? patch.legend : [patch.legend]) as Array<{ textStyle?: Record<string, unknown> } | undefined>
+            for (const legend of legends) if (legend) legend.textStyle = { backgroundColor: 'transparent', borderWidth: 0, padding: 0, ...legend.textStyle }
             resetCachedVisualStyles(patch)
             applyEditorVisualState(patch, config, selectedSeriesName, selectedElementKey, hoveredSeriesName, selectedSettingsSection, selectedElementTarget, hoveredElementKey)
             Object.assign(option, patch)
@@ -826,6 +826,8 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       const chartLabels = existing.map((graphic) => {
         if (!graphic || typeof graphic !== 'object') return graphic
         const item = graphic as { id?: string }
+        if (item.id?.startsWith('dual-axis-legend-heading:')) return { ...item, cursor: 'pointer', onclick: () => onSettingsFocus?.('legend') }
+        if (item.id?.startsWith('chart-y-axis-title:')) { const section = item.id.endsWith(':1') ? 'right-y-axis-title' : 'y-axis-title'; return { ...item, cursor: 'pointer', onclick: () => onSettingsFocus?.(section) } }
         if (item.id === 'chart-y-axis-title') { const section = isHorizontalBar(config) ? 'x-axis-title' : 'y-axis-title'; return { ...positionYAxisTitleGraphic(item, yTitleX, plotMiddleY, true), cursor: 'pointer', style: { ...(item as { style?: object }).style, ...(selectedSettingsSection === section ? selectionStyle : {}) }, onclick: () => onSettingsFocus?.(section) } }
         if (item.id === 'chart-note') return { ...item, left: undefined, right: undefined, x: textAnchor(config.noteText.align), bottom: visibleSource ? marginBottom + sourceHeight + (config.noteSourceGap ?? RHYTHM.noteSource) : marginBottom, cursor: 'pointer', style: { ...(item as { style?: object }).style, text: noteRich?.text ?? wrappedNote.text, width: availableWidth, align: config.noteText.align, textAlign: config.noteText.align, overflow: undefined, ...(noteRich ?? {}), opacity: config.noteHtml || selectedSettingsSection === 'note' ? 0 : 1, ...(selectedSettingsSection === 'note' ? selectionStyle : {}) }, onclick: () => onSettingsFocus?.('note') }
         if (item.id === 'chart-source') return { ...item, left: undefined, right: undefined, x: textAnchor(config.sourceText.align), bottom: marginBottom, cursor: 'pointer', style: { ...(item as { style?: object }).style, text: sourceRich?.text ?? wrappedSource.text, width: availableWidth, align: config.sourceText.align, textAlign: config.sourceText.align, overflow: undefined, ...(sourceRich ?? {}), opacity: config.sourceHtml || selectedSettingsSection === 'source' ? 0 : 1, ...(selectedSettingsSection === 'source' ? selectionStyle : {}) }, onclick: () => onSettingsFocus?.('source') }
@@ -1065,9 +1067,10 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       const handler = (params: unknown) => {
         if (suppressTreemapClick.current) { suppressTreemapClick.current = false; return }
         type RendererPoint = { elementId?: string; datumId?: string; seriesId?: string; elementKey?: string; sourceSeriesName?: string; displayValue?: string; displayCategory?: string; displayLabel?: string; displayColor?: string; directLegendLabel?: boolean; selectionTarget?: ChartElementSelection['target']; itemStyle?: { color?: unknown } }
-        const event = params as { componentType?: string; targetType?: string; seriesName?: string; name?: string; value?: unknown; color?: unknown; data?: RendererPoint; info?: RendererPoint; event?: { offsetX?: number; offsetY?: number; target?: NativeRendererElement; topTarget?: NativeRendererElement } }
+        const event = params as { componentType?: string; targetType?: string; componentIndex?: number; seriesName?: string; name?: string; value?: unknown; color?: unknown; data?: RendererPoint; info?: RendererPoint; event?: { offsetX?: number; offsetY?: number; target?: NativeRendererElement; topTarget?: NativeRendererElement } }
         if (event.componentType === 'title') { onSettingsFocus?.(event.targetType === 'subtitle' || event.targetType === 'subtext' ? 'subtitle' : 'title'); return }
         if (event.componentType === 'xAxis' || event.componentType === 'yAxis') {
+          if (config.kind === 'dual-axis' && event.componentType === 'yAxis' && event.componentIndex === 1) { onSettingsFocus?.(event.targetType === 'axisName' ? 'right-y-axis-title' : 'right-y-axis-labels'); return }
           const axis = event.componentType === 'xAxis' ? 'x' : 'y'
           const section = `${axis}-axis-labels` as ChartSettingsSection
           if (event.targetType === 'axisName') { onSettingsFocus?.(`${axis}-axis-title`); return }
@@ -1119,7 +1122,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       }
       const hoverHandler = (params: unknown) => {
         if (treemapDrag.current?.moved) return
-        const event = params as { componentType?: string; targetType?: string; seriesName?: string; event?: { offsetX?: number; offsetY?: number }; data?: { elementKey?: string; sourceSeriesName?: string; directLegendLabel?: boolean; selectionTarget?: ChartElementSelection['target'] } }
+        const event = params as { componentType?: string; targetType?: string; componentIndex?: number; seriesName?: string; event?: { offsetX?: number; offsetY?: number }; data?: { elementKey?: string; sourceSeriesName?: string; directLegendLabel?: boolean; selectionTarget?: ChartElementSelection['target'] } }
         if (event.componentType === 'legend' || event.targetType === 'endLabel' || event.data?.directLegendLabel || event.data?.selectionTarget === 'guide') { leaveChart(); return }
         const nearby = event.seriesName?.startsWith('__hit__:') && event.event ? nearestPoint(pointHits.current, Number(event.event.offsetX), Number(event.event.offsetY)) : undefined
         const name = nearby?.seriesName ?? sourceSeriesName(event.seriesName, event.data?.sourceSeriesName)

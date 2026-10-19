@@ -20,3 +20,9 @@
 .date-settings .date-format-button:hover{border-color:var(--ink);background:var(--paper)}
 .date-settings .date-format-button:hover>svg{transform:translateX(2px)}
 @media(prefers-reduced-motion:reduce){.date-settings .date-format-button>svg{transition:none}}
+
+.column-issues{margin:0;padding:0;list-style:none}
+.column-issues li{padding:10px 0;border-bottom:1px solid var(--line);font-size:12px;line-height:1.6}
+.column-issues li:last-child{border:0}
+.column-issues p{margin:0}.column-issues small{display:block;font-size:11px;color:#56525f;overflow-wrap:anywhere}
+.column-issues button{display:flex;align-items:center;gap:6px;border:0;background:none;padding:6px 0 0;color:var(--ink);font-size:12px;font-weight:600;text-decoration:underline;text-underline-offset:3px}

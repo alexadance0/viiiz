@@ -7,6 +7,7 @@ import type { ChartSpec } from './ChartSpec'
 import type { ChartDocument } from './ChartDocument'
 
 export function chartSpecFromLegacy(config: ChartConfig): ChartSpec {
+  if (config.kind === 'dual-axis') return { family: 'dual-axis', kind: config.kind }
   if (config.kind === 'marimekko') return { family: 'bar', kind: config.kind, orientation: config.barOrientation ?? 'vertical', stacking: config.marimekkoMode === 'absolute' ? 'stacked' : 'normalized', width: 100, seriesGap: 0 }
   if (config.kind === 'waffle') return { family: 'waffle', kind: config.kind, columns: Math.min(100, Math.max(1, Math.round(config.waffleColumns ?? 10))), rows: Math.min(100, Math.max(1, Math.round(config.waffleRows ?? 10))) }
   if (config.kind === 'pie' || config.kind === 'donut') return { family: 'pie', kind: config.kind, innerRadius: config.kind === 'pie' ? 0 : Math.min(85, Math.max(10, config.pieInnerRadius ?? 55)) / 100 }

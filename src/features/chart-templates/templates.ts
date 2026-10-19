@@ -1,3 +1,5 @@
+import { dualAxisSchema } from '../chart-types/dual-axis/schema'
+import { dualAxisSettings } from '../chart-types/dual-axis/config'
 import { z } from 'zod'
 import type { ChartConfig, ChartKind, ChartSeriesStyle } from '../../core/types'
 import { createDefaultChartConfig } from '../../entities/chart/model/defaultChartConfig'
@@ -17,6 +19,7 @@ const commonKeys = [
 ] as const satisfies readonly (keyof ChartConfig)[]
 const sizeKeys = ['canvasPreset', 'canvasWidth', 'canvasHeight'] as const
 const specificGroups = {
+  'dual-axis': ['dualAxis', 'barWidth', 'barFillColor', 'barValueLabelAbsorption', 'barValueLabelInsidePosition', 'barValueLabelOutsidePosition', 'barValueLabelAbsorptionPadding', 'stepPosition', 'barSeriesGap', 'barFillOpacity', 'barBorderColor', 'barBorderWidth', 'barBorderRadius', 'areaFillOpacity'],
   bar: ['barWidth', 'barFillColor', 'barFillOpacity', 'barBorderColor', 'barBorderWidth', 'barBorderRadius', 'barSeriesGap', 'barValueLabelAbsorption', 'barValueLabelInsidePosition', 'barValueLabelOutsidePosition', 'barValueLabelAbsorptionPadding'],
   waterfall: ['waterfallIncreaseColor', 'waterfallDecreaseColor', 'waterfallTotalColor', 'waterfallConnectorColor', 'waterfallLabelGap'],
   bump: ['bumpSmooth', 'bumpShowStartLabels'],
@@ -51,7 +54,7 @@ const number = z.number().finite().min(0).max(10000)
 const string = z.string().max(300)
 const defaults = createDefaultChartConfig()
 const enums: Record<string, string[]> = {
-  canvasTheme: ['light', 'dark'], legendPosition: ['top', 'bottom', 'left', 'right'], legendMarker: ['auto', 'circle', 'square', 'line', 'diamond', 'triangle'],
+  stepPosition: ['start', 'end'], canvasTheme: ['light', 'dark'], legendPosition: ['top', 'bottom', 'left', 'right'], legendMarker: ['auto', 'circle', 'square', 'line', 'diamond', 'triangle'],
   xAxisPosition: ['top', 'bottom'], yAxisPosition: ['left', 'right'], xAxisLabelOverflow: ['auto', 'wrap', 'truncate'], categoryAxisLabelAlignment: ['plot', 'outer'],
   valueLabelPosition: ['auto', 'top', 'inside-top', 'inside-center', 'inside-bottom', 'bottom'], barValueLabelInsidePosition: ['start', 'center', 'end'], barValueLabelOutsidePosition: ['start', 'end'],
   intervalFillMode: ['by-bound', 'custom'], pieLabelPosition: ['outside', 'inside'], sankeyLinkColor: ['source', 'target', 'single'], sankeyLabelPosition: ['outside', 'inside'],
@@ -63,7 +66,7 @@ const enums: Record<string, string[]> = {
 const allKeys = [...new Set([...commonKeys, ...sizeKeys, ...Object.values(specificGroups).flat()])]
 const validators = Object.fromEntries(allKeys.map((key) => {
   const defaultValue = defaults[key]
-  const schema = enums[key] ? z.enum(enums[key]) : key.endsWith('Type') ? z.enum(['solid', 'dashed', 'dotted']) : key.endsWith('Text') ? textSchema
+  const schema = key === 'dualAxis' ? dualAxisSchema : enums[key] ? z.enum(enums[key]) : key.endsWith('Type') ? z.enum(['solid', 'dashed', 'dotted']) : key.endsWith('Text') ? textSchema
     : key.endsWith('Opacity') ? z.number().min(0).max(1)
     : key === 'waffleColumns' || key === 'waffleRows' ? z.number().min(1).max(100)
     : key === 'paletteGradientSteps' ? z.number().min(2).max(24)
@@ -89,6 +92,14 @@ export interface ChartTemplate extends TemplateVariant { format: 'viiiz-style-te
 export function parseTemplate(value: unknown): ChartTemplate { return templateSchema.parse(value) as ChartTemplate }
 function appearance(config: ChartConfig, includeSize: boolean, seriesNames: string[]): TemplateVariant {
   const keys = [...commonKeys, ...specificKeys(config.kind), ...(includeSize ? sizeKeys : [])]
+  if (config.kind === 'dual-axis') {
+    const settings = dualAxisSettings(config)
+    config = { ...config, dualAxis: { ...settings, ...Object.fromEntries((['left', 'right'] as const).map((side) => {
+      const group = settings[side]
+      const axis = Object.fromEntries(Object.entries(group.axis ?? {}).filter(([key]) => !['yAxisScaleType', 'yAxisMin', 'yAxisMax', 'yAxisStep', 'yAxisTitle', 'numberPrefix', 'numberSuffix', 'numberFactor', 'numberOperation', 'numberZeroLabel', 'valueLabelPrefix', 'valueLabelSuffix'].includes(key)))
+      return [side, { ...group, axis }]
+    })) } }
+  }
   return { sourceKind: config.kind, style: Object.fromEntries(keys.filter((key) => config[key] !== undefined || sizeKeys.includes(key as typeof sizeKeys[number])).map((key) => [key, config[key] ?? defaults[key]])), seriesAppearance: seriesNames.map((name) => Object.fromEntries(appearanceKeys.filter((key) => config.seriesStyles[name]?.[key] !== undefined).map((key) => [key, config.seriesStyles[name][key]]))) }
 }
 export function createTemplate(config: ChartConfig, name: string, includeSize: boolean, seriesNames: string[] = config.yFields): ChartTemplate {
@@ -117,7 +128,12 @@ export function applyTemplate(config: ChartConfig, template: ChartTemplate, seri
   if (variant) template = { ...template, ...variant, style: { ...template.style, ...variant.style } }
   const next = { ...config }
   const keys = [...commonKeys, ...(template.sourceKind === config.kind ? specificKeys(config.kind) : []), ...(includeSize && template.includeSize ? sizeKeys : [])]
-  for (const key of keys) (next as unknown as Record<string, unknown>)[key] = structuredClone(template.style[key] ?? defaults[key])
+  for (const key of keys) {
+    if (key === 'dualAxis') {
+      const current = dualAxisSettings(config), stored = template.style.dualAxis
+      if (stored) next.dualAxis = { ...stored, left: { ...stored.left, axis: { ...current.left.axis, ...stored.left.axis } }, right: { ...stored.right, axis: { ...current.right.axis, ...stored.right.axis } } }
+    } else (next as unknown as Record<string, unknown>)[key] = structuredClone(template.style[key] ?? defaults[key])
+  }
   if (config.customFonts?.length || template.style.customFonts?.length) {
     const fonts = [...(config.customFonts ?? []), ...(template.style.customFonts ?? [])]
     next.customFonts = [...new Map(fonts.map((font) => [`${font.name}:${font.weight ?? 400}:${font.style ?? 'normal'}`, structuredClone(font)])).values()]

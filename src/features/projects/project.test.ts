@@ -8,6 +8,16 @@ function fixture(): EditorProject {
 }
 
 describe('project files', () => {
+  it('round-trips grid proportions and rejects nonpositive weights', () => {
+    const project = fixture()
+    project.multiplesMode = true
+    project.config.multiples = { columns: 2, rows: 2, gap: 20, columnWeights: [2, 1], rowWeights: [1, 3], panels: [null, null, null, null] }
+    expect(parseProject(serializeProject(project)).config.multiples).toEqual(project.config.multiples)
+    for (const invalid of [[0, 1], [-1, 1], [Infinity, 1]]) {
+      project.config.multiples.columnWeights = invalid
+      expect(() => validateProject(project)).toThrow()
+    }
+  })
   it('round-trips project names separately from source data and rejects blank names', () => {
     const project = { ...fixture(), name: 'Мой первый график' }
     const result = parseProject(serializeProject(project))

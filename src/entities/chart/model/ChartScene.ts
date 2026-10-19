@@ -176,7 +176,7 @@ export interface AreaSeriesScene extends CartesianPointSeriesScene {
 interface CartesianPointPlotScene {
   dateAxis?: { min: number; max: number; frequency?: TimeFrequency; ticks: Array<{ value: number; label: string }> }
   valueAxisInverse?: boolean
-  categoryPlacement: 'point'
+  categoryPlacement: 'point' | 'band'
   categories: Array<{ id: DatumId; value: DataValue; label: string; coordinate: string }>
   categoryLabelPlan: { interval: 'auto' | number | ((index: number) => boolean); fontSize: number; rotation: number; hideOverlap: boolean; showMaxLabel?: boolean }
   categoryAxis: AxisSpec
@@ -736,7 +736,16 @@ export interface MapPlotScene {
 }
 export type NativeMapChartScene = NativeChartScene & { plot: MapPlotScene }
 
-export type NativePlotScene = CartesianBarPlotScene | ComparisonStemPlotScene | WaterfallPlotScene | ButterflyPlotScene | CartesianLinePlotScene | CartesianAreaPlotScene | CartesianSlopePlotScene | CartesianSmoothingPlotScene | CartesianIntervalPlotScene | CartesianXYPlotScene | DistributionPlotScene | HeatmapPlotScene | MapPlotScene | TreemapPlotScene | SankeyPlotScene | PiePlotScene | WafflePlotScene
+export type DualAxisLayerScene = NativeChartScene & { plot: CartesianBarPlotScene | CartesianLinePlotScene | CartesianAreaPlotScene }
+export interface DualAxisPlotScene {
+  kind: 'dual-axis'
+  categories: CartesianLinePlotScene['categories']
+  categoryAxis: AxisSpec
+  layers: [DualAxisLayerScene, DualAxisLayerScene]
+}
+export type NativeDualAxisScene = NativeChartScene & { plot: DualAxisPlotScene }
+
+export type NativePlotScene = DualAxisPlotScene | CartesianBarPlotScene | ComparisonStemPlotScene | WaterfallPlotScene | ButterflyPlotScene | CartesianLinePlotScene | CartesianAreaPlotScene | CartesianSlopePlotScene | CartesianSmoothingPlotScene | CartesianIntervalPlotScene | CartesianXYPlotScene | DistributionPlotScene | HeatmapPlotScene | MapPlotScene | TreemapPlotScene | SankeyPlotScene | PiePlotScene | WafflePlotScene
 
 export interface NativeChartScene extends ChartSceneBase {
   plot: NativePlotScene

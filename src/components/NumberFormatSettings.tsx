@@ -29,16 +29,14 @@ const AffixFields = ({ prefix, suffix, onChange }: { prefix: string; suffix: str
 const AffixScopeSelect = ({ value, onChange }: { value: NonNullable<ChartConfig['yAxisAffixScope']>; onChange(value: NonNullable<ChartConfig['yAxisAffixScope']>): void }) =>
   <label className="number-affix-scope">Где показывать<select value={value} onChange={(event) => onChange(event.target.value as NonNullable<ChartConfig['yAxisAffixScope']>)}><option value="all">На всех делениях</option><option value="first">Только на первом</option><option value="last">Только на последнем</option><option value="edges">На первом и последнем</option></select></label>
 
-export function NumberFormatSettings({ config, onChange }: { config: ChartConfig; onChange(config: ChartConfig): void }) {
+export function NumberFormatSettings({ config, onChange, hideXAxis = false, inline = false }: { config: ChartConfig; hideXAxis?: boolean; inline?: boolean; onChange(config: ChartConfig): void }) {
   const patch = (values: Partial<ChartConfig>) => onChange({ ...config, ...values })
   const operation = config.numberOperation ?? 'none'
   const linked = config.valueLabelAffixesLinked ?? true
   const sample = 1234.5
   const previewPositions = ['first', 'middle', 'last'] as const
 
-  return <details className="settings-group number-format-settings">
-    <summary>Формат чисел</summary>
-    <div>
+  const fields = <div>
       <section className="number-format-card">
         <header><b>Запись числа</b><small>Разделители, округление и вид нуля</small></header>
         <div className="fred-grid">
@@ -66,11 +64,13 @@ export function NumberFormatSettings({ config, onChange }: { config: ChartConfig
           <AffixFields prefix={config.numberPrefix ?? ''} suffix={config.numberSuffix ?? ''} onChange={({ prefix, suffix }) => patch({ ...(prefix != null ? { numberPrefix: prefix } : {}), ...(suffix != null ? { numberSuffix: suffix } : {}) })}/>
           <AffixScopeSelect value={config.yAxisAffixScope ?? 'all'} onChange={(yAxisAffixScope) => patch({ yAxisAffixScope })}/>
         </div>
+        {!hideXAxis && <>
         <div className="number-affix-group">
           <div className="number-affix-heading"><b>Ось X</b><small>Только для числовой оси; даты и категории не меняются</small></div>
           <AffixFields prefix={config.xAxisNumberPrefix ?? ''} suffix={config.xAxisNumberSuffix ?? ''} onChange={({ prefix, suffix }) => patch({ ...(prefix != null ? { xAxisNumberPrefix: prefix } : {}), ...(suffix != null ? { xAxisNumberSuffix: suffix } : {}) })}/>
           <AffixScopeSelect value={config.xAxisAffixScope ?? 'all'} onChange={(xAxisAffixScope) => patch({ xAxisAffixScope })}/>
         </div>
+        </>}
         <div className="number-affix-group">
           <div className="number-affix-heading"><b>Подписи значений</b><small>Числа рядом со столбцами, точками и линиями</small></div>
           <SettingsCheckbox isSelected={linked} onChange={(isLinked) => patch(isLinked ? { valueLabelAffixesLinked: true } : { valueLabelAffixesLinked: false, valueLabelPrefix: config.valueLabelPrefix ?? config.numberPrefix ?? '', valueLabelSuffix: config.valueLabelSuffix ?? config.numberSuffix ?? '' })}>Как на оси Y</SettingsCheckbox>
@@ -78,12 +78,12 @@ export function NumberFormatSettings({ config, onChange }: { config: ChartConfig
         </div>
         <div className="number-format-preview" aria-label="Предпросмотр аффиксов">
           <div><span>Ось Y</span><b>{previewPositions.map((position, index) => formatYAxisNumber(index * sample, config, position)).join(' · ')}</b></div>
-          <div><span>Ось X</span><b>{previewPositions.map((position, index) => formatXAxisNumber((index + 1) * 6, config, position)).join(' · ')}</b></div>
+          {!hideXAxis && <div><span>Ось X</span><b>{previewPositions.map((position, index) => formatXAxisNumber((index + 1) * 6, config, position)).join(' · ')}</b></div>}
           <div><span>На графике</span><b>{formatChartNumber(sample, config)}</b></div>
         </div>
       </section>
 
       <button type="button" className="reset-element" onClick={() => patch({ numberLocale: 'ru-RU', numberDecimals: null, numberOperation: 'none', numberFactor: 1, numberPrefix: '', numberSuffix: '', yAxisAffixScope: 'all', xAxisNumberPrefix: '', xAxisNumberSuffix: '', xAxisAffixScope: 'all', valueLabelAffixesLinked: true, valueLabelPrefix: undefined, valueLabelSuffix: undefined, numberGrouping: true, numberZeroLabel: undefined, xAxisStartLabel: undefined, xAxisEndLabel: undefined })}>Вернуть стандартный формат</button>
     </div>
-  </details>
+  return inline ? <section className="number-format-settings dual-axis-number-format"><h4>Формат чисел</h4>{fields}</section> : <details className="settings-group number-format-settings"><summary>Формат чисел</summary>{fields}</details>
 }

@@ -8,14 +8,19 @@
 .multiples-overview span{font-size:11px;font-weight:400}
 .multiples-overview.active{border-bottom-color:var(--ink)}
 .multiples-layout{margin-top:14px}
-.multiples-layout summary{padding:4px 0 12px;font-weight:650;font-size:12px;cursor:pointer}
-.multiples-presets{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
-.multiples-presets button{display:grid;gap:6px;padding:7px 5px;border:1px solid var(--line);background:#fff;color:var(--ink)}
+.multiples-layout>header{padding:16px 18px 12px}
+.multiples-layout h3{margin:0;font:700 13px/1.4 'Wix Madefor Text',sans-serif}
+.multiples-layout>header p{margin:5px 0 0;color:#55515e;font-size:11px;line-height:1.5}
+.multiples-presets{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.multiples-presets button{display:grid;gap:8px;padding:10px 8px;border:1px solid var(--line);background:#fff;color:var(--ink);min-height:70px}
 .multiples-presets button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:#fff}
-.multiples-mini-grid{display:grid;gap:2px;height:26px}
+.multiples-mini-grid{display:grid;gap:3px;height:30px}
 .multiples-mini-grid i{display:block;background:currentColor;opacity:.65;min-height:0}
-.multiples-presets small{font-size:10px;white-space:nowrap}
-.multiples-dimensions{display:grid;grid-template-columns:1fr 1fr 1.3fr;gap:8px;margin-top:12px}
+.multiples-presets small{font-size:11px;white-space:nowrap}
+.multiples-proportions{display:grid;gap:10px}
+.multiples-proportions p{margin:0;color:#55515e;font-size:11px;line-height:1.6}
+.multiples-proportions button{width:100%;min-height:40px;font-size:11px}
+.multiples-dimensions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
 .multiples-dimensions label{display:grid;gap:6px;color:var(--ink);font-size:11px}
 .multiples-dimensions input{width:100%;min-width:0;height:36px;padding:7px;border:1px solid var(--line);background:#fff;color:var(--ink);font-size:12px}
 .multiples-layout-hint{margin:10px 0 14px;color:#55515e;font-size:11px;line-height:1.5}
@@ -48,6 +53,27 @@
 .multiples-paper{position:absolute;left:0;top:0;transform-origin:top left;isolation:isolate}
 .multiples-text{position:absolute;inset:0;pointer-events:none}
 .multiples-grid{display:grid;position:absolute}
+.multiples-dividers{position:absolute;inset:0;z-index:3;pointer-events:none}
+.multiples-divider{position:absolute;display:flex;align-items:center;justify-content:center;pointer-events:auto;touch-action:none;user-select:none;color:inherit;outline:0}
+.multiples-divider.columns{width:calc(24px * var(--divider-scale));transform:translateX(-50%);cursor:col-resize}
+.multiples-divider.rows{height:calc(24px * var(--divider-scale));transform:translateY(-50%);cursor:row-resize}
+.multiples-divider:before{content:'';position:absolute;background:currentColor;opacity:0}
+.multiples-divider.columns:before{left:50%;top:0;transform:translateX(-50%);width:calc(1px * var(--divider-scale));height:100%}
+.multiples-divider.rows:before{top:50%;left:0;transform:translateY(-50%);height:calc(1px * var(--divider-scale));width:100%}
+.multiples-divider>span{display:grid;place-items:center;position:relative;box-sizing:border-box;pointer-events:none}
+.multiples-divider.columns>span{width:calc(24px * var(--divider-scale));height:calc(40px * var(--divider-scale))}
+.multiples-divider.rows>span{height:calc(24px * var(--divider-scale));width:calc(40px * var(--divider-scale))}
+.multiples-divider:is(:hover,:focus-visible,:active):before{opacity:1}
+@media(hover:none){
+  .multiples-divider>span{pointer-events:auto}
+  .multiples-divider>span:before{content:'';display:block;background:currentColor;opacity:.35;pointer-events:none}
+  .multiples-divider.columns>span:before{width:calc(1px * var(--divider-scale));height:calc(24px * var(--divider-scale))}
+  .multiples-divider.rows>span:before{height:calc(1px * var(--divider-scale));width:calc(24px * var(--divider-scale))}
+}
+.multiples-divider:after{content:attr(data-ratio);color:#202027;display:none;position:absolute;padding:calc(5px * var(--divider-scale)) calc(7px * var(--divider-scale));background:#fff;border:calc(1px * var(--divider-scale)) solid currentColor;font:600 calc(11px * var(--divider-scale))/1.2 'Wix Madefor Text',sans-serif;white-space:nowrap;pointer-events:none}
+.multiples-divider.columns:after{left:calc(20px * var(--divider-scale))}
+.multiples-divider.rows:after{top:calc(20px * var(--divider-scale))}
+.multiples-divider:is(:focus-visible,:active):after{display:block}
 .multiples-cell{position:relative;min-width:0;min-height:0;outline:1px solid transparent;outline-offset:3px}
 .multiples-cell.selected{outline-color:var(--ink)}
 .multiples-chart{height:100%;width:100%;min-height:0}
@@ -78,9 +104,19 @@
 .composition-mode button:disabled{opacity:.4;cursor:default}
 .settings-panel .composition-mode button[aria-pressed=true]:hover{background:var(--ink);color:#fff}
 
+.settings-panel .multiples-controls{padding:0;border:0}
+.settings-panel .multiples-layout{margin:0;padding:0}
+.settings-panel .multiples-shared{margin:0}
+.settings-panel .multiples-inherited-note{padding:10px 18px;font-size:11px}
+.multiples-inherited-note button{display:block;margin-top:6px;padding:0;border:0;border-bottom:1px solid currentColor;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
+
 /* Keep tall inspectors inside the desktop workspace; an auto grid row grows
    with the content and moves controls while focus scrolls them into view. */
 @media(min-width:761px){
   .chart-workspace.has-multiples.step-design{grid-template-rows:minmax(0,1fr)}
   .chart-workspace.has-multiples.step-design>.settings-panel{min-height:0}
 }
+
+.settings-panel>.multiples-controls{padding:0 18px 16px;border-bottom:1px solid var(--line)}
+
+.multiples-dimensions:has(>label:nth-child(3)){grid-template-columns:1fr 1fr 1.3fr}

@@ -41,7 +41,7 @@ export function collectDirectLabels(instance: ECharts, scene: ResolvedScene): Ed
     }
   }
   return guide.items.filter((item) => item.visible).flatMap((item) => {
-    const sources = 'series' in scene.plot && Array.isArray(scene.plot.series) ? scene.plot.series : 'layers' in scene.plot && Array.isArray(scene.plot.layers) ? scene.plot.layers : []
+    const sources = scene.plot.kind === 'dual-axis' ? scene.plot.layers.flatMap<{ id: string; name: string }>((layer) => layer.plot.series) : 'series' in scene.plot && Array.isArray(scene.plot.series) ? scene.plot.series : 'layers' in scene.plot && Array.isArray(scene.plot.layers) ? scene.plot.layers : []
     const source = sources.find((series) => 'id' in series && series.id === item.seriesId)
     const sourceName = source && 'name' in source ? source.name : undefined
     const expected = [item.label, `${item.label}${item.note ? `\n${item.note}` : ''}`, ...(item.note ? [item.note] : [])].map(normalize)

@@ -1,5 +1,7 @@
 import type { ChartKind } from '../../../core/types'
 
+export interface DualAxisSpec { family: 'dual-axis'; kind: 'dual-axis' }
+
 interface SpecBase { kind: ChartKind }
 export interface BarSpec extends SpecBase { family: 'bar'; orientation: 'vertical' | 'horizontal'; stacking: 'none' | 'stacked' | 'normalized'; width: number; seriesGap: number }
 export interface LollipopSpec extends SpecBase { family: 'lollipop'; orientation: 'vertical' | 'horizontal' }
@@ -19,6 +21,6 @@ export interface DistributionSpec extends SpecBase { family: 'distribution'; ori
 export interface AreaSpec extends SpecBase { family: 'area'; stacking: 'none' | 'stacked' | 'normalized'; fillOpacity: number }
 export interface PieSpec extends SpecBase { family: 'pie'; innerRadius: number }
 export interface CustomSpec extends SpecBase { family: 'custom' }
-export type ChartSpec = BarSpec | LollipopSpec | WaterfallSpec | ButterflySpec | DumbbellSpec | LineSpec | SlopeSpec | IntervalSpec | SmoothingSpec | ScatterSpec | HeatmapSpec | TreemapSpec | SankeySpec | MapSpec | DistributionSpec | AreaSpec | CustomSpec | PieSpec | WaffleSpec
+export type ChartSpec = DualAxisSpec | BarSpec | LollipopSpec | WaterfallSpec | ButterflySpec | DumbbellSpec | LineSpec | SlopeSpec | IntervalSpec | SmoothingSpec | ScatterSpec | HeatmapSpec | TreemapSpec | SankeySpec | MapSpec | DistributionSpec | AreaSpec | CustomSpec | PieSpec | WaffleSpec
 
 export interface WaffleSpec extends SpecBase { family: 'waffle'; columns: number; rows: number }

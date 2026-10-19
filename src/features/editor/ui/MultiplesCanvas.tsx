@@ -1,14 +1,15 @@
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type ReactNode, type RefCallback } from 'react'
+import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefCallback } from 'react'
 import { CanvasTextOverlay, CanvasTextDisplay } from '../../../components/CanvasTextOverlay'
 import { annotationTextHtml, sanitizeAnnotationHtml } from '../../../core/annotationHtml'
 import { appendAnnotationText } from '../../chart-export/annotationSvg'
 import { Plus } from 'lucide-react'
 import type { ChartConfig, DataTable } from '../../../core/types'
+import { contrastText } from '../../../core/color'
 import type { ChartCanvasHandle } from '../../../components/ChartCanvas'
 import { invalidateTextLayoutCache, layoutText, plainTextDocument } from '../../chart-layout/textLayout'
 import { collectFontFamilies, waitForChartFonts } from '../../../core/textFonts'
 import { exportChartAsPng, exportChartAsSvg } from '../../chart-export/chartExport'
-import { resolveMultiplesPanels, resolveMultiplesRowHeights, sharedCategoryRows } from '../model/multiples'
+import { multiplesTrackSizes, resizeMultiplesTracks, resolveMultiplesPanels, resolveMultiplesRowHeights, sharedCategoryRows, type Multiples } from '../model/multiples'
 import { getChartPlugin } from '../../../core/chartRegistry'
 import { resolveNativeScene } from '../../chart-renderer/echarts/renderScene'
 import { measureTextWidth } from '../../../core/textMetrics'
@@ -22,19 +23,22 @@ interface Props {
   onTextSelect?(field: 'title' | 'subtitle' | 'note' | 'source'): void
   onTextChange?(config: Partial<ChartConfig>): void
   zoom: number
-  onSelect(index: number): void
+  onSelect(index: number | null): void
   onAdd(index: number): void
+  onResize?(values: Partial<Multiples>): void
   onPanelSizeChange?(width: number, height: number): void
   renderPanel(config: ChartConfig, ref: RefCallback<ChartCanvasHandle>, active: boolean): ReactNode
 }
 
-export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function MultiplesCanvas({ table, config, selected, selectedText, onTextSelect, onTextChange, zoom, onSelect, onAdd, onPanelSizeChange, renderPanel }, ref) {
+export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function MultiplesCanvas({ table, config, selected, selectedText, onTextSelect, onTextChange, zoom, onSelect, onAdd, onPanelSizeChange, onResize, renderPanel }, ref) {
   const viewport = useRef<HTMLDivElement>(null)
   const textSvg = useRef<SVGSVGElement>(null)
   const handles = useRef(new Map<string, ChartCanvasHandle>())
   const [scale, setScale] = useState(1)
   const [fontRevision, setFontsReady] = useState(0)
-  const grid = config.multiples!
+  const [resizePreview, setResizePreview] = useState<Partial<Multiples> | null>(null)
+  const drag = useRef<{ pointerId: number; axis: 'columns' | 'rows'; index: number; start: number; scale: number; sizes: number[]; next: number[] } | null>(null)
+  const grid = useMemo(() => resizePreview ? { ...config.multiples!, ...resizePreview } : config.multiples!, [config.multiples, resizePreview])
   const width = config.canvasWidth ?? 1000, height = config.canvasHeight ?? 750
   const left = config.canvasMarginLeft ?? 40, right = config.canvasMarginRight ?? 40
   const top = config.canvasMarginTop ?? 40, bottom = config.canvasMarginBottom ?? 40
@@ -84,13 +88,14 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
   const gridWidth = Math.max(1, contentWidth - categoryRailWidth)
   const gridLeft = left + categoryRailWidth
   const gap = Math.max(0, Math.min(grid.gap, (gridWidth - grid.columns) / Math.max(1, grid.columns - 1), (plotHeight - grid.rows) / Math.max(1, grid.rows - 1)))
-  const panelWidth = Math.max(1, (gridWidth - gap * (grid.columns - 1)) / grid.columns)
-  const rowHeights = useMemo(() => resolveMultiplesRowHeights(table, grid, panelWidth, Math.max(grid.rows, plotHeight - gap * (grid.rows - 1)), categoryRows), [table, grid, panelWidth, plotHeight, gap, categoryRows, fontRevision])
+  const columnWidths = useMemo(() => multiplesTrackSizes(grid.columnWeights, grid.columns, gridWidth - gap * (grid.columns - 1)), [grid.columnWeights, grid.columns, gridWidth, gap])
+  const columnOffsets = columnWidths.map((_, column) => columnWidths.slice(0, column).reduce((sum, width) => sum + width + gap, 0))
+  const rowHeights = useMemo(() => resolveMultiplesRowHeights(table, grid, columnWidths, Math.max(grid.rows, plotHeight - gap * (grid.rows - 1)), categoryRows), [table, grid, columnWidths, plotHeight, gap, categoryRows, fontRevision])
   const rowOffsets = rowHeights.map((_, row) => rowHeights.slice(0, row).reduce((sum, height) => sum + height + gap, 0))
-  const activeWidth = Math.round(panelWidth), activeHeight = selected !== null ? Math.round(rowHeights[Math.floor(selected / grid.columns)] ?? 0) : 0
+  const activeWidth = Math.round(columnWidths[(selected ?? 0) % grid.columns]), activeHeight = selected !== null ? Math.round(rowHeights[Math.floor(selected / grid.columns)] ?? 0) : 0
   useEffect(() => { if (activeHeight > 0) onPanelSizeChange?.(activeWidth, activeHeight) }, [activeWidth, activeHeight, onPanelSizeChange])
 
-  const panelConfigs = useMemo(() => resolveMultiplesPanels(table, grid, panelWidth, rowHeights, categoryRows), [table, grid, panelWidth, rowHeights, categoryRows, fontRevision])
+  const panelConfigs = useMemo(() => resolveMultiplesPanels(table, grid, columnWidths, rowHeights, categoryRows), [table, grid, columnWidths, rowHeights, categoryRows, fontRevision])
   const categoryLabels = categoryRows.flatMap(({ row, indices, reference }) => {
     const panelConfig = panelConfigs[indices[0]]!
     const scene = resolveNativeScene(getChartPlugin(panelConfig.kind).compile(table, panelConfig))
@@ -132,8 +137,8 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
       const handle = handles.current.get(panel.id)
       if (!handle) throw new Error(`График ${index + 1} ещё не готов к экспорту`)
       const child = await handle.getSvg()
-      const row = Math.floor(index / grid.columns), panelHeight = rowHeights[row]
-      child.setAttribute('x', String(gridLeft + (index % grid.columns) * (panelWidth + gap)))
+      const row = Math.floor(index / grid.columns), panelHeight = rowHeights[row], panelWidth = columnWidths[index % grid.columns]
+      child.setAttribute('x', String(gridLeft + columnOffsets[index % grid.columns]))
       child.setAttribute('y', String(headerEnd + rowOffsets[row]))
       child.setAttribute('width', String(panelWidth)); child.setAttribute('height', String(panelHeight))
       child.setAttribute('viewBox', `0 0 ${Math.round(panelWidth)} ${Math.round(panelHeight)}`)
@@ -149,7 +154,63 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
   }))
 
   const previewScale = Math.max(.05, scale) * zoom
-  return <div className="multiples-viewport" ref={viewport}>
+  const resizePatch = (axis: 'columns' | 'rows', sizes: number[]): Partial<Multiples> => axis === 'columns'
+    ? { columnWeights: sizes }
+    : { rowWeights: sizes, equalCategorySpacing: false }
+  const endDrag = (event: PointerEvent<HTMLDivElement>, commit: boolean) => {
+    const current = drag.current
+    if (!current || event.pointerId !== current.pointerId) return
+    drag.current = null
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId)
+    if (commit && current.next.some((size, index) => Math.abs(size - current.sizes[index]) > .01)) onResize?.(resizePatch(current.axis, current.next))
+    setResizePreview(null)
+  }
+  const divider = (axis: 'columns' | 'rows', index: number, sizes: number[], style: CSSProperties) => {
+    const pair = sizes[index] + sizes[index + 1]
+    const percent = Math.round(sizes[index] / pair * 100)
+    const minimum = Math.min(96, pair / 2)
+    const label = `${axis === 'columns' ? 'Ширина колонок' : 'Высота рядов'} ${index + 1} и ${index + 2}`
+    const hitStyle = { ...style, [axis === 'columns' ? 'width' : 'height']: Math.max(2 / previewScale, Math.min(gap, 12 / previewScale)) }
+    return <div key={`${axis}-${index}`} className={`multiples-divider ${axis}`} style={hitStyle} role="separator" tabIndex={0} data-ratio={`${percent}% / ${100 - percent}%`}
+      aria-label={label} aria-orientation={axis === 'columns' ? 'vertical' : 'horizontal'} aria-valuemin={Math.round(minimum / pair * 100)} aria-valuemax={Math.round((pair - minimum) / pair * 100)} aria-valuenow={percent} aria-valuetext={`${percent}% / ${100 - percent}%`}
+      title={`${label}: ${percent}% / ${100 - percent}%. Тяните или используйте стрелки. Двойной клик — поровну.`}
+      onPointerDown={(event) => {
+        if (event.button !== 0 || drag.current) return
+        event.preventDefault(); event.stopPropagation(); event.currentTarget.focus({ preventScroll: true })
+        event.currentTarget.setPointerCapture(event.pointerId)
+        drag.current = { pointerId: event.pointerId, axis, index, start: axis === 'columns' ? event.clientX : event.clientY, scale: previewScale, sizes, next: sizes }
+      }}
+      onPointerMove={(event) => {
+        const current = drag.current
+        if (!current || event.pointerId !== current.pointerId) return
+        const delta = ((current.axis === 'columns' ? event.clientX : event.clientY) - current.start) / current.scale
+        current.next = resizeMultiplesTracks(current.sizes, current.index, delta)
+        setResizePreview(resizePatch(current.axis, current.next))
+      }}
+      onPointerUp={(event) => endDrag(event, true)} onPointerCancel={(event) => endDrag(event, false)} onLostPointerCapture={(event) => endDrag(event, false)}
+      onDoubleClick={() => onResize?.(resizePatch(axis, resizeMultiplesTracks(sizes, index, pair / 2 - sizes[index])))}
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && drag.current) {
+          const pointerId = drag.current.pointerId
+          drag.current = null; setResizePreview(null)
+          if (event.currentTarget.hasPointerCapture(pointerId)) event.currentTarget.releasePointerCapture(pointerId)
+          event.preventDefault(); return
+        }
+        if (drag.current) return
+        const step = event.shiftKey ? 1 : 10
+        const delta = event.key === 'Home' ? -pair : event.key === 'End' ? pair
+          : event.key === (axis === 'columns' ? 'ArrowLeft' : 'ArrowUp') ? -step
+          : event.key === (axis === 'columns' ? 'ArrowRight' : 'ArrowDown') ? step : null
+        if (delta === null) return
+        event.preventDefault(); event.stopPropagation()
+        onResize?.(resizePatch(axis, resizeMultiplesTracks(sizes, index, delta)))
+      }}><span aria-hidden="true"/></div>
+  }
+  return <div className="multiples-viewport" ref={viewport} onClick={(event) => {
+    if (event.defaultPrevented) return
+    const target = event.target
+    if (target instanceof Element && target.matches('.multiples-viewport, .multiples-sized-paper, .multiples-paper, .multiples-grid')) onSelect(null)
+  }}>
     <div className="multiples-sized-paper" style={{ width: width * previewScale, height: height * previewScale }}><div className="multiples-paper" style={{ width, height, transform: `scale(${previewScale})`, background: config.canvasBackground ?? '#fff' }}>
       <svg className="multiples-text" ref={textSvg} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-label="Заголовок и источник композиции">
         <rect width={width} height={height} fill={config.canvasBackground ?? '#fff'}/>
@@ -161,7 +222,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
           onStyleChange={(style) => onTextChange({ [`${field}Text`]: { ...config[`${field}Text`], ...style } })}/>
           : <CanvasTextDisplay html={config[`${field}Html`] ?? annotationTextHtml(config[field])} style={config[`${field}Text`]} left={left} top={y} width={contentWidth} onSelect={() => onTextSelect?.(field)}/>}
       </div>)}
-      <div className="multiples-grid" style={{ left: gridLeft, top: headerEnd, width: gridWidth, height: plotHeight, gap, gridTemplateColumns: `repeat(${grid.columns}, minmax(0, 1fr))`, gridTemplateRows: rowHeights.map((height) => `${height}px`).join(' ') }}>
+      <div className="multiples-grid" style={{ left: gridLeft, top: headerEnd, width: gridWidth, height: plotHeight, gap, gridTemplateColumns: columnWidths.map((width) => `${width}px`).join(' '), gridTemplateRows: rowHeights.map((height) => `${height}px`).join(' ') }}>
         {grid.panels.map((panel, index) => <div className={`multiples-cell ${selected === index ? 'selected' : ''} ${panel ? 'filled' : 'empty'}`} key={panel?.id ?? `empty-${index}`} data-panel-index={index}>
           {panel ? <>
             <div className="multiples-chart" inert={selected !== index}>{renderPanel({ ...panelConfigs[index]!, customFonts: [...(config.customFonts ?? []), ...(panel.config.customFonts ?? [])] }, (handle) => { if (handle) handles.current.set(panel.id, handle); else handles.current.delete(panel.id) }, selected === index)}</div>
@@ -169,7 +230,11 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
           </> : <button className="multiples-empty" onClick={() => onAdd(index)} aria-label={`Добавить график в ячейку ${index + 1}`}><Plus size={24}/><strong>Добавить график</strong><small>Ячейка {index + 1}</small></button>}
         </div>)}
       </div>
+      {onResize && <div className="multiples-dividers" style={{ '--divider-scale': 1 / previewScale, color: contrastText(config.canvasBackground ?? '#fff') } as CSSProperties}>
+        {columnWidths.slice(0, -1).map((_, index) => divider('columns', index, columnWidths, { left: gridLeft + columnOffsets[index] + columnWidths[index] + gap / 2, top: headerEnd, height: plotHeight }))}
+        {rowHeights.slice(0, -1).map((_, index) => divider('rows', index, rowHeights, { left: gridLeft, top: headerEnd + rowOffsets[index] + rowHeights[index] + gap / 2, width: gridWidth }))}
+      </div>}
     </div></div>
-    {panelWidth < 180 || rowHeights.some((height) => height < 150) ? <p className="multiples-size-hint" role="status">Панели тесные — увеличьте холст или уменьшите число колонок и рядов.</p> : null}
+    {columnWidths.some((width) => width < 180) || rowHeights.some((height) => height < 150) ? <p className="multiples-size-hint" role="status">Панели тесные — увеличьте холст или уменьшите число колонок и рядов.</p> : null}
   </div>
 })
