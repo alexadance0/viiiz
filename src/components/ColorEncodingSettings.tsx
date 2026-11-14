@@ -6,7 +6,7 @@ import { isMapChart, mapPresetForKind, matchMapRows } from '../features/chart-ty
 import { ColorControl } from './PickerControls'
 import { SettingsCheckbox } from './SettingsCheckbox'
 import { TextStyleEditor } from './TextStyleEditor'
-import { chartPalettes } from '../core/colorPalettes'
+import { PalettePresets } from './PalettePresets'
 import './ColorEncodingSettings.css'
 
 export function ColorEncodingSettings({ table, config, onChange }: { table: DataTable; config: ChartConfig; onChange(config: ChartConfig): void }) {
@@ -27,13 +27,6 @@ export function ColorEncodingSettings({ table, config, onChange }: { table: Data
     }
     return groups.filter((rows) => new Set(rows.map((row) => categoryColorValue(row[encoding.field ?? '']))).size > 1).length
   }, [table, config, encoding, map])
-  const mode = (value: string) => {
-    if (!value) { onChange({ ...config, colorEncoding: undefined }); return }
-    const field = value === 'categories' ? table.columns.find((column) => column !== config.xField && !numericColumns.includes(column)) ?? table.columns.find((column) => column !== config.xField) ?? config.xField : config.yField
-    const next: ChartConfig = { ...config, showLegend: value !== 'single', showDirectLabels: value === 'single' ? config.showDirectLabels : false, colorEncoding: { mode: value as NonNullable<ChartConfig['colorEncoding']>['mode'], field, missingPattern: 'diagonal', missingLabel: 'Нет данных', missingColor: config.heatmapMissingColor ?? '#e8e7eb', ...(value === 'bins' ? { thresholds: defaultColorThresholds(table, field) } : {}) } }
-    if (value === 'categories') next.colorEncoding!.categories = colorCategories(table, next)
-    onChange(next)
-  }
   const move = (index: number, direction: number) => {
     const next = [...categories], target = index + direction
     if (target < 0 || target >= next.length) return
@@ -45,20 +38,25 @@ export function ColorEncodingSettings({ table, config, onChange }: { table: Data
     if (!draft.trim() || values.length > 12 || values.some((value) => !Number.isFinite(value)) || values.some((value, i) => i > 0 && value <= values[i - 1])) { setError('Укажите до 12 границ по возрастанию, разделённых точкой с запятой.'); return }
     setError(''); patch({ thresholds: values })
   }
-  return <details className="settings-group color-encoding-settings" open><summary>Окраска по данным</summary><div>
-    <label>Способ окраски<select value={encoding?.mode ?? ''} onChange={(event) => mode(event.target.value)}><option value="">{map ? 'Числовой градиент' : 'По рядам'}</option><option value="single">Один цвет</option><option value="categories">По категориям</option><option value="bins">Числовые интервалы</option></select></label>
-    {encoding?.mode === 'single' && <label>Общий цвет<ColorControl value={config.color} swatches={config.palette} onChange={(color) => onChange({ ...config, color })}/></label>}
-    {encoding && encoding.mode !== 'single' && <>
-      <label>Палитра окраски<select value={chartPalettes.some((palette) => palette.id === config.paletteName) ? config.paletteName : ''} onChange={(event) => {
-        const palette = chartPalettes.find((item) => item.id === event.target.value)
-        if (!palette) return
-        onChange({ ...config, paletteName: palette.id, palette: [...palette.colors], color: palette.colors[0], paletteReversed: false, colorEncoding: { ...encoding, ...(encoding.mode === 'categories' ? { categories: categories.map((entry, i) => ({ ...entry, color: palette.colors[i % palette.colors.length] })) } : { binColors: intervalPalette(palette.colors, model.bins.length) }) } })
-      }}><option value="">Текущая / своя палитра</option>{chartPalettes.map((palette) => <option key={palette.id} value={palette.id}>{palette.label}</option>)}</select></label>
+  if (!encoding || encoding.mode === 'single') return null
+  return <>
       <label>{encoding.mode === 'categories' ? 'Категория цвета' : 'Показатель для цвета'}<select value={encoding.field ?? ''} onChange={(event) => {
         const next: ChartConfig = { ...config, colorEncoding: { ...encoding, field: event.target.value || undefined, categories: undefined, ...(encoding.mode === 'bins' ? { thresholds: defaultColorThresholds(table, event.target.value || config.yField) } : {}) } }
         if (encoding.mode === 'categories') next.colorEncoding!.categories = colorCategories(table, next)
         onChange(next)
       }}><option value="">{encoding.mode === 'categories' ? 'Выберите столбец' : 'Значение элемента'}</option>{(encoding.mode === 'categories' ? table.columns : numericColumns).map((column) => <option key={column}>{column}</option>)}</select></label>
+      <div className="palette-custom-heading"><strong>Палитра</strong></div>
+      <PalettePresets selected={config.paletteName} colors={(palette) => {
+        const colors = config.paletteName === palette.id ? config.palette ?? palette.colors : palette.colors
+        return encoding.mode === 'bins' ? intervalPalette(colors, model.bins.length) : colors
+      }} onSelect={(palette) => {
+        onChange({ ...config, paletteName: palette.id, palette: [...palette.colors], color: palette.colors[0], paletteReversed: false, colorEncoding: {
+          ...encoding,
+          ...(encoding.mode === 'categories'
+            ? { categories: categories.map((entry, index) => ({ ...entry, color: palette.colors[index % palette.colors.length] })) }
+            : { binColors: undefined }),
+        } })
+      }}/>
       {encoding.mode === 'categories' ? <>
         <p className="settings-note">Цвет задаёт категорию; числовой показатель остаётся значением элемента. Порядок ниже задаёт порядок легенды.</p>
         {conflicts > 0 && <p className="color-encoding-warning" role="alert">У {conflicts} объектов разные категории в объединяемых строках. Они отмечены как «Несколько категорий». Исправьте категории в таблице.</p>}
@@ -81,6 +79,35 @@ export function ColorEncodingSettings({ table, config, onChange }: { table: Data
       <label>Цвет отсутствующих данных<ColorControl value={encoding.missingColor ?? '#e8e7eb'} swatches={config.palette} onChange={(missingColor) => patch({ missingColor })}/></label>
       <label>Подпись отсутствующих данных<input value={encoding.missingLabel ?? 'Нет данных'} onChange={(event) => patch({ missingLabel: event.target.value })}/></label>
       <label>Оформление отсутствующих данных<select value={encoding.missingPattern ?? 'none'} onChange={(event) => patch({ missingPattern: event.target.value as 'none' | 'diagonal' })}><option value="none">Сплошная заливка</option><option value="diagonal">Диагональная штриховка</option></select></label>
-    </>}
-  </div></details>
+  </>
+}
+
+export function ColorEncodingMode({ table, config, onChange }: { table: DataTable; config: ChartConfig; onChange(config: ChartConfig): void }) {
+  const map = isMapChart(config.kind), encoding = config.colorEncoding
+  const changeMode = (value: '' | 'categories' | 'bins') => {
+    if (!value) { onChange({ ...config, colorEncoding: undefined }); return }
+    const field = value === 'categories'
+      ? table.columns.find((column) => column !== config.xField && !table.rows.some((row) => typeof row[column] === 'number' && Number.isFinite(row[column])))
+        ?? table.columns.find((column) => column !== config.xField) ?? config.xField
+      : undefined
+    const next: ChartConfig = {
+      ...config, showLegend: true, showDirectLabels: false,
+      colorEncoding: {
+        mode: value, field, missingPattern: 'diagonal', missingLabel: 'Нет данных',
+        missingColor: config.heatmapMissingColor ?? '#e8e7eb',
+        ...(value === 'bins' ? { thresholds: defaultColorThresholds(table, config.yField) } : {}),
+      },
+    }
+    if (value === 'categories') next.colorEncoding!.categories = colorCategories(table, next)
+    onChange(next)
+  }
+  return <label>Способ окраски<select value={encoding?.mode === 'single' ? 'single' : encoding?.mode ?? ''} onChange={(event) => {
+    const value = event.target.value
+    if (value === '' || value === 'categories' || value === 'bins') changeMode(value)
+  }}>
+    {encoding?.mode === 'single' && <option value="single" hidden disabled>Выберите способ окраски</option>}
+    <option value="">{map ? 'Числовой градиент' : 'По рядам'}</option>
+    <option value="categories">По категориям</option>
+    <option value="bins">Числовые интервалы</option>
+  </select></label>
 }

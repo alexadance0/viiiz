@@ -1,16 +1,16 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { Bookmark, Plus, Upload, X } from 'lucide-react'
 import type { ChartConfig, DataTable } from '../core/types'
-import { applyTemplate, applyTemplateToComposition, builtInTemplates, createTemplate, createCompositionTemplate, templateAppearanceSignature, MAX_TEMPLATE_BYTES, parseTemplate, type ChartTemplate } from '../features/chart-templates/templates'
+import { applyTemplate, applyTemplateToComposition, applyTemplateToPanel, builtInTemplates, createTemplate, createCompositionTemplate, templateAppearanceSignature, MAX_TEMPLATE_BYTES, parseTemplate, type ChartTemplate } from '../features/chart-templates/templates'
 import { deleteTemplate, loadTemplates, saveTemplate } from '../features/chart-templates/storage'
-import { prepareChartData } from '../core/chartData'
+import { chartTableForConfig, prepareChartData } from '../core/chartData'
 import { TemplateThumbnail } from './TemplateThumbnail'
 import { MultiplesCanvas } from '../features/editor/ui/MultiplesCanvas'
 import './ChartTemplates.css'
 
 const ChartCanvas = lazy(() => import('./ChartCanvas').then((module) => ({ default: module.ChartCanvas })))
 function orderedSeriesNames(table: DataTable, config: ChartConfig) {
-  const names = prepareChartData(table, config).series.map((series) => series.name)
+  const names = prepareChartData(chartTableForConfig(table, config), config).series.map((series) => series.name)
   if (!config.seriesOrder?.length) return names
   const positions = new Map(config.seriesOrder.map((name, index) => [name, index]))
   return names.toSorted((a, b) => (positions.get(a) ?? names.length) - (positions.get(b) ?? names.length))
@@ -49,9 +49,14 @@ function TemplateDialog({ config, table, seriesNames, documentConfig, selectedPa
   const composition = documentConfig?.multiples ? documentConfig : undefined
   const [scope, setScope] = useState<TemplateScope>(launch?.scope ?? (composition && selectedPanel == null ? 'composition' : 'chart'))
   const source = scope === 'composition' && composition ? composition : config
+  const targetIsPanel = !!composition && scope === 'chart'
   const namesFor = (value: ChartConfig) => value === config ? seriesNames : orderedSeriesNames(table, value)
   const capture = (name: string, size: boolean) => scope === 'composition' && composition ? createCompositionTemplate(source, name, size, namesFor) : createTemplate(source, name, size, namesFor(source))
-  const apply = (template: ChartTemplate, size: boolean) => scope === 'composition' && composition ? applyTemplateToComposition(source, template, namesFor, size) : applyTemplate(source, template, namesFor(source), size)
+  const apply = (template: ChartTemplate, size: boolean) => {
+    if (scope === 'composition' && composition) return applyTemplateToComposition(source, template, namesFor, size)
+    if (targetIsPanel) return applyTemplateToPanel(source, template, namesFor(source))
+    return applyTemplate(source, template, namesFor(source), size)
+  }
   const dialog = useRef<HTMLDialogElement>(null), importInput = useRef<HTMLInputElement>(null)
   const [mine, setMine] = useState<ChartTemplate[]>([])
   const [tab, setTab] = useState<'ready' | 'mine'>(launch && !launch.template.id.startsWith('builtin:') ? 'mine' : 'ready')
@@ -149,9 +154,9 @@ function TemplateDialog({ config, table, seriesNames, documentConfig, selectedPa
         </form>}
       </section>
       <section className="template-preview" aria-label="Предпросмотр оформления">
-        <div className="template-preview-header"><div><h3>{view === 'create' || view === 'update' ? 'Текущее оформление' : selected?.name ?? 'Ваш график'}</h3><p>Предпросмотр на ваших данных</p></div>{view === 'library' && selected && <details key={selected.id} className="template-menu"><summary>Действия</summary><div>{own && <><button type="button" disabled={busy} onClick={() => { setName(selected.name); setView('rename') }}>Переименовать</button><button type="button" disabled={busy} onClick={() => { setIncludeSize(selected.includeSize); setView('update') }}>Обновить из текущего графика…</button></>}<button type="button" disabled={busy} onClick={() => void persist({ ...selected, id: crypto.randomUUID(), name: `${selected.name.slice(0, 68)} — копия`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })}>Сохранить копию</button><button type="button" onClick={() => download(selected)}>Скачать</button>{own && <button type="button" disabled={busy} onClick={() => setView('delete')}>Удалить…</button>}</div></details>}</div>
-        <div className="template-chart-preview"><Suspense fallback={<p role="status">Готовим предпросмотр…</p>}>{preview.multiples && scope === 'composition' ? <MultiplesCanvas table={table} config={preview} selected={null} zoom={1} onSelect={() => {}} onAdd={() => {}} renderPanel={(panel, ref) => <ChartCanvas ref={ref} table={table} config={panel} disableViewGestures/>}/> : <ChartCanvas table={table} config={preview} disableViewGestures/>}</Suspense></div>
-        {view === 'library' && selected && <footer>{selected.includeSize && <label className="template-check"><input type="checkbox" checked={applySize} onChange={(event) => setApplySize(event.target.checked)}/>Применить также размер холста ({selected.style.canvasWidth} × {selected.style.canvasHeight} px)</label>}<div className="template-form-actions"><button type="button" className="button" onClick={onClose}>Отмена</button><button type="button" className="button primary" disabled={busy} onClick={() => { onApplied(selected, scope, apply(selected, applySize)); onClose() }}>Применить</button></div></footer>}
+        <div className="template-preview-header"><div><h3>{view === 'create' || view === 'update' ? 'Текущее оформление' : selected?.name ?? 'Ваш график'}</h3><p>{composition && view === 'library' && selected && !selected.variants?.length ? 'Заголовки графиков в сетке остаются компактными.' : 'Предпросмотр на ваших данных'}</p></div>{view === 'library' && selected && <details key={selected.id} className="template-menu"><summary>Действия</summary><div>{own && <><button type="button" disabled={busy} onClick={() => { setName(selected.name); setView('rename') }}>Переименовать</button><button type="button" disabled={busy} onClick={() => { setIncludeSize(selected.includeSize); setView('update') }}>Обновить из текущего графика…</button></>}<button type="button" disabled={busy} onClick={() => void persist({ ...selected, id: crypto.randomUUID(), name: `${selected.name.slice(0, 68)} — копия`, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString() })}>Сохранить копию</button><button type="button" onClick={() => download(selected)}>Скачать</button>{own && <button type="button" disabled={busy} onClick={() => setView('delete')}>Удалить…</button>}</div></details>}</div>
+        <div className="template-chart-preview"><Suspense fallback={<p role="status">Готовим предпросмотр…</p>}>{preview.multiples && scope === 'composition' ? <MultiplesCanvas disableViewGestures table={table} config={preview} selected={null} zoom={1} onSelect={() => {}} onAdd={() => {}} renderPanel={(panel, ref) => <ChartCanvas ref={ref} table={table} config={panel} disableViewGestures embedded/>}/> : <ChartCanvas table={table} config={preview} disableViewGestures/>}</Suspense></div>
+        {view === 'library' && selected && <footer>{selected.includeSize && !targetIsPanel && <label className="template-check"><input type="checkbox" checked={applySize} onChange={(event) => setApplySize(event.target.checked)}/>Применить также размер холста ({selected.style.canvasWidth} × {selected.style.canvasHeight} px)</label>}<div className="template-form-actions"><button type="button" className="button" onClick={onClose}>Отмена</button><button type="button" className="button primary" disabled={busy} onClick={() => { onApplied(selected, scope, apply(selected, applySize)); onClose() }}>Применить</button></div></footer>}
       </section>
     </div>
   </dialog>

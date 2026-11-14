@@ -13,7 +13,7 @@ export interface SlopeSpec extends SpecBase { family: 'slope'; showValues: boole
 export interface IntervalSpec extends SpecBase { family: 'interval'; variant: 'range-line' | 'step-range-line' | 'confidence-line' }
 export interface SmoothingSpec extends SpecBase { family: 'smoothing'; variant: ChartKind }
 export interface ScatterSpec extends SpecBase { family: 'scatter'; bubble: boolean; sizeField?: string; colorField?: string; orderField?: string; orderDirection?: 'asc' | 'desc' }
-export interface HeatmapSpec extends SpecBase { family: 'heatmap'; scale: 'sequential' | 'diverging'; scalePosition: 'top' | 'right' | 'bottom' | 'left' }
+export interface HeatmapSpec extends SpecBase { family: 'heatmap'; scale: 'sequential' | 'diverging' | 'logarithmic'; scalePosition: 'top' | 'right' | 'bottom' | 'left' }
 export interface MapSpec extends SpecBase { family: 'map'; preset: 'russia' | 'usa' | 'europe' | 'world'; showNames: boolean }
 export interface SankeySpec extends SpecBase { family: 'sankey'; targetField?: string; nodeWidth: number; nodeGap: number; linkOpacity: number; curvature: number }
 export interface TreemapSpec extends SpecBase { family: 'treemap'; subcategoryField?: string; groupGap: number; leafGap: number }

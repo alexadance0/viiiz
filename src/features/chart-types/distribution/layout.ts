@@ -1,3 +1,5 @@
+import { verticalAxisTopSpace } from '../../chart-layout/axisLabelPlacement'
+import { formatHistogramAmount } from './frequency'
 import { formatYAxisNumber } from '../../../core/numberFormat'
 import { measureTextWidth } from '../../../core/textMetrics'
 import type { ElementId } from '../../../entities/chart/model/ChartElement'
@@ -42,7 +44,8 @@ export type ResolvedDistributionScene = NativeDistributionChartScene & { geometr
 const lineHeight = (style: AxisSpec['labels']['style']) => Math.round(style.size * style.lineHeight / 100)
 function measuredAxis(scene: NativeDistributionChartScene, source: AxisSpec, estimated: Rect): AxisSpec {
   const domain = source.id === 'frequency' ? scene.plot.frequencyDomain ?? scene.plot.laneDomain : scene.plot.valueDomain
-  const labels = source.channel === 'lane' ? scene.plot.lanes.map((lane) => lane.label) : numericTicks(domain.min, domain.max, 'step' in domain ? domain.step : domain.interval).map((value) => formatYAxisNumber(value, scene.compatibilityConfig))
+  const labels = source.channel === 'lane' ? scene.plot.lanes.map((lane) => lane.label) : numericTicks(domain.min, domain.max, 'step' in domain ? domain.step : domain.interval).map((value) => source.id === 'frequency' && scene.plot.variant === 'histogram' && scene.compatibilityConfig.distributionHistogramUnit === 'percent'
+    ? formatHistogramAmount(value, scene.compatibilityConfig) : formatYAxisNumber(value, scene.compatibilityConfig))
   const rotation = source.orientation !== 'horizontal' ? 0 : source.channel === 'lane' ? categoryLabelRotation(labels, source.labels.style, labels.map(() => estimated.width / Math.max(1, scene.plot.laneDomain.max - scene.plot.laneDomain.min) - 8), scene.compatibilityConfig.xAxisLabelRotate) : source.labels.rotation ?? 0
   const layouts = labels.map((label) => layoutText({ document: plainTextDocument(label, source.labels.style), maxWidth: Math.max(1, estimated.width), rotation, wrap: false }))
   const size = Math.ceil(Math.max(0, ...layouts.map((layout) => source.orientation === 'horizontal' ? layout.rotatedSize.height : layout.rotatedSize.width)))
@@ -62,6 +65,10 @@ function reservations(scene: NativeDistributionChartScene, estimated: ReturnType
     if (widths.length) { const horizontal = legend.position === 'top' || legend.position === 'bottom'; let rows = 1, occupied = 0; if (horizontal) widths.forEach((width) => { if (occupied && occupied + width > estimated.content.width) { rows++; occupied = width } else occupied += width }); const size = horizontal ? rows * lineHeight(scene.compatibilityConfig.legendText) + (rows - 1) * 7 : sideLegendWidth(legend.items.filter((item) => item.visible).map((item) => item.label), scene.compatibilityConfig.legendText, estimated.content); const reservation = guideReservation(legend, size, composition.legendPlot, 20); if (reservation) result.push(reservation) }
   }
   for (const item of [valueAxis, laneAxis]) { const reservation = axisReservation(item, 50); if (reservation) result.push(reservation) }
+  const verticalAxis = valueAxis.orientation === 'vertical' ? valueAxis : laneAxis
+  if (verticalAxis.labels.visible && verticalAxis.labels.placement === 'above-grid') {
+    result.push({ id: 'axis:distribution-edge-top', side: 'top', size: verticalAxisTopSpace(verticalAxis), gap: 0, mode: 'outside', priority: 55 })
+  }
   if (valueAxis.orientation === 'horizontal' && valueAxis.labels.visible) {
     const edge = Math.ceil(Math.max(...[scene.plot.valueDomain.min, scene.plot.valueDomain.max].map((value) => measureTextWidth(formatYAxisNumber(value, scene.compatibilityConfig), valueAxis.labels.style.size, valueAxis.labels.style.fontFamily, valueAxis.labels.style.weight))) / 2) + 10
     const laneSide = laneAxis.placement.kind === 'side' ? laneAxis.placement.side : 'left'
@@ -91,7 +98,7 @@ export function resolveNativeDistributionScene(scene: NativeDistributionChartSce
     const histogramLayer = scene.plot.layers.find((layer) => layer.kind === 'histogram'), kdeLayer = scene.plot.layers.find((layer) => layer.kind === 'kde'), summaryLayer = scene.plot.layers.find((layer) => layer.kind === 'frequency-summaries')
     const frequencyBins = histogramLayer?.groups.flatMap((entry) => entry.bins.map((mark): ResolvedDistributionHistogramBin => { const zero = amountPixel(0), top = amountPixel(mark.amount), first = valuePixel(mark.start), second = valuePixel(mark.end); const rect = horizontal ? { x: Math.min(first, second), y: Math.min(zero, top), width: Math.max(1, Math.abs(second - first) - 1), height: Math.abs(zero - top) } : { x: Math.min(zero, top), y: Math.min(first, second), width: Math.abs(zero - top), height: Math.max(1, Math.abs(second - first) - 1) }; return { mark, rect, ...(mark.label ? { label: horizontal ? { x: rect.x + rect.width / 2, y: rect.y - 5, align: 'center' as const, verticalAlign: 'bottom' as const } : { x: rect.x + rect.width + 5, y: rect.y + rect.height / 2, align: 'left' as const, verticalAlign: 'middle' as const } } : {}) } })) ?? []
     const frequencyCurves = kdeLayer?.groups.map((entry): ResolvedDistributionKdeShape => { const points = entry.points.map((point) => horizontal ? [valuePixel(point.value), amountPixel(point.density)] : [amountPixel(point.density), valuePixel(point.value)]), zero = amountPixel(0), polygon = horizontal ? [[points[0][0], zero], ...points, [points.at(-1)![0], zero]] : [[zero, points[0][1]], ...points, [zero, points.at(-1)![1]]]; return { layerId: entry.id, groupId: entry.groupId, samples: entry.points, points, polygon, stroke: entry.stroke, fill: entry.fill, tooltip: entry.tooltip } }) ?? []
-    const frequencySummaries = summaryLayer?.marks.map((mark): ResolvedDistributionSummaryPlacement => { const primary = valuePixel(mark.value), start = amountPixel(0), end = amountPixel(mark.amount * mark.lengthRatio); return horizontal ? { id: mark.id, groupId: mark.groupId, x1: primary, y1: start, x2: primary, y2: end, color: mark.color, width: mark.width, cap: 'butt' } : { id: mark.id, groupId: mark.groupId, x1: start, y1: primary, x2: end, y2: primary, color: mark.color, width: mark.width, cap: 'butt' } }) ?? []
+    const frequencySummaries = summaryLayer?.marks.filter((mark) => mark.value >= min && mark.value <= max).map((mark): ResolvedDistributionSummaryPlacement => { const primary = valuePixel(mark.value), start = amountPixel(0), end = amountPixel(mark.amount * mark.lengthRatio); return horizontal ? { id: mark.id, groupId: mark.groupId, x1: primary, y1: start, x2: primary, y2: end, color: mark.color, width: mark.width, cap: 'butt' } : { id: mark.id, groupId: mark.groupId, x1: start, y1: primary, x2: end, y2: primary, color: mark.color, width: mark.width, cap: 'butt' } }) ?? []
     const elements = Object.fromEntries(frequencyBins.map(({ mark, rect }) => [mark.id, rect])), geometry: ResolvedSceneGeometry = { canvas: frame.canvas, content: frame.content, plot: frame.plot, reservations: reservationGeometry, axes, elements, guides: {} }
     return { ...scene, plot: { ...scene.plot, valueAxis, laneAxis, frequencyAxis: laneAxis }, geometry, resolvedReservations: frame.resolvedReservations, distributionGeometry: { marks: [], summaries: [], boxShapes: [], densityShapes: [], densitySummaries: [], frequencyBins, frequencyCurves, frequencySummaries, laneGrid: [], laneLabels: [], laneBand: 0 } }
   }
@@ -139,15 +146,21 @@ export function resolveNativeDistributionScene(scene: NativeDistributionChartSce
   const densityLayer = scene.plot.layers.find((layer) => layer.kind === 'density')
   const densityShapes: ResolvedDistributionDensityShape[] = [], densitySummaries: ResolvedDistributionDensitySummary[] = []
   densityLayer?.groups.forEach((item) => {
-    const group = scene.plot.groups.find((entry) => entry.id === item.groupId)!, geometry = groupGeometry(group), center = lanePixel(geometry.lane), shapeRatio = item.mode === 'ridge' ? item.widthRatio : geometry.widthRatio, thickness = Math.min(scene.plot.variant === 'raincloud' ? 84 : scene.plot.variant === 'violin' ? 88 : Number.POSITIVE_INFINITY, Math.max(8, laneBand * shapeRatio)), half = item.mode === 'ridge' ? thickness : thickness / 2
+    const group = scene.plot.groups.find((entry) => entry.id === item.groupId)!, geometry = groupGeometry(group), center = lanePixel(geometry.lane), shapeRatio = item.mode === 'ridge' ? item.widthRatio : geometry.widthRatio, thickness = item.mode === 'ridge' ? laneBand * shapeRatio : Math.min(scene.plot.variant === 'raincloud' ? 84 : 88, Math.max(8, laneBand * shapeRatio)), half = item.mode === 'ridge' ? thickness : thickness / 2
     const base = item.profile.samples.map((sample) => horizontal ? [valuePixel(sample.value), center] : [center, valuePixel(sample.value)]), first = base.map(([x, y], index) => horizontal ? [x, y - item.profile.samples[index].relativeDensity * half] : [x - item.profile.samples[index].relativeDensity * half, y]), second = [...base].reverse().map(([x, y], reverseIndex) => { const index = base.length - reverseIndex - 1; return horizontal ? [x, y + item.profile.samples[index].relativeDensity * half] : [x + item.profile.samples[index].relativeDensity * half, y] })
     const ridgeFirst = item.mode === 'ridge' && horizontal
     const polygon = item.mode === 'half-first' || ridgeFirst ? [...first, ...[...base].reverse()] : item.mode === 'half-second' || item.mode === 'ridge' ? [...base, ...second] : [...first, ...second]
-    const outline = item.mode === 'half-second' || (item.mode === 'ridge' && !horizontal) ? [...second].reverse() : first
+    const outline = item.mode === 'full' ? [...first, ...second] : item.mode === 'half-second' || (item.mode === 'ridge' && !horizontal) ? [...second].reverse() : first
     const baseline = item.mode === 'ridge' ? { x1: base[0][0], y1: base[0][1], x2: base.at(-1)![0], y2: base.at(-1)![1] } : undefined
     densityShapes.push({ layerId: item.id, groupId: item.groupId, polygon, outline, baseline, fillColor: item.fill.color, fillOpacity: item.fill.opacity, stroke: item.outline, tooltip: item.tooltip })
     const summaryLane = scene.plot.variant === 'raincloud' ? geometry.lane + geometry.widthRatio * .16 : geometry.lane, cross = lanePixel(summaryLane), side = item.mode === 'ridge' ? horizontal ? -1 : 1 : item.mode === 'half-first' ? -1 : item.mode === 'half-second' ? 1 : 0, s = item.summary.style, lines: ResolvedDistributionDensitySummary['lines'] = [], boxes: ResolvedDistributionDensitySummary['boxes'] = []
-    const lineAt = (value: number, relative: number, width: number, dash?: number[]) => { const primary = valuePixel(value), extent = relative * half * s.lengthRatio; lines.push(horizontal ? { x1: primary, y1: cross + (side > 0 ? 0 : -extent), x2: primary, y2: cross + (side < 0 ? 0 : extent), color: s.color, width, dash } : { x1: cross + (side > 0 ? 0 : -extent), y1: primary, x2: cross + (side < 0 ? 0 : extent), y2: primary, color: s.color, width, dash }) }
+    const lineAt = (value: number, relative: number, width: number, dash?: number[]) => {
+      if (value < min || value > max) return
+      const primary = valuePixel(value), extent = relative * half * s.lengthRatio
+      lines.push(horizontal
+        ? { x1: primary, y1: center + (side > 0 ? 0 : -extent), x2: primary, y2: center + (side < 0 ? 0 : extent), color: s.color, width, dash }
+        : { x1: center + (side > 0 ? 0 : -extent), y1: primary, x2: center + (side < 0 ? 0 : extent), y2: primary, color: s.color, width, dash })
+    }
     if (item.summary.mode === 'ridge') { if (item.summary.showMedian) lineAt(group.summary.median, item.profile.statisticDensity.median, s.width) }
     else {
       if (item.summary.showWhiskers) { const a = valuePixel(group.summary.minimumInlier), b = valuePixel(group.summary.maximumInlier); lines.push(horizontal ? { x1: a, y1: cross, x2: b, y2: cross, color: s.color, width: Math.max(1, s.width * .55) } : { x1: cross, y1: a, x2: cross, y2: b, color: s.color, width: Math.max(1, s.width * .55) }) }

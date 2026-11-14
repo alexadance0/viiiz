@@ -7,7 +7,7 @@ async function openEditor(page: Page) {
   await page.getByRole('button', { name: 'Загрузка', exact: true }).click()
   await page.locator('.upload-card input').setInputFiles({ name: 'private-data.csv', mimeType: 'text/csv', buffer: Buffer.from('Secret year,Secret revenue\n2020,20\n2021,35\n2022,50') })
   await page.getByRole('button', { name: /Выбрать график/ }).click()
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
 }
 async function chooseOwn(page: Page, name: string) {
   await page.getByRole('button', { name: 'Шаблоны', exact: true }).click()
@@ -48,11 +48,16 @@ test('creates, persists, previews, applies, undoes, updates and exchanges person
   await page.getByRole('button', { name: 'Шаблоны', exact: true }).click()
   dialog = page.getByRole('dialog')
   const before = await page.locator('.stage .chart-canvas-shell').innerText()
-  await dialog.getByRole('button', { name: 'Для презентации', exact: true }).click()
+  const ready = ['Аналитика', 'Баланс', 'Редакционный', 'Полночь']
+  for (const name of ready) {
+    await dialog.getByRole('button', { name, exact: true }).click()
+    await expect(dialog.locator('.template-chart-preview .chart-canvas-shell')).toHaveAttribute('data-render-status', 'settled')
+  }
   expect(await page.locator('.stage .chart-canvas-shell').innerText()).toBe(before)
   await expect(dialog.locator('.template-chart-preview .chart-canvas-shell')).toHaveAttribute('data-render-status', 'settled')
   await dialog.getByRole('button', { name: 'Применить', exact: true }).click()
-  await expect(page.locator('.stage .chart-canvas-shell')).toContainText('20')
+  await expect(page.locator('.template-applied')).toContainText('Полночь')
+  await expect(page.locator('.stage .chart-canvas-shell svg').first().locator('rect[fill="#171d28"]').first()).toBeAttached()
   await page.getByRole('button', { name: 'Отменить', exact: true }).click()
   await expect.poll(() => page.locator('.stage .chart-canvas-shell').innerText()).toBe(before)
 

@@ -69,6 +69,8 @@
 .chart-gallery-art .lollipop, .chart-gallery-art .slope { fill: var(--chart-color); stroke: var(--chart-color); }
 .chart-gallery-art .boxplot { fill: color-mix(in srgb, var(--chart-color) 16%, #fff); stroke: var(--chart-color); stroke-width: 2; }
 
+button.chart-gallery-art { width: 100%; border: 0; color: inherit; cursor: zoom-in; }
+
 .chart-gallery-copy { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 28px; }
 .chart-gallery-copy h2 { margin: 0; font: 700 clamp(36px, 3.8vw, 52px)/1.05 Wix Madefor Display, sans-serif; letter-spacing: -.04em; text-wrap: balance; }
 .chart-gallery-title-line { display: inline-block; }

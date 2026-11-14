@@ -118,8 +118,12 @@ describe('dual axes', () => {
   })
   it('normalizes within one side while keeping the other in original units', () => {
     const settings = dualAxisSettings(base)
-    const source = config({ yFields: ['Выручка', 'План', 'Маржа'], seriesStyles: { План: { dualAxisSide: 'left' }, Маржа: { dualAxisSide: 'right' } }, dualAxis: { ...settings, left: { ...settings.left, stacking: 'normalized' } } })
+    const source = config({ yFields: ['Выручка', 'План', 'Маржа'], seriesStyles: { План: { dualAxisSide: 'left' }, Маржа: { dualAxisSide: 'right' } }, dualAxis: { ...settings, left: { ...settings.left, stacking: 'normalized', axis: { yAxisMax: 160, yAxisStep: 40 } }, right: { ...settings.right, axis: { yAxisMax: 35 } } } })
     const scene = compileDualAxisScene(table, source)
+    expect(scene.plot.layers[0].plot.valueDomain).toEqual({ min: -100, max: 100, step: 20 })
+    expect(scene.plot.layers[1].plot.valueDomain.max).toBe(35)
+    const positiveTable = { ...table, rows: table.rows.slice(0, 2) }
+    expect(compileDualAxisScene(positiveTable, source).plot.layers[0].plot.valueDomain).toEqual({ min: 0, max: 100, step: 20 })
     const values = nativeMarkSelections(scene)
     expect(values.find((mark) => mark.seriesName === 'Выручка')?.value).toBeCloseTo(100 / 3)
     expect(values.find((mark) => mark.seriesName === 'Маржа')?.value).toBe(15)

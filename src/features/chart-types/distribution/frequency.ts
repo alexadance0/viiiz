@@ -1,3 +1,11 @@
+import type { ChartConfig } from '../../../core/types'
+
+export function formatHistogramAmount(value: number, config: ChartConfig): string {
+  return config.distributionHistogramUnit === 'percent'
+    ? `${value.toLocaleString(config.numberLocale ?? 'ru-RU', { maximumFractionDigits: 1 })}%`
+    : String(value)
+}
+
 export interface HistogramBin {
   index: number
   start: number
@@ -29,19 +37,4 @@ export function histogramBins(values: number[], domain: FrequencyDomain, request
     const start = domain.minimum + index * width, end = index === count - 1 ? domain.maximum : start + width
     return { index, start, end, center: (start + end) / 2, count: values.filter((value) => value >= start && (index === count - 1 ? value <= end : value < end)).length }
   })
-}
-
-export interface KdePoint { value: number; density: number }
-
-export function kdeDensity(values: number[], domain: FrequencyDomain, bandwidthRatio: number, globalSpan: number, sampleCount = 121) {
-  const bandwidth = Math.max((values.at(-1)! - values[0]) * bandwidthRatio, globalSpan / 1000)
-  const normalizer = Math.sqrt(2 * Math.PI)
-  const points = Array.from({ length: sampleCount }, (_, index): KdePoint => {
-    const value = domain.minimum + (domain.maximum - domain.minimum) * index / (sampleCount - 1)
-    const density = values.reduce((sum, current) => sum + Math.exp(-.5 * ((value - current) / bandwidth) ** 2), 0) / (values.length * bandwidth * normalizer)
-    return { value, density }
-  })
-  points[0].density = 0
-  points[points.length - 1].density = 0
-  return { bandwidth, points }
 }

@@ -1,10 +1,11 @@
+import { axisAffixHalo } from './axisAffixHalo'
 import { seriesTooltip } from './chartTooltip'
 import { layoutColorScale } from '../../chart-layout/guides/colorScale'
 import { renderColorScale } from './renderColorScale'
 import { missingDecal, renderColorLegend } from './renderColorLegend'
 import { contrastText } from '../../../core/color'
 import { legendLabelText } from '../../chart-layout/legendLayout'
-import { formatXAxisNumber, formatYAxisNumber } from '../../../core/numberFormat'
+import { axisAffixApplies, formatXAxisNumber, formatYAxisNumber } from '../../../core/numberFormat'
 import { absorbedBarLabelPlacement, barSeriesGeometry, denseValueLabelStride, showDenseValueLabel, valueLabelAlignment, valueLabelPosition } from '../../../core/chartLabels'
 import { measureTextWidth, wrapMeasuredText } from '../../../core/textMetrics'
 import { formatDateLabel, moveDateContextToVisibleLabels, stackedContextFormat } from '../../../core/chartDateAxis'
@@ -12,7 +13,7 @@ import { layoutText, plainTextDocument } from '../../chart-layout/textLayout'
 import type { ChartTextStyle } from '../../../core/types'
 import type { CartesianBarPlotScene, NativeChartScene, ResolvedSceneGeometry } from '../../../entities/chart/model/ChartScene'
 import type { ResolvedReservation } from '../../chart-layout/reservations'
-import { horizontalCategoryLabelPlacement, verticalAxisLabelPlacement, reservedAxisLabelGap } from '../../chart-layout/axisLabelPlacement'
+import { horizontalCategoryLabelPlacement, gridLabelTicks, labelsAboveGrid, verticalAxisLabelPlacement, reservedAxisLabelGap } from '../../chart-layout/axisLabelPlacement'
 import type { ResolvedComparisonStemScene } from '../../chart-types/comparison-stem/layout'
 import { renderTimeAxis } from './renderTimeAxis'
 
@@ -136,11 +137,11 @@ function directLabelSeries(scene: ResolvedNativeBarScene) {
 
 function valueEdgeAffixSeries(scene: ResolvedNativeBarScene) {
   const config = scene.compatibilityConfig
-  if (scene.plot.orientation !== 'vertical' || !(config.showYAxisLabels ?? true) || !config.yAxisAffixScope || config.yAxisAffixScope === 'all' || !(config.numberPrefix || config.numberSuffix)) return []
+  if (scene.plot.orientation !== 'vertical' || scene.plot.valueAxis.labels.placement === 'above-grid' || !(config.showYAxisLabels ?? true) || !config.yAxisAffixScope || config.yAxisAffixScope === 'all' || !(config.numberPrefix || config.numberSuffix)) return []
   const positions = config.yAxisAffixScope === 'first' ? [['first', scene.plot.valueDomain.min] as const] : config.yAxisAffixScope === 'last' ? [['last', scene.plot.valueDomain.max] as const] : [['first', scene.plot.valueDomain.min] as const, ['last', scene.plot.valueDomain.max] as const]
   const style = config.yAxisLabelText ?? config.axisLabelText
   return [{
-    name: '__y-axis-edge-affixes', type: 'custom', coordinateSystem: 'cartesian2d', silent: true, tooltip: { show: false }, clip: false, z: 100,
+    name: '__y-axis-edge-affixes', type: 'custom', coordinateSystem: 'cartesian2d', silent: false, tooltip: { show: false }, clip: false, z: 100,
     data: positions.map(([position, value]) => [categoryCoordinate(scene, 0), value, position === 'first' ? 0 : 1]),
     renderItem: (params: { coordSys: { x: number; width: number } }, api: { value(index: number): number; coord(value: [number, number]): [number, number] }) => {
       const value = Number(api.value(1)), position = api.value(2) === 0 ? 'first' : 'last'
@@ -150,7 +151,37 @@ function valueEdgeAffixSeries(scene: ResolvedNativeBarScene) {
       const bareWidth = measureTextWidth(bare, style.size, style.fontFamily, style.weight) + measureTextWidth(prefix, style.size, style.fontFamily, style.weight)
       const left = config.yAxisPosition === 'left'
       const edge = left ? params.coordSys.x - (config.yAxisLabelGap ?? 8) : params.coordSys.x + params.coordSys.width + (config.yAxisLabelGap ?? 8)
-      return { type: 'text', style: { x: left ? edge - bareWidth : edge + bareWidth, y: api.coord([categoryCoordinate(scene, 0), value])[1], text: label, ...graphicTextStyle(style), align: left ? 'left' : 'right', verticalAlign: 'middle', backgroundColor: config.canvasBackground, padding: left ? [1, 3, 1, 0] : [1, 0, 1, 3] } }
+      return axisAffixHalo({ x: left ? edge - bareWidth : edge + bareWidth, y: api.coord([categoryCoordinate(scene, 0), value])[1], text: label, ...graphicTextStyle(style), align: left ? 'left' : 'right', verticalAlign: 'middle' }, config.canvasBackground)
+    },
+  }]
+}
+
+function usesXEdgeAffixes(scene: ResolvedCartesianAxisScene) {
+  const config = scene.compatibilityConfig
+  if (scene.plot.kind !== 'bar') return false
+  return (scene.plot.orientation === 'horizontal' ? scene.plot.valueAxis.labels.visible : scene.plot.categoryAxis.labels.visible) && config.xAxisAffixScope != null && config.xAxisAffixScope !== 'all' && Boolean(config.xAxisNumberPrefix || config.xAxisNumberSuffix)
+    && (scene.plot.orientation === 'horizontal' ? scene.plot.stacking !== 'normalized' : scene.plot.categories.some((category) => typeof category.value === 'number'))
+}
+
+function xEdgeAffixSeries(scene: ResolvedNativeBarScene) {
+  const config = scene.compatibilityConfig
+  if (!usesXEdgeAffixes(scene)) return []
+  const horizontal = scene.plot.orientation === 'horizontal'
+  // Normalized bars use their percentage value formatter instead of X units.
+  if (horizontal && scene.plot.stacking === 'normalized') return []
+  const numeric = scene.plot.categories.filter((category) => typeof category.value === 'number')
+  if (!horizontal && !numeric.length) return []
+  const edges = horizontal
+    ? [{ coordinate: scene.plot.valueDomain.min, value: scene.plot.valueDomain.min }, { coordinate: scene.plot.valueDomain.max, value: scene.plot.valueDomain.max }]
+    : [numeric[0], numeric.at(-1)!]
+  const style = config.xAxisLabelText ?? config.axisLabelText
+  return [{
+    name: '__x-axis-edge-affixes', type: 'custom', coordinateSystem: 'cartesian2d', silent: false, tooltip: { show: false }, clip: false, z: 100,
+    data: edges.flatMap((edge, index) => axisAffixApplies(config.xAxisAffixScope, index === 0 ? 'first' : 'last') ? [[edge.coordinate, edge.value, index]] : []),
+    renderItem: (params: { coordSys: { y: number; height: number } }, api: { value(index: number): number; coord(value: unknown[]): [number, number] }) => {
+      const first = api.value(2) === 0, top = config.xAxisPosition === 'top'
+      const coordinate = horizontal ? [api.value(0), categoryCoordinate(scene, 0)] : [api.value(0), scene.plot.valueDomain.min]
+      return axisAffixHalo({ x: api.coord(coordinate)[0], y: top ? params.coordSys.y - (config.xAxisLabelGap ?? 8) : params.coordSys.y + params.coordSys.height + (config.xAxisLabelGap ?? 8), text: formatXAxisNumber(api.value(1), config, first ? 'first' : 'last'), ...graphicTextStyle(style), align: first ? 'left' : 'right', verticalAlign: top ? 'bottom' : 'top' }, config.canvasBackground)
     },
   }]
 }
@@ -242,6 +273,11 @@ export function renderNativeCartesianAxis(scene: ResolvedCartesianAxisScene, cha
     const rotated = Boolean(axis.labels.rotation)
     const wrap = config.xAxisLabelOverflow === 'wrap' && !rotated
     const formatCategory = (value: string, index: number) => {
+      if (axis.orientation === 'horizontal' && scene.plot.kind === 'bar' && usesXEdgeAffixes(scene)) {
+        const numericIndices = scene.plot.categories.flatMap((category, i) => typeof category.value === 'number' ? [i] : [])
+        const position = index === numericIndices[0] ? 'first' : index === numericIndices.at(-1) ? 'last' : 'middle'
+        if (axisAffixApplies(config.xAxisAffixScope, position)) return ''
+      }
       if (axis.calendarTicks && scene.plot.categories[index]?.value instanceof Date) return ''
       const text = scene.plot.categories[index]?.label ?? labels.get(value) ?? value
       if (!wrap) return text
@@ -260,12 +296,15 @@ export function renderNativeCartesianAxis(scene: ResolvedCartesianAxisScene, cha
   }
   const formatter = scene.plot.kind === 'bar' && scene.plot.stacking === 'normalized' ? formatYAxisNumber : scene.plot.orientation === 'horizontal' ? formatXAxisNumber : formatYAxisNumber
   const tickPosition = (value: number) => Math.abs(value - scene.plot.valueDomain.min) < 1e-9 ? 'first' : Math.abs(value - scene.plot.valueDomain.max) < 1e-9 ? 'last' : 'middle'
-  const edgeOverlay = scene.plot.orientation === 'vertical' && config.yAxisAffixScope != null && config.yAxisAffixScope !== 'all' && Boolean(config.numberPrefix || config.numberSuffix)
+  const edgeOverlay = axis.labels.placement !== 'above-grid' && scene.plot.orientation === 'vertical' && config.yAxisAffixScope != null && config.yAxisAffixScope !== 'all' && Boolean(config.numberPrefix || config.numberSuffix)
+  const minimumLabelWidth = axis.orientation === 'horizontal' && axis.labels.visible
+    ? measureTextWidth(formatter(scene.plot.valueDomain.min, config, 'first'), axis.labels.style.size, axis.labels.style.fontFamily, axis.labels.style.weight)
+    : 0
   return {
-    type: config.yAxisScaleType === 'log' ? 'log' : 'value', position: side, min: scene.plot.valueDomain.min, max: scene.plot.valueDomain.max, interval: config.yAxisScaleType === 'log' ? undefined : scene.plot.valueDomain.step,
+    type: config.yAxisScaleType === 'log' ? 'log' : 'value', position: side, triggerEvent: true, min: scene.plot.valueDomain.min, max: scene.plot.valueDomain.max, interval: config.yAxisScaleType === 'log' ? undefined : scene.plot.valueDomain.step,
     name: axis.orientation === 'vertical' ? '' : axis.title?.visible ? axis.title.text : '', nameLocation: 'middle', nameGap, nameRotate: axis.orientation === 'vertical' ? 90 : 0, nameTextStyle: axis.title ? textStyle(axis.title.style) : undefined,
-    axisLine: { show: axis.line.visible, lineStyle }, axisTick: { show: axis.ticks.visible, inside: false, length: axis.ticks.length, lineStyle },
-    axisLabel: { show: axis.labels.visible, hideOverlap: axis.orientation === 'horizontal', formatter: (value: number) => { const position = tickPosition(value); return edgeOverlay && (config.yAxisAffixScope === position || config.yAxisAffixScope === 'edges' && position !== 'middle') ? '' : formatter(value, config, position) }, ...textStyle(axis.labels.style), ...(axis.orientation === 'vertical' ? verticalAxisLabelPlacement(side as 'left' | 'right' | undefined, axis.labels.size, reservedAxisLabelGap(axis, scene.geometry.plot, scene.geometry.axes[channel]), axis.ticks.visible ? axis.ticks.length : 0, 'outer') : { margin: axis.labels.gap, align: 'center' as const }) },
+    axisLine: { show: axis.line.visible, lineStyle }, axisTick: gridLabelTicks(axis, config, lineStyle),
+    axisLabel: { show: axis.labels.visible, hideOverlap: axis.orientation === 'horizontal', formatter: (value: number) => { const position = tickPosition(value); return (scene.plot.kind === 'bar' && scene.plot.orientation === 'horizontal' && usesXEdgeAffixes(scene) && axisAffixApplies(config.xAxisAffixScope, position)) || edgeOverlay && (config.yAxisAffixScope === position || config.yAxisAffixScope === 'edges' && position !== 'middle') ? '' : formatter(value, config, position) }, ...textStyle(axis.labels.style), ...(axis.orientation === 'vertical' ? verticalAxisLabelPlacement(side as 'left' | 'right' | undefined, axis.labels.size, reservedAxisLabelGap(axis, scene.geometry.plot, scene.geometry.axes[channel]), axis.ticks.visible ? axis.ticks.length : 0, 'outer') : { margin: axis.labels.gap, align: 'center' as const, ...(scene.geometry.plot.x < minimumLabelWidth / 2 ? { alignMinLabel: 'left' as const } : {}) }), ...labelsAboveGrid(axis) },
     splitLine: { show: scene.plot.orientation === 'horizontal' ? config.showVerticalGrid : config.showHorizontalGrid, lineStyle: { color: config.gridColor, width: config.gridWidth, type: config.gridType } },
   }
 }
@@ -331,7 +370,7 @@ export function renderNativeBarScene(scene: ResolvedNativeBarScene): Record<stri
       itemStyle: { color: item.color, opacity: seriesStyle?.fillOpacity ?? config.barFillOpacity ?? 1, borderWidth: 0, borderRadius: config.barBorderRadius ?? 0 },
       label: { show: config.showValues && !config.barValueLabelAbsorption, position: resolvedLabelPosition, formatter: (params: { dataIndex?: number; value?: unknown }) => params.dataIndex == null ? formatYAxisNumber(params.value, config) : item.marks[params.dataIndex]?.label.text ?? '', ...textStyle(config.valueText), ...valueLabelAlignment(resolvedLabelPosition), color: config.valueLabelAutoContrast !== false && (config.valueLabelPosition ?? '').startsWith('inside-') ? contrastText(item.color, 4.5, seriesStyle?.fillOpacity ?? config.barFillOpacity ?? 1, config.canvasBackground) : config.valueText.color, hideOverlap: config.valueLabelHideOverlap ?? false },
       labelLayout: () => ({ hideOverlap: config.valueLabelHideOverlap ?? false, moveOverlap: horizontal && config.showDirectLabels ? 'shiftX' : horizontal ? 'shiftY' : 'shiftX' }),
-      markLine: config.showZeroLine && config.yAxisScaleType !== 'log' ? { silent: true, symbol: 'none', data: [{ [horizontal ? 'xAxis' : 'yAxis']: 0 }], lineStyle: { color: config.zeroLineColor, width: config.zeroLineWidth, type: config.zeroLineType }, label: { show: false } } : undefined,
+      markLine: config.showZeroLine && config.yAxisScaleType !== 'log' ? { silent: true, symbol: 'none', data: [{ [horizontal ? 'xAxis' : 'yAxis']: 0 }], lineStyle: { color: config.zeroLineColor, width: config.zeroLineWidth, type: config.zeroLineType }, label: { show: false } } : null,
       data: item.marks.map((mark, index) => {
         const pointLabel = { show: mark.label.visible, formatter: mark.label.text, position: resolvedLabelPosition, ...textStyle(mark.label.style), ...valueLabelAlignment(resolvedLabelPosition), color: mark.label.autoContrast && (config.valueLabelPosition ?? '').startsWith('inside-') ? contrastText(mark.style.color, 4.5, mark.style.opacity, config.canvasBackground) : mark.label.style.color }
 
@@ -361,7 +400,7 @@ export function renderNativeBarScene(scene: ResolvedNativeBarScene): Record<stri
     grid: { left: plot.x, top: plot.y, right: canvas.width - plot.x - plot.width, bottom: canvas.height - plot.y - plot.height, containLabel: false, outerBoundsMode: 'none' },
     xAxis: horizontal ? renderNativeCartesianAxis(scene, 'value') : renderNativeCartesianAxis(scene, 'category'),
     yAxis: horizontal ? renderNativeCartesianAxis(scene, 'category') : renderNativeCartesianAxis(scene, 'value'),
-    series: [...series, ...customBarSeries(scene), ...absorbedLabelSeries(scene), ...directLabelSeries(scene), ...valueEdgeAffixSeries(scene)],
+    series: [...series, ...customBarSeries(scene), ...absorbedLabelSeries(scene), ...directLabelSeries(scene), ...valueEdgeAffixSeries(scene), ...xEdgeAffixSeries(scene)],
     graphic: [...colorScaleGraphics, ...renderColorLegend(scene.guides, scene.geometry.reservations, config), ...categoryGridGraphics(scene), ...calendarCategoryGraphics(scene), ...verticalTitle, ...footerGraphics, ...directLeaderGraphics(scene)],
   }
 }

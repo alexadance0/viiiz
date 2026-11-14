@@ -8,7 +8,7 @@ for (const scope of ['composition', 'panel', 'annotation', 'single'] as const) {
       await page.locator('.upload-card input').setInputFiles({ name: 'shares.csv', mimeType: 'text/csv', buffer: Buffer.from('Категория,Значение\nА,60\nБ,40') })
       await page.getByRole('button', { name: /Выбрать график/ }).click()
       await page.getByRole('button', { name: 'Кольцевая', exact: true }).click()
-      await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+      await page.getByRole('button', { name: 'Настроить оформление' }).click()
       await page.locator('.chart-canvas svg text').filter({ hasText: /^Заголовок графика$/ }).click()
     } else {
       await page.getByRole('button', { name: 'Группы респондентов', exact: true }).click()

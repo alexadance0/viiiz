@@ -6,7 +6,7 @@ test('bump starts without left labels and can switch to smooth lines', async ({ 
   await page.goto('/editor')
   await page.getByRole('button', { name: 'Места команд в Кубке конструкторов F1 — 2021–2025', exact: true }).click()
   await page.getByRole('button', { name: /Выбрать график/ }).click()
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
   const canvas = page.locator('.chart-canvas-shell')
   await expect(canvas).toHaveAttribute('data-render-status', 'settled')
   const settings = page.locator('details.line-variant-settings')

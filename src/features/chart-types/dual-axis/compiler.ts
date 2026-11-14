@@ -34,9 +34,10 @@ export function compileDualAxisScene(table: DataTable, config: ChartConfig): Nat
   names.forEach((name, index) => { seriesStyles[name] = { ...seriesStyles[name], color: getSeriesColor(config, name, index) } })
   const layers = (['left', 'right'] as DualAxisSide[]).map((side): DualAxisLayerScene => {
     const group = settings[side]
+    const normalized = group.type !== 'line' && group.stacking === 'normalized'
     const effective = dualAxisLayerConfig({ ...config, seriesStyles }, side)
     const data = { categories: prepared.categories, series: prepared.series.filter((series) => dualAxisSide(config, series.name, names) === side).map((series) => ({ ...series, data: [...series.data] })) }
-    if (group.type !== 'line' && group.stacking === 'normalized') {
+    if (normalized) {
       data.categories.forEach((_, index) => {
         const positive = data.series.reduce((sum, series) => sum + Math.max(0, series.data[index] ?? 0), 0)
         const negative = data.series.reduce((sum, series) => sum + Math.abs(Math.min(0, series.data[index] ?? 0)), 0)
@@ -49,7 +50,9 @@ export function compileDualAxisScene(table: DataTable, config: ChartConfig): Nat
       layer.plot.valueDomain.min = Math.min(0, layer.plot.valueDomain.min)
       layer.plot.valueDomain.max = Math.max(0, layer.plot.valueDomain.max)
     }
-    if (layer.plot.valueDomain.max <= layer.plot.valueDomain.min) layer.plot.valueDomain.max = layer.plot.valueDomain.min + layer.plot.valueDomain.step
+    if (layer.plot.valueDomain.max <= layer.plot.valueDomain.min) {
+      layer.plot.valueDomain.max = normalized ? 100 : layer.plot.valueDomain.min + layer.plot.valueDomain.step
+    }
     if (settings.matchColors && new Set(layer.plot.series.map((series) => series.color)).size === 1) {
       const color = layer.plot.series[0].color
       layer.plot.valueAxis.labels.style = { ...layer.plot.valueAxis.labels.style, color }

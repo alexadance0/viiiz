@@ -181,3 +181,13 @@ Don’t:
 - Add rounded cards or pill-shaped labels for style alone.
 - Wrap every group in another container.
 - Remove the chart gallery or animated trails; they are intentional brand elements.
+
+### Inspector rules
+
+The settings inspector uses one type scale: 18px/600 for its heading, 14px/600 for the active category, 13px/600 for section headings, 12px/500 for field labels, 12px/400 for values, and 11px/400 for help. Standard fields are 36px high. Nested groups use spacing instead of additional cards and borders. Reset actions remain quiet text links; red is reserved for deletion.
+
+The heading scrolls normally. Search and category tabs form one sticky block inside a single scrolling panel. Content must remain reachable to the bottom on desktop and narrow screens; controls scrolled into view must clear the navigation block.
+
+Category headings, active tabs, and focus use the category’s assigned accent. Templates remain a full-width bordered button below the inspector heading.
+
+Opacity controls combine a slider with an exact percentage field in 0.1% steps. Bar and area fills default to full opacity. Trend bands, distributions, and Sankey flows use translucent defaults. Both edit the same setting, support the keyboard, and inherit undo and persistence. Inspector color controls use a square swatch; the floating toolbar for chart headings and credits uses the T icon with a color underline.

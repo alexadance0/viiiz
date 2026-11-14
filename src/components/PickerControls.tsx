@@ -6,7 +6,7 @@ import { CalendarIcon, ChevronDown, ChevronLeft, ChevronRight, Pipette, Shuffle,
 import './PickerControls.css'
 
 const safeColor = (value: string) => {
-  try { return parseColor(value || '#202027') } catch { return parseColor('#202027') }
+  try { return parseColor(value === 'transparent' ? '#00000000' : value || '#202027') } catch { return parseColor('#202027') }
 }
 const safeDate = (value?: string) => {
   try { return value ? parseDate(value) : null } catch { return null }
@@ -38,10 +38,11 @@ interface ColorControlProps {
   compact?: boolean
   swatches?: string[]
   popoverContent?: React.ReactNode
+  indicator?: 'swatch' | 'line'
   onChange(value: string): void
 }
 
-export function ColorControl({ value, code, icon, title = 'Выбрать цвет', compact = false, swatches = [], popoverContent, onChange }: ColorControlProps) {
+export function ColorControl({ value, code, icon, title = 'Выбрать цвет', compact = false, swatches = [], popoverContent, indicator = 'swatch', onChange }: ColorControlProps) {
   const [color, setColor] = useState(() => safeColor(value).toFormat('hsb'))
   const colorRef = useRef(color)
   const [recentColors, setRecentColors] = useState<string[]>(() => readRecentColors())
@@ -82,12 +83,12 @@ export function ColorControl({ value, code, icon, title = 'Выбрать цве
     if (!EyeDropper) return
     try { commit((await new EyeDropper().open()).sRGBHex, true) } catch { /* user cancelled */ }
   }
-  return <div className={`color-control hero-color-control ${compact ? 'compact' : ''}`}>
+  return <div className={`color-control hero-color-control ${compact ? 'compact' : ''} ${indicator === 'line' ? 'line-indicator' : ''}`}>
     <ColorPicker aria-label={title} value={color} onChange={updateDraft} className="hero-color-picker">
       <ColorPicker.Trigger className="hero-color-trigger" aria-label={title}>
         <ColorSwatch color={color} />
         {icon && <span className="hero-color-icon">{icon}</span>}
-        {!compact && <><code>{code ?? value}</code><ChevronDown className="hero-color-chevron" size={14} /></>}
+        {!compact && <><code>{code ?? draft.toLowerCase()}</code><ChevronDown className="hero-color-chevron" size={14} /></>}
       </ColorPicker.Trigger>
       <ColorPicker.Popover className="hero-color-popover" placement="bottom left"><div className="hero-color-popover-content" onBlurCapture={() => publish()}>
         <ColorArea aria-label={`${title}: насыщенность и яркость`} value={color} onChange={updateDraft} colorSpace="hsb" xChannel="saturation" yChannel="brightness" onPointerUp={finishGesture}><ColorArea.Thumb /></ColorArea>

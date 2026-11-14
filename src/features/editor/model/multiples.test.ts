@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultChartConfig } from '../../../entities/chart/model/defaultChartConfig'
-import { createPanelConfig, multiplesTrackSizes, resizeMultiplesTracks, resizeMultiples, resolveMultiplesPanels, resolveMultiplesRowHeights, sharedCategoryRows, type Multiples } from './multiples'
+import { createPanelConfig, multiplesTrackSizes, resizeMultiplesTracks, resizeMultiples, resolveMultiplesPanels, resolveMultiplesRowHeights, sharedCategoryRows, sharedHeatmapScale, sharedLegendItems, type Multiples } from './multiples'
 import type { ChartConfig, DataTable } from '../../../core/types'
 import { getChartPlugin } from '../../../core/chartRegistry'
 import { resolveNativeScene } from '../../chart-renderer/echarts/renderScene'
+import { copyMultiplesAppearance } from './multiplesAppearance'
 
 describe('multiples composition', () => {
   it('allocates proportional tracks and falls back to equal sizes for invalid saved weights', () => {
@@ -53,7 +54,106 @@ const table: DataTable = { name: 'Comparison', columns: ['category', 'a', 'b'], 
 const panel = (field: string, patch: Partial<ChartConfig> = {}) => ({ ...createPanelConfig(createDefaultChartConfig(), field), kind: 'horizontal-bar' as const, xField: 'category', yField: field, yFields: [field], ...patch })
 const grid = (configs: ChartConfig[], patch: Partial<Multiples> = {}): Multiples => ({ columns: configs.length, rows: 1, gap: 20, panels: configs.map((config, index) => ({ id: String(index), config })), ...patch })
 
+it('shares categorical legend entries and aligns panel edges while retaining saved panel settings', () => {
+  const first = panel('a', { canvasMarginLeft: 22, showLegend: true, seriesStyles: { a: { legendLabel: 'Доля', color: '#446688' } } })
+  const second = panel('a', { seriesStyles: { a: { legendLabel: 'Доля', color: '#228866' } } })
+  const hidden = panel('b', { seriesStyles: { b: { showLegendItem: false } } })
+  const source = grid([first, first, second, hidden], { sharedLegend: true })
+  expect(sharedLegendItems(table, source)).toMatchObject([{ label: 'Доля', color: '#446688', marker: 'square' }, { label: 'Доля', color: '#228866', marker: 'square' }])
+  expect(resolveMultiplesPanels(table, source, 300, 300)[0]).toMatchObject({ canvasMarginLeft: 0, showLegend: false })
+  const independent = { ...source, sharedLegend: false, usePanelMargins: true }
+  expect(sharedLegendItems(table, independent)).toEqual([])
+  expect(resolveMultiplesPanels(table, independent, 300, 300)[0]).toMatchObject({ canvasMarginLeft: 22, showLegend: true })
+})
+
+it('shares the color domain across heatmaps and keeps local scales for different units or after disabling the legend', () => {
+  const first = panel('a', { kind: 'heatmap', heatmapScaleMode: 'sequential', heatmapScaleMin: 0, heatmapScaleMax: 31, heatmapShowScale: true, numberSuffix: ' °C' })
+  const second = panel('b', { kind: 'heatmap', heatmapLowColor: '#ffffff', heatmapShowScale: true, numberSuffix: ' °C' })
+  const source = grid([first, second], { sharedLegend: true, sharedLegendPosition: 'bottom', sharedHeatmapAppearance: { heatmapHighColor: '#aa2222' } })
+  expect(sharedHeatmapScale(table, source)?.guide).toMatchObject({
+    minimum: 10, maximum: 35, position: 'bottom', colors: [first.heatmapLowColor, '#aa2222'],
+  })
+  expect(resolveMultiplesPanels(table, source, 300, 300)).toMatchObject([
+    { heatmapShowScale: false, heatmapScaleMin: 10, heatmapScaleMax: 35, heatmapLowColor: first.heatmapLowColor, heatmapHighColor: '#aa2222' },
+    { heatmapShowScale: false, heatmapScaleMin: 10, heatmapScaleMax: 35, heatmapLowColor: first.heatmapLowColor, heatmapHighColor: '#aa2222' },
+  ])
+  expect(resolveMultiplesPanels(table, { ...source, sharedLegend: false }, 300, 300)[0]).toMatchObject({ heatmapShowScale: true, heatmapScaleMax: 31 })
+  const mixed = grid([first, { ...second, numberSuffix: '%' }], { sharedLegend: true })
+  expect(sharedHeatmapScale(table, mixed)).toBeUndefined()
+  expect(resolveMultiplesPanels(table, mixed, 300, 300).map((config) => config?.heatmapShowScale)).toEqual([true, true])
+})
+
+it('shares the range and unit with a manually added calendar for the same measure', () => {
+  const observations: DataTable = { name: 'Temperature', columns: ['date', 'year', 'a', 'b'], rows: [
+    { date: '2023-01-01', year: '2023', a: -5, b: 15 },
+    { date: '2024-01-01', year: '2024', a: 12, b: 8 },
+  ] }
+  const manual = panel('a', { kind: 'calendar-heatmap', xField: 'date', calendarHeatmapLayout: 'month-days', numberFactor: 1000, facetFilters: [{ field: 'year', key: 'string:2023' }] })
+  const existing = panel('a', { kind: 'calendar-heatmap', xField: 'date', numberSuffix: ' °C', heatmapScaleMode: 'sequential', facetFilters: [{ field: 'year', key: 'string:2024' }] })
+  const composition = grid([manual, existing], { sharedLegend: true })
+  const scale = sharedHeatmapScale(observations, composition)
+  expect(scale?.guide).toMatchObject({ minimum: -5, maximum: 12, ticks: [{ label: '-5 °C' }, { label: '3,5 °C' }, { label: '12 °C' }] })
+  const resolved = resolveMultiplesPanels(observations, composition, 400, 450)
+  expect(resolved).toMatchObject([
+    { heatmapShowScale: false, heatmapScaleMin: -5, heatmapScaleMax: 12, numberSuffix: ' °C', calendarHeatmapLayout: 'month-days' },
+    { heatmapShowScale: false, heatmapScaleMin: -5, heatmapScaleMax: 12, numberSuffix: ' °C' },
+  ])
+  expect(manual.numberSuffix).toBe('')
+  expect(sharedHeatmapScale(observations, grid([existing, { ...manual, xField: '' }], { sharedLegend: true }))).toBeDefined()
+  for (const incompatible of [
+    { ...manual, yField: 'b', yFields: ['b'] },
+    { ...manual, numberOperation: 'divide' as const },
+    { ...manual, numberSuffix: ' °F' },
+  ]) {
+    expect(sharedHeatmapScale(observations, grid([incompatible, existing], { sharedLegend: true }))).toBeUndefined()
+  }
+})
+
+it('uses one waffle cell size and top edge across different totals, gaps, headings and track sizes', () => {
+  const counts: DataTable = { ...table, rows: [{ category: 'A', a: 50, b: 90 }, { category: 'B', a: 27, b: 45 }] }
+  const first = panel('a', { kind: 'waffle', waffleCellValue: 1, waffleGap: 2, showValues: false })
+  const second = panel('b', { kind: 'waffle', waffleCellValue: 1, waffleGap: 6, title: 'Длинный заголовок '.repeat(3), showValues: false })
+  const composition = grid([first, second], { equalCategorySpacing: true })
+  const bounds = (config: ChartConfig) => {
+    const option = getChartPlugin('waffle').buildOption(counts, config)
+    return (option.nativeSelectionHits as Array<{ rect: { x: number; y: number; width: number; height: number } }>).map(({ rect }) => rect)
+  }
+  const [beforeFirst, beforeSecond] = resolveMultiplesPanels(counts, { ...composition, equalCategorySpacing: false }, [320, 270], 260)
+  expect(bounds(beforeFirst!)[0].width).not.toBeCloseTo(bounds(beforeSecond!)[0].width)
+  const [afterFirst, afterSecond] = resolveMultiplesPanels(counts, composition, [320, 270], 260)
+  const [a, b] = [bounds(afterFirst!), bounds(afterSecond!)]
+  expect([a.length, b.length]).toEqual([77, 135])
+  expect(a[0].width).toBeCloseTo(b[0].width)
+  expect(a[0].height).toBeCloseTo(b[0].height)
+  expect(a[0].y).toBeCloseTo(b[0].y)
+  expect(a[1].x - a[0].x).toBeCloseTo(b[1].x - b[0].x)
+  expect(Math.max(...b.map(({ y, height }) => y + height))).toBeLessThanOrEqual(260)
+  expect(first.waffleCellLayout).toBeUndefined()
+  expect(resizeMultiples(composition, 7, 1).columns).toBe(7)
+})
+
 describe('shared multiples axes', () => {
+  it('aligns independent plots by their own row and column with unequal headings and axis labels', () => {
+    const line = (patch: Partial<ChartConfig>) => panel('a', { kind: 'line', ...patch })
+    const configs = [line({ title: 'Длинный заголовок '.repeat(4) }), line({ title: 'Б' }), line({ title: 'В', numberSuffix: ' единиц измерения' }), line({ title: 'Г' })]
+    const source = grid(configs, { columns: 2, rows: 2, alignPlots: true })
+    const resolved = resolveMultiplesPanels(table, source, [270, 250], [340, 320])
+    const plots = resolved.map((config) => resolveNativeScene(getChartPlugin(config!.kind).compile(table, config!)).geometry.plot)
+    expect(plots[0].y).toBeCloseTo(plots[1].y)
+    expect(plots[0].height).toBeCloseTo(plots[1].height)
+    expect(plots[0].x).toBeCloseTo(plots[2].x)
+    expect(plots[0].width).toBeCloseTo(plots[2].width)
+    expect(plots[0].x).toBeGreaterThan(plots[1].x)
+    expect(plots[0].y).toBeGreaterThan(plots[2].y)
+  })
+
+  it('shows shared values on the left and matching categories at the bottom together', () => {
+    const configs = [panel('a', { kind: 'line' }), panel('b', { kind: 'line' }), panel('a', { kind: 'line' }), panel('b', { kind: 'line' })]
+    const source = grid(configs, { columns: 2, rows: 2, sharedValueScale: true, sharedXScale: true, sharedScaleLabels: 'outer' })
+    const resolved = resolveMultiplesPanels(table, source, 300, 350)
+    expect(resolved.map((config) => config!.showXAxisLabels ?? true)).toEqual([false, false, true, true])
+    expect(resolved.map((config) => config!.showYAxisLabels ?? true)).toEqual([true, false, true, false])
+  })
   it('uses each panel width and each row height with proportional shared scales', () => {
     const source = grid([panel('a'), panel('b'), panel('a'), panel('b')], { columns: 2, rows: 2, sharedValueScale: true, rowWeights: [1, 2] })
     const heights = resolveMultiplesRowHeights(table, source, [600, 300], 900)
@@ -87,13 +187,16 @@ describe('shared multiples axes', () => {
     expect(resolveMultiplesPanels(table, source, 300, heights)[2]!.canvasHeight).toBe(300)
   })
 
-  it('keeps value labels at the left occupied panel of each compatible row without changing plots or saved settings', () => {
+  it('keeps value labels at the left occupied panel of each compatible row and keeps the shared plot width and saved settings', () => {
     const configs = [panel('a', { kind: 'line' }), panel('b', { kind: 'line' }), panel('a', { kind: 'line' }), panel('b', { kind: 'line' })]
     const source = grid(configs, { columns: 2, rows: 2, sharedValueScale: true, sharedScaleLabels: 'left' })
     const resolved = resolveMultiplesPanels(table, source, 300, 350)
     expect(resolved.map((config) => config!.showYAxisLabels ?? true)).toEqual([true, false, true, false])
     const plots = resolved.map((config) => resolveNativeScene(getChartPlugin(config!.kind).compile(table, config!)).geometry.plot)
-    expect(plots.every((plot) => JSON.stringify(plot) === JSON.stringify(plots[0]))).toBe(true)
+    expect(plots[0].x).toBeGreaterThan(0)
+    expect(plots[1].x).toBe(0)
+    expect(plots[3].x).toBe(0)
+    expect(plots.every((plot) => plot.width === plots[0].width && plot.height === plots[0].height)).toBe(true)
     expect(source.panels.every((item) => item!.config.showYAxisLabels !== false)).toBe(true)
     expect(resolveMultiplesPanels(table, { ...source, sharedScaleLabels: 'all' }, 300, 350).every((config) => config!.showYAxisLabels !== false)).toBe(true)
     source.panels[0] = null
@@ -124,12 +227,13 @@ describe('shared multiples axes', () => {
   })
 
   it('shares category order and actual plot dimensions with unequal headings and labels', () => {
-    const source = grid([panel('a', { barCategorySort: 'value-desc' }), panel('b', { barCategorySort: 'value-desc', title: 'Длинный заголовок, который занимает несколько строк' })], { sharedCategoryLabels: true, sharedValueScale: true, valueMax: 40, valueStep: 10 })
+    const source = grid([panel('a', { yAxisPosition: 'right', barCategorySort: 'value-desc' }), panel('b', { yAxisPosition: 'right', barCategorySort: 'value-desc', title: 'Длинный заголовок, который занимает несколько строк' })], { sharedCategoryLabels: true, sharedValueScale: true, valueMax: 40, valueStep: 10 })
     const configs = resolveMultiplesPanels(table, source, 200, 400)
     const scenes = configs.map((config) => resolveNativeScene(getChartPlugin(config!.kind).compile(table, config!)))
     expect(configs[0]!.categoryOrder).toEqual(configs[1]!.categoryOrder)
     expect(configs[1]!.showXAxisLabels).toBe(false)
     expect(scenes[0].geometry.plot).toEqual(scenes[1].geometry.plot)
+    expect(scenes[0].geometry.plot.x).toBe(0)
     expect(configs[0]!.yAxisMax).toBe(40)
     expect(configs[0]!.yAxisStep).toBe(10)
     expect(sharedCategoryRows(table, grid([panel('a'), panel('b', { kind: 'scatter' })], { sharedCategoryLabels: true }))).toEqual([])
@@ -150,4 +254,18 @@ describe('shared multiples axes', () => {
     expect(configs[0]!.xAxisMin).toBe('2025-01-01')
     expect(configs[1]!.xAxisMax).toBe('2025-04-01')
   })
+})
+
+it('copies selected appearance to chosen panels and preserves their data and titles', () => {
+  const source = panel('a', { kind: 'line', title: 'Образец', gridColor: '#123456', numberDecimals: 3, seriesStyles: { a: { color: '#aa1133' } } })
+  const target = panel('b', { kind: 'line', title: 'Получатель', numberDecimals: 1, xAxisMin: '2020', seriesStyles: { b: { legendLabel: 'Своё название' } } })
+  const original = grid([source, target, target])
+  const result = copyMultiplesAppearance(table, original, '0', ['1'], ['colors', 'grid'])
+  expect(result.panels[1]!.config).toMatchObject({
+    title: 'Получатель', yFields: ['b'], xAxisMin: '2020', numberDecimals: 1, gridColor: '#123456',
+    seriesStyles: { b: { color: '#aa1133', legendLabel: 'Своё название' } },
+  })
+  expect(result.panels[0]).toBe(original.panels[0])
+  expect(result.panels[2]).toBe(original.panels[2])
+  expect(original.panels[1]!.config.seriesStyles.b.color).toBeUndefined()
 })

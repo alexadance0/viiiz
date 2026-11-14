@@ -60,7 +60,7 @@ test('Stream Graph shows smooth streams, changes layout, edits captions and expo
   await expect(ribbons.first()).toHaveAttribute('d', /C/)
   const area = page.locator('details.area-settings')
   if (!(await area.evaluate((element) => element.hasAttribute('open')))) await area.locator(':scope > summary').click()
-  await page.getByRole('spinbutton', { name: 'Прозрачность заливки', exact: true }).fill('0.5')
+  await page.getByRole('spinbutton', { name: 'Непрозрачность заливки, %', exact: true }).fill('50')
   const downloadsHalo = silhouettes.filter({ hasText: 'Загрузки' })
   await expect(downloadsHalo).toHaveAttribute('fill', '#e3a9ab')
   await expect(downloadsHalo).toHaveAttribute('stroke', '#e3a9ab')

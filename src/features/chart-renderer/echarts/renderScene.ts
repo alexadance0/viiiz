@@ -2,6 +2,7 @@ import { resolveDualAxisScene, type ResolvedDualAxisScene } from '../../chart-ty
 import { renderDualAxisScene } from './renderDualAxisScene'
 import type { NativeDualAxisScene } from '../../../entities/chart/model/ChartScene'
 import { styleChartTooltip } from './chartTooltip'
+import { applyCanvasTextOverrides } from './canvasTextOverrides'
 import { renderStreamScene } from './renderStreamScene'
 import { prepareDirectLabelLayout } from '../../chart-layout/directLabelLayout'
 import { resolveNativeMapScene } from '../../chart-types/map/layout'
@@ -55,6 +56,7 @@ export function renderScene(scene: ChartScene | ResolvedScene): Record<string, u
     const legends = (Array.isArray(option.legend) ? option.legend : [option.legend]) as Array<{ data?: Array<{ itemStyle?: { color?: string }; textStyle?: Record<string, unknown> }> } | undefined>
     for (const legend of legends) if (legend?.data) legend.data = legend.data.map((item) => ({ ...item, textStyle: { ...item.textStyle, color: item.itemStyle?.color } }))
   }
+  applyCanvasTextOverrides(option, resolved)
   return option
 }
 

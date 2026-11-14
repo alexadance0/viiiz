@@ -7,6 +7,8 @@ export type AxisTickPosition = 'first' | 'middle' | 'last'
 export const axisAffixApplies = (scope: ChartConfig['yAxisAffixScope'], position?: AxisTickPosition) =>
   position == null || scope == null || scope === 'all' || scope === 'edges' && position !== 'middle' || scope === position
 
+const numberFormats = new Map<string, Intl.NumberFormat>()
+
 const formatNumber = (value: unknown, config: NumberFormatConfig, prefix: string, suffix: string): string => {
   const numeric = typeof value === 'number' ? value : Number(value)
   if (!Number.isFinite(numeric)) return String(value ?? '')
@@ -14,13 +16,17 @@ const formatNumber = (value: unknown, config: NumberFormatConfig, prefix: string
   const factor = Number.isFinite(config.numberFactor) && Number(config.numberFactor) !== 0 ? Math.abs(Number(config.numberFactor)) : 1
   const scaled = config.numberOperation === 'divide' ? numeric / factor : config.numberOperation === 'multiply' ? numeric * factor : numeric
   const decimals = config.numberDecimals
-  const options: Intl.NumberFormatOptions = {
-    notation: decimals == null && scaled !== 0 && Math.abs(scaled) < 0.01 ? 'scientific' : 'standard',
-    useGrouping: config.numberGrouping ?? true,
-    maximumFractionDigits: decimals == null ? 2 : decimals,
-    minimumFractionDigits: decimals == null ? 0 : decimals,
+  const notation = decimals == null && scaled !== 0 && Math.abs(scaled) < 0.01 ? 'scientific' : 'standard'
+  const useGrouping = config.numberGrouping ?? true
+  const locale = config.numberLocale ?? 'ru-RU'
+  const key = JSON.stringify([locale, decimals ?? null, notation, useGrouping])
+  let formatter = numberFormats.get(key)
+  if (!formatter) {
+    formatter = new Intl.NumberFormat(locale, { notation, useGrouping, maximumFractionDigits: decimals ?? 2, minimumFractionDigits: decimals ?? 0 })
+    if (numberFormats.size >= 32) numberFormats.delete(numberFormats.keys().next().value!)
+    numberFormats.set(key, formatter)
   }
-  const formatted = new Intl.NumberFormat(config.numberLocale ?? 'ru-RU', options).format(scaled)
+  const formatted = formatter.format(scaled)
   const percent = config.valueMode === 'percent' || (isNormalizedStackedChart(config.kind) && !(config.kind === 'marimekko' && config.marimekkoMode === 'absolute')) ? '%' : ''
   return `${prefix}${formatted}${percent}${suffix}`
 }

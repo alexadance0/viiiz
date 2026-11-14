@@ -18,7 +18,7 @@ test('annotation guides align neighbors, show equal gaps, bypass with Shift and 
   await page.goto('/editor')
   await page.locator('.upload-card input').setInputFiles({ name: 'guides.csv', mimeType: 'text/csv', buffer: Buffer.from('Год,Значение\n2020,20\n2021,35\n2022,50') })
   await page.getByRole('button', { name: /Выбрать график/ }).click()
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
   await page.getByRole('tab', { name: 'Аннотации и акценты', exact: true }).click()
   await addText(page, 'Первый', 100, 220)
   await addText(page, 'Второй', 400, 220)

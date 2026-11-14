@@ -56,6 +56,22 @@ describe('native XY compiler', () => {
     expect(quadrants?.kind === 'quadrants' && quadrants.regions).toHaveLength(4)
   })
 
+  it('fits exponential data in log-Y space and excludes nonpositive values from the trend and band', () => {
+    const data: DataTable = { name: 'exponential', columns: ['x', 'y'], rows: [{ x: 0, y: 0 }, { x: 1, y: 10 }, { x: 2, y: 100 }, { x: 3, y: 1000 }, { x: 4, y: -10 }] }
+    const scene = compileNativeXYScene(data, config('scatter', { yAxisScaleType: 'log', scatterTrendline: true, scatterTrendBand: true }))
+    const trend = scene.plot.analyticalLayers.find((layer) => layer.kind === 'trend')!
+    expect(trend.regression.slope).toBeCloseTo(1)
+    expect(trend.confidenceBand?.fillOpacity).toBe(.12)
+    for (const sample of trend.samples) expect(Math.log10(sample.y)).toBeCloseTo(sample.x)
+    for (const sample of trend.confidenceBand!.samples) {
+      expect(sample.lower).toBeGreaterThan(0)
+      expect(Math.log10(sample.lower)).toBeCloseTo(sample.x)
+      expect(Math.log10(sample.upper)).toBeCloseTo(sample.x)
+    }
+    const insufficient = compileNativeXYScene({ ...data, rows: data.rows.filter(({ y }) => Number(y) <= 10) }, config('scatter', { yAxisScaleType: 'log', scatterTrendline: true }))
+    expect(insufficient.plot.analyticalLayers.some((layer) => layer.kind === 'trend')).toBe(false)
+  })
+
   it('supports time X without a nonsensical equality diagonal and resolves guide pixels inside plot', () => {
     const dated: DataTable = { name: 'dated', columns: ['date', 'y', 'size'], rows: [{ date: new Date(2025, 0, 1), y: 1, size: 10 }, { date: new Date(2025, 1, 1), y: 2, size: 20 }] }
     const scene = compileNativeXYScene(dated, { ...config('bubble', { xField: 'date', scatterSizeField: 'size', scatterDiagonal: true }), xAxisMin: '2025-01-15' })

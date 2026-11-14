@@ -1,5 +1,4 @@
 import type { ChartConfig } from '../core/types'
-import { HeatmapSettings } from './HeatmapSettings'
 import { NumberInput } from './NumberInput'
 import { ColorControl } from './PickerControls'
 import { SettingsCheckbox } from './SettingsCheckbox'
@@ -9,7 +8,7 @@ export function MapSettings({ config, onChange }: { config: ChartConfig; onChang
   const patch = (values: Partial<ChartConfig>) => onChange({ ...config, ...values })
   const tiled = isTileMapChart(config.kind)
   const showNames = config.mapShowNames ?? tiled
-  return <><details className="settings-group map-settings"><summary>Территории и подписи</summary><div>
+  return <details className="settings-group map-settings"><summary>Территории и подписи</summary><div>
     <SettingsCheckbox isSelected={showNames} onChange={(mapShowNames) => patch({ mapShowNames })}>Подписывать территории</SettingsCheckbox>
     {showNames && <label>Названия на карте<select value={config.mapLabelFormat ?? 'code'} onChange={(event) => patch({ mapLabelFormat: event.target.value as ChartConfig['mapLabelFormat'] })}><option value="code">Краткие коды</option><option value="name">Полные названия</option></select></label>}
     <small className="settings-note">{tiled ? 'Каждая территория занимает одинаковую квадратную плитку. Подписи размещаются в центре. Нажмите на плитку, чтобы отдельно включить её название или значение.' : 'Название и значение доступны при наведении. Подписи размещаются внутри контура. Для маленьких территорий выбранная подпись показывается с выноской.'}</small>
@@ -19,5 +18,5 @@ export function MapSettings({ config, onChange }: { config: ChartConfig; onChang
     {config.kind === 'map-usa' && <small className="settings-note">Аляска и Гавайи показаны отдельными вставками в изменённом масштабе.</small>}
     {config.kind === 'map-world' && <small className="settings-note">241 страна и территория. Антарктида не показана.</small>}
     {config.kind === 'map-europe' && <small className="settings-note">Европейская часть России показана до Уральских гор и реки Урал. В набор включены Турция, Кипр и страны Южного Кавказа.</small>}
-  </div></details>{!config.colorEncoding && <HeatmapSettings config={config} onChange={onChange}/>}</>
+  </div></details>
 }

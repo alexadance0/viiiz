@@ -1,5 +1,6 @@
 import { useState, type CSSProperties, type ChangeEvent } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { SiteFooter } from '../components/SiteFooter'
 import { SiteHeader } from '../components/SiteHeader'
 import '../site.css'
 
@@ -53,10 +54,10 @@ export function BlogPage() {
     reader.readAsDataURL(file)
   }
   return (
-    <div className="blog-page">
+    <div className="blog-page" id="top">
       <SiteHeader />
-      <main className="blog-main">
-        <header className="blog-heading"><h1>Блог</h1><p>О данных, графиках и ясной визуальной коммуникации.</p></header>
+      <main className="site-list-main">
+        <header className="site-list-heading"><h1>Блог</h1><p>Главное не забыть про этот раздел...</p></header>
         <section className="blog-grid" aria-label="Публикации">
           {posts.map((post, index) => {
             const coverImage = covers[post.slug] ?? post.coverImage
@@ -73,6 +74,7 @@ export function BlogPage() {
           })}
         </section>
       </main>
+      <SiteFooter />
     </div>
   )
 }

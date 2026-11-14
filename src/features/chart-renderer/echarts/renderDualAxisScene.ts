@@ -5,10 +5,17 @@ import { renderNativeBarScene, type ResolvedNativeBarScene } from './renderBarSc
 import { renderNativePointScene, type ResolvedPointScene } from './renderLineAreaScene'
 import { seriesTooltip } from './chartTooltip'
 import { planDualAxisLegend } from '../../chart-types/dual-axis/legend'
+import { renderExtendedZeroLine, zeroLineGutters } from './renderZeroLine'
 
 export function renderDualAxisScene(scene: ResolvedDualAxisScene): Record<string, unknown> {
   const config = scene.compatibilityConfig, settings = dualAxisSettings(config)
-  const options = scene.plot.layers.map((layer) => layer.plot.kind === 'bar' ? renderNativeBarScene(layer as ResolvedNativeBarScene) : renderNativePointScene(layer as ResolvedPointScene))
+  const zeroLineIndex = settings.gridSide === 'left' ? 0 : 1
+  const zeroLineLayer = scene.plot.layers[zeroLineIndex]
+  const zeroLine = renderExtendedZeroLine(zeroLineLayer.compatibilityConfig, zeroLineLayer.plot.valueDomain, zeroLineGutters(...scene.plot.layers.map((layer) => layer.plot.valueAxis)), undefined, 70)
+  const options = scene.plot.layers.map((layer, index) => {
+    const source = zeroLine && index === zeroLineIndex ? { ...layer, compatibilityConfig: { ...layer.compatibilityConfig, showZeroLine: false } } : layer
+    return source.plot.kind === 'bar' ? renderNativeBarScene(source as ResolvedNativeBarScene) : renderNativePointScene(source as ResolvedPointScene)
+  })
   const xIndex = scene.plot.layers.findIndex((layer) => layer.plot.kind === 'bar') === 1 ? 1 : 0
   const sources = scene.plot.layers.flatMap<{ id: string; name: string; color: string }>((layer) => layer.plot.series)
   const guide = scene.guides.find((guide) => guide.kind === 'categorical-legend')!
@@ -58,7 +65,17 @@ export function renderDualAxisScene(scene: ResolvedDualAxisScene): Record<string
   }))
   const category = scene.plot.layers[xIndex].plot.categories
   return { ...options[0], grid: { ...(options[0].grid as object), outerBoundsMode: 'none' }, xAxis: options[xIndex].xAxis,
-    yAxis: options.map((option, index) => ({ ...(option.yAxis as object), id: `dual-axis:${index ? 'right' : 'left'}`, position: index ? 'right' : 'left' })), series, graphic: [...graphic, ...headings],
+    yAxis: options.map((option, index) => {
+      const axis = option.yAxis as { axisTick: { gridLabelGutter?: number } }
+      const ticks = scene.plot.layers[index].plot.valueAxis.ticks
+      return {
+        ...axis, id: `dual-axis:${index ? 'right' : 'left'}`, position: index ? 'right' : 'left',
+        // Extend the shared split lines instead of drawing one half with axis ticks.
+        axisTick: axis.axisTick.gridLabelGutter && scene.plot.layers[index].compatibilityConfig.showHorizontalGrid
+          ? { ...axis.axisTick, show: ticks.visible, length: ticks.length, lineStyle: { color: config.axisLineColor, width: config.axisLineWidth, type: config.axisLineType } }
+          : axis.axisTick,
+      }
+    }), series: [...series, ...(zeroLine ? [{ ...zeroLine, xAxisIndex: 0, yAxisIndex: zeroLineIndex }] : [])], graphic: [...graphic, ...headings],
     legend: legends,
     tooltip: { trigger: 'axis', formatter: (input: unknown) => seriesTooltip(input, { ...config, numberSuffix: '' }, sources, (index) => String(category[index]?.label ?? '')) },
     nativeSelectionHits: options.flatMap((option, index) => index === xIndex ? option.nativeSelectionHits as unknown[] ?? [] : (option.nativeSelectionHits as Array<{ info?: { selectionTarget?: string } }> ?? []).filter((hit) => hit.info?.selectionTarget !== 'category-label')),

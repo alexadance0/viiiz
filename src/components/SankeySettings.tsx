@@ -1,3 +1,4 @@
+import { PercentControl } from './PercentControl'
 import type { ChartConfig } from '../core/types'
 import { ColorControl } from './PickerControls'
 import { NumberInput } from './NumberInput'
@@ -12,8 +13,8 @@ export function SankeySettings({ config, onChange }: { config: ChartConfig; onCh
     <label>Конечные узлы<select value={config.sankeyNodeAlign ?? 'left'} onChange={(event) => patch({ sankeyNodeAlign: event.target.value as ChartConfig['sankeyNodeAlign'] })}><option value="left">На своём этапе</option><option value="justify">На последнем этапе</option></select></label>
     <label>Цвет потоков<select value={config.sankeyLinkColor ?? 'source'} onChange={(event) => patch({ sankeyLinkColor: event.target.value as ChartConfig['sankeyLinkColor'] })}><option value="source">Как у начального узла</option><option value="target">Как у конечного узла</option><option value="single">Единый цвет</option></select></label>
     {config.sankeyLinkColor === 'single' && <label>Единый цвет потоков<ColorControl value={config.color} swatches={config.palette} onChange={(color) => patch({ color })}/></label>}
-    <label>Непрозрачность потоков, %<NumberInput min="0" max="100" value={Math.round((config.sankeyLinkOpacity ?? .45) * 100)} onValueChange={(value) => patch({ sankeyLinkOpacity: value / 100 })}/></label>
-    <label>Кривизна потоков, %<NumberInput min="0" max="100" value={Math.round((config.sankeyCurvature ?? .5) * 100)} onValueChange={(value) => patch({ sankeyCurvature: value / 100 })}/></label>
+    <PercentControl label="Непрозрачность потоков, %" min={0} max={100} value={Math.round((config.sankeyLinkOpacity ?? .45) * 1000) / 10} onValueChange={(value) => patch({ sankeyLinkOpacity: value / 100 })}/>
+    <label>Кривизна потоков, %<NumberInput min="0" max="100" value={Math.round((config.sankeyCurvature ?? .5) * 1000) / 10} onValueChange={(value) => patch({ sankeyCurvature: value / 100 })}/></label>
     <SettingsCheckbox isSelected={config.sankeyShowNames ?? true} onChange={(sankeyShowNames) => patch({ sankeyShowNames })}>Показывать названия узлов</SettingsCheckbox>
     <SettingsCheckbox isSelected={config.showValues} onChange={(showValues) => patch({ showValues })}>Показывать значения узлов</SettingsCheckbox>
     <label>Значения в подписях<select value={config.sankeyValueFormat ?? 'absolute'} onChange={(event) => patch({ sankeyValueFormat: event.target.value as ChartConfig['sankeyValueFormat'] })}><option value="absolute">Значение</option><option value="percent">Доля от общего потока, %</option><option value="both">Значение и доля, %</option></select></label>

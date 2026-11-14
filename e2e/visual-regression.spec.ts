@@ -161,8 +161,8 @@ const openDesign = async (page: Page) => {
 }
 
 const openSettings = async (page: Page, name: string) => {
-  const sectionName = name === 'Оси, шкалы и подписи' ? 'Положение и подписи' : name
-  const tabs = page.locator('.settings-category-tabs > .tabs__list-container [role=tab]')
+  const sectionName = name === 'Оси, шкалы и подписи' ? 'Положение и подписи' : name === 'Холст' ? 'Размер и фон' : name
+  const tabs = page.locator('.settings-category-tabs .settings-navigation > .tabs__list-container [role=tab]')
   await tabs.first().waitFor()
   for (const tab of await tabs.all()) {
     const label = (await tab.textContent())!.trim()
@@ -368,11 +368,11 @@ test('native Scatter and Bubble semantics stay visually stable', async ({ page }
   await expectCanvasScreenshot(canvas, 'scatter-multiple-series.png')
   await openDesign(page)
   await openSettings(page, 'Точки')
-  const scatter = page.locator('.scatter-settings')
+  const scatter = page.locator('.scatter-trend-settings')
   await openSettings(page, 'Подписи значений')
   await updateChart(page, canvas, () => setCheckbox(page.getByRole('checkbox', { name: 'Показывать подписи значений', exact: true }), true))
   await expectCanvasScreenshot(canvas, 'scatter-labels-date-x.png')
-  await openSettings(page, 'Точки')
+  await openSettings(page, 'Линия тренда')
   await updateChart(page, canvas, () => setSettingsCheckbox(scatter, 'Показать линию тренда', true))
   await updateChart(page, canvas, () => setSettingsCheckbox(scatter, 'Доверительная полоса 95%', true))
   await expectCanvasScreenshot(canvas, 'scatter-trend-band.png')
@@ -381,10 +381,10 @@ test('native Scatter and Bubble semantics stay visually stable', async ({ page }
   await updateChart(page, canvas, () => page.getByRole('button', { name: 'Пузырьковая диаграмма' }).click())
   await openDesign(page)
   await openSettings(page, 'Точки')
-  const bubble = page.locator('.scatter-settings')
+  const bubble = page.locator('.scatter-trend-settings')
   await openSettings(page, 'Подписи значений')
   await updateChart(page, canvas, () => setCheckbox(page.getByRole('checkbox', { name: 'Показывать подписи значений', exact: true }), false))
-  await openSettings(page, 'Точки')
+  await openSettings(page, 'Линия тренда')
   await updateChart(page, canvas, () => setSettingsCheckbox(bubble, 'Показать линию тренда', false))
   await expectCanvasScreenshot(canvas, 'bubble-default-size-guide.png')
   await openSettings(page, 'Оси, шкалы и подписи')

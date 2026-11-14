@@ -12,7 +12,7 @@ for (const name of ['Карта мира', 'Плиточная карта мир
   await page.getByRole('button', { name: /Выбрать график/ }).click()
   if (name === 'Плиточная карта мира') await page.getByRole('button', { name, exact: true }).click()
   await expect(page.getByRole('combobox', { name: 'Страна', exact: true })).toHaveValue(/^(Код|Страна)$/)
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
   const canvas = page.locator('.chart-canvas-shell')
   await expect(canvas).toHaveAttribute('data-render-status', 'settled')
   await expect(page.locator('.chart-error')).toHaveCount(0)

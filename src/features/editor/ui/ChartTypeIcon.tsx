@@ -72,6 +72,12 @@ function glyph(kind: ChartKind): ReactNode {
     case 'jitter-plot': return <>{dots([[6,12],[9,16],[13,11],[16,15],[20,9],[22,17],[27,12],[31,16],[35,10]],1.5)}</>
     case 'counts-plot': return <>{dots([[5,14,1.4],[11,14,2],[19,14,4],[28,14,2.8],[35,14,1.6]])}</>
     case 'barcode-plot': return <>{[5,8,12,14,19,24,27,33,36].map((x) => <path key={x} d={`M${x} 5v18`}/>)}</>
+    case 'calendar-heatmap': return <>
+      <path d="M6 5H34V25H6ZM6 10H34M13 2V7M27 2V7" fill="none"/>
+      {[[3, 3, 2, 1, 2], [3, 2, 1, 1, 2]].flatMap((tones, row) => tones.map((tone, column) =>
+        <rect key={`${row}-${column}`} className={`tone-${tone}`} x={9 + column * 4.65} y={13 + row * 5.25} width="3.4" height="3.4" style={{ stroke: 'none' }}/>,
+      ))}
+    </>
     case 'heatmap': return <>{[0,1,2].flatMap((row) => [0,1,2,3].map((column) => <rect className={`tone-${(row + column) % 3 + 1}`} key={`${row}-${column}`} x={4 + column * 8} y={3 + row * 8} width="7" height="7"/>))}</>
     case 'sankey': return <><path className="tone-1" d="M6 4C18 4 22 3 33 3v10C22 13 18 12 6 12Z"/><path className="tone-2" d="M6 13C18 13 22 19 33 19v6C22 25 18 20 6 20Z"/><path d="M5 3v18M34 2v12M34 18v8"/></>
     case 'treemap': return <><rect className="tone-1" x="4" y="3" width="19" height="22"/><rect className="tone-2" x="24" y="3" width="12" height="12"/><rect className="tone-3" x="24" y="16" width="12" height="9"/><path d="M4 14h19M14 14v11"/></>

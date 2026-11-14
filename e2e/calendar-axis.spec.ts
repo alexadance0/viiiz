@@ -155,3 +155,39 @@ for (const kind of ['line', 'scatter']) test(`${kind}: January at the left edge 
   const svg = await readFile((await (await download).path())!, 'utf8')
   expect(svg).toContain('>2000</text>')
 })
+
+for (const example of [
+  { layout: 'month-days', rows: '2023-02-28,4\n2024-02-28,8\n2024-02-29,10', labels: ['2023', '2024'] },
+  { layout: 'month-years', rows: '2022-01,2\n2022-02,5\n2024-02,8', labels: ['2024', '2022'] },
+]) test(`calendar heatmap imports and exports the ${example.layout} layout`, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/editor')
+  await page.locator('.upload-card input').setInputFiles({
+    name: 'calendar.csv', mimeType: 'text/csv', buffer: Buffer.from(`Дата,Значение\n${example.rows}`),
+  })
+  await page.getByRole('button', { name: /Выбрать график/ }).click()
+  await page.getByRole('button', { name: 'Календарная теплокарта', exact: true }).click()
+  const layout = page.getByRole('combobox', { name: 'Раскладка календаря', exact: true })
+  await expect(layout).toHaveValue('weeks')
+  await layout.selectOption(example.layout)
+  const canvas = page.locator('.canvas-paper .chart-canvas-shell')
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  const text = canvas.locator('svg text')
+  for (const label of ['янв', 'фев', 'дек']) {
+    await expect(text.getByText(label, { exact: true })).toHaveCount(example.layout === 'month-days' ? 2 : 1)
+  }
+  for (const label of example.labels) {
+    await expect(text.getByText(label, { exact: true })).toBeVisible()
+  }
+  await expect(text.getByText('пн', { exact: true })).toHaveCount(0)
+  await page.getByRole('button', { name: /Настроить оформление/ }).click()
+  await expect(layout).toHaveValue(example.layout)
+  await page.locator('.export-menu > summary').click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Скачать SVG', exact: true }).click()
+  const svg = await readFile((await (await download).path())!, 'utf8')
+  for (const label of example.labels) expect(svg).toContain(`>${label}</text>`)
+  await expect(page.locator('.project-name')).toContainText('Сохранено в браузере')
+  await page.reload()
+  await expect(layout).toHaveValue(example.layout)
+})

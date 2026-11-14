@@ -11,9 +11,12 @@ export interface FontCatalogEntry {
 }
 
 export interface LocalFontFace {
-  family: 'Wix Madefor Text' | 'Wix Madefor Display' | 'Onest'
+  family: string
   url: string
-  unicodeRange: string
+  unicodeRange?: string
+  format?: 'opentype'
+  weight?: string
+  style?: 'italic'
 }
 
 const weights = [400, 500, 600, 700] as const
@@ -22,6 +25,7 @@ export const fontCatalog: readonly FontCatalogEntry[] = [
   { value: 'Wix Madefor Text, sans-serif', label: 'Wix Madefor Text', family: 'Wix Madefor Text', source: 'local', weights, selectable: false },
   { value: 'Wix Madefor Display, sans-serif', label: 'Wix Madefor Display', family: 'Wix Madefor Display', source: 'local', weights, selectable: false },
   { value: 'Onest, sans-serif', label: 'Onest', family: 'Onest', source: 'local', weights, selectable: true },
+  { value: 'HSE Sans, sans-serif', label: 'HSE Sans', family: 'HSE Sans', source: 'local', weights: [100, 400, 600, 700, 900] },
   { value: 'Golos Text, sans-serif', label: 'Golos Text', family: 'Golos Text', source: 'remote', weights, selectable: true, italic: false },
   { value: 'Inter, sans-serif', label: 'Inter', family: 'Inter', source: 'remote', weights },
   { value: 'Lato, sans-serif', label: 'Lato', family: 'Lato', source: 'remote', weights },
@@ -54,6 +58,12 @@ export const localFontFaces: readonly LocalFontFace[] = [
   { family: 'Onest', url: '/fonts/onest-cyrillic.woff2', unicodeRange: 'U+0301,U+0400-045F,U+0490-0491,U+04B0-04B1,U+2116' },
   { family: 'Onest', url: '/fonts/onest-latin-ext.woff2', unicodeRange: 'U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF' },
   { family: 'Onest', url: '/fonts/onest-latin.woff2', unicodeRange: 'U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD' },
+  { family: 'HSE Sans', url: '/fonts/HSESans-Thin.otf', format: 'opentype', weight: '100' },
+  { family: 'HSE Sans', url: '/fonts/HSESans-Regular.otf', format: 'opentype', weight: '400' },
+  { family: 'HSE Sans', url: '/fonts/HSESans-Italic.otf', format: 'opentype', weight: '400', style: 'italic' },
+  { family: 'HSE Sans', url: '/fonts/HSESans-SemiBold.otf', format: 'opentype', weight: '600' },
+  { family: 'HSE Sans', url: '/fonts/HSESans-Bold.otf', format: 'opentype', weight: '700' },
+  { family: 'HSE Sans', url: '/fonts/HSESans-Black.otf', format: 'opentype', weight: '900' },
 ] as const
 
 export const fontFamilyName = (value: string) => value.replace(/["']/g, '').split(',')[0].trim()
@@ -99,7 +109,14 @@ const customLoads = new Map<string, Promise<void>>()
 
 const loadLocalFace = (face: LocalFontFace) => {
   const key = `${face.family}|${face.url}`
-  if (!localLoads.has(key)) localLoads.set(key, new FontFace(face.family, `url("${face.url}") format("woff2")`, { weight: '400 700', style: 'normal', unicodeRange: face.unicodeRange }).load().then((loaded) => { document.fonts.add(loaded) }))
+  if (!localLoads.has(key)) {
+    const font = new FontFace(face.family, `url("${face.url}") format("${face.format ?? 'woff2'}")`, {
+      weight: face.weight ?? '400 700',
+      style: face.style ?? 'normal',
+      unicodeRange: face.unicodeRange,
+    })
+    localLoads.set(key, font.load().then((loaded) => { document.fonts.add(loaded) }))
+  }
   return localLoads.get(key)!
 }
 

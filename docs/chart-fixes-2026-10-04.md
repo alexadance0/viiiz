@@ -44,5 +44,5 @@
 - `visual-regression.spec.ts`: `scatter-labels-date-x`, `interval-direct-labels`, `horizontal-bar-direct-inside` (3 теста). Их эталоны не обновлялись.
 
 Для среднего после просмотра обновлены только два эталона: `moving-average-missing-window` убирает случайные подписи пустого ряда в углу; `moving-average-axis-top-right` восстанавливает левые прямые подписи рядов. Остальные состояния визуального теста среднего совпали с прежними эталонами.
-
+прл
 [Общий прогон](/Users/alexnaumov/data-visualizer/output/chart-audit-2026-10-03/fixes-e2e.json), [целевые проверки](/Users/alexnaumov/data-visualizer/output/chart-audit-2026-10-03/fixes-targeted-e2e.json), [финальная проверка среднего, переходов и шрифтов](/Users/alexnaumov/data-visualizer/output/chart-audit-2026-10-03/fixes-final-e2e.json).

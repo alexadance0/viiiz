@@ -69,10 +69,11 @@ export function useProjectAutosave(project: EditorProject | null, restore: (proj
       try {
         const preview = await callbacks.current.thumbnail()
         if (preview && current.current === stored.project && info.current?.id === stored.info.id) {
-          const metadata = { ...stored.info, thumbnail: preview }
-          await saveProjectPreview(metadata)
-          info.current = metadata; previewed.current = stored.project; setActive(metadata)
-          return { ...stored, info: metadata }
+          const metadata = await saveProjectPreview(stored.info, preview, true)
+          if (metadata && current.current === stored.project && info.current?.id === stored.info.id) {
+            info.current = metadata; previewed.current = stored.project; setActive(metadata)
+            return { ...stored, info: metadata }
+          }
         }
       } catch { /* A missing preview must not block access to saved projects. */ }
     }
@@ -80,6 +81,7 @@ export function useProjectAutosave(project: EditorProject | null, restore: (proj
   }
   const openProject = async (snapshot: EditorProject, metadata?: SavedProjectInfo) => {
     await preserveCurrent()
+    if (!mounted.current) return
     const next = { ...snapshot, name: metadata?.name ?? projectName(snapshot) }
     const nextInfo = projectInfo(next, metadata)
     try { await saveProject(next, nextInfo); saved.current = next; setError(''); setStatus('Сохранено в браузере') }

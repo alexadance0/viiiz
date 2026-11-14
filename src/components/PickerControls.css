@@ -85,6 +85,14 @@
   filter: drop-shadow(0 1px 0 #fff);
 }
 
+.hero-color-control.line-indicator .hero-color-trigger{position:relative;grid-template-columns:24px minmax(0,1fr) 12px;border:0;box-shadow:none}
+.hero-color-control.line-indicator :is(.color-swatch,[data-slot=color-swatch]){position:absolute;left:9px;bottom:5px;width:20px;height:3px;box-shadow:none}
+.hero-color-control.line-indicator .hero-color-icon{grid-column:1;width:24px;height:22px;align-items:start;filter:none}
+.hero-color-control.line-indicator .hero-color-trigger code{grid-column:2}
+.hero-color-control.line-indicator.compact .hero-color-trigger{display:block;width:32px;height:34px;padding:0}
+.hero-color-control.line-indicator.compact :is(.color-swatch,[data-slot=color-swatch]){inset:auto 6px 3px;width:auto;height:3px}
+.hero-color-control.line-indicator.compact .hero-color-icon{position:absolute;inset:5px 0 auto;width:100%;height:20px}
+
 .hero-color-control code {
   min-width: 0;
   overflow: hidden;
@@ -488,3 +496,6 @@
 
 .hero-color-popover .color-area__thumb,
 .hero-color-popover .color-slider__thumb{border-radius:50%}
+
+.hero-color-control.line-indicator.compact{width:32px;height:34px}
+.hero-color-control .hero-color-trigger{border:0;box-shadow:none}

@@ -60,6 +60,9 @@ describe('native Distribution layout', () => {
       const second = resolveNativeDistributionScene(compileNativeDistributionScene(table, config('violinplot', { distributionOrientation, distributionViolinMode: 'half', distributionViolinHalfSide: 'second' })))
       const firstShape = first.distributionGeometry.densityShapes[0], secondShape = second.distributionGeometry.densityShapes[0]
       const center = distributionOrientation === 'horizontal' ? firstShape.baseline?.y1 ?? first.distributionGeometry.marks[0]?.laneCenterPixel : firstShape.baseline?.x1 ?? first.distributionGeometry.marks[0]?.laneCenterPixel
+      const full = resolveNativeDistributionScene(compileNativeDistributionScene(table, config('violinplot', { distributionOrientation })))
+      const fullShape = full.distributionGeometry.densityShapes[0]
+      expect(fullShape.outline).toEqual(fullShape.polygon)
       expect(firstShape.polygon).not.toEqual(secondShape.polygon)
       expect(center).toBeDefined()
       const rain = resolveNativeDistributionScene(compileNativeDistributionScene(table, config('raincloud', { distributionOrientation })))

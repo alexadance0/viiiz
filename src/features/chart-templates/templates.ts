@@ -1,8 +1,11 @@
 import { dualAxisSchema } from '../chart-types/dual-axis/schema'
+import { isMapChart } from '../chart-types/map/catalog'
+import { isBarChart, isDistributionChart, isPointComparisonChart, usesHorizontalAxes } from '../../core/chartKinds'
 import { dualAxisSettings } from '../chart-types/dual-axis/config'
 import { z } from 'zod'
 import type { ChartConfig, ChartKind, ChartSeriesStyle } from '../../core/types'
 import { createDefaultChartConfig } from '../../entities/chart/model/defaultChartConfig'
+import { panelHeadingSizes } from '../editor/model/multiples'
 
 const commonKeys = [
   'canvasBackground', 'canvasTheme', 'canvasMarginTop', 'canvasMarginRight', 'canvasMarginBottom', 'canvasMarginLeft',
@@ -14,7 +17,7 @@ const commonKeys = [
   'xAxisTitleGap', 'yAxisTitleGap', 'xAxisLabelGap', 'yAxisLabelGap', 'xAxisPosition', 'yAxisPosition',
   'axisLineColor', 'axisLineWidth', 'axisLineType', 'showXTicks', 'showYTicks', 'tickLength',
   'showHorizontalGrid', 'showVerticalGrid', 'gridColor', 'gridWidth', 'gridType', 'showZeroLine', 'zeroLineColor', 'zeroLineWidth', 'zeroLineType',
-  'xAxisLabelRotate', 'xAxisLabelOverflow', 'categoryAxisLabelAlignment', 'valueLabelPosition', 'valueLabelAutoContrast', 'valueLabelHideOverlap',
+  'xAxisLabelRotate', 'xAxisLabelOverflow', 'categoryAxisLabelAlignment', 'valueAxisLabelPlacement', 'valueLabelPosition', 'valueLabelAutoContrast', 'valueLabelHideOverlap',
   'palette', 'paletteName', 'paletteBaseColor', 'paletteReversed', 'paletteGradientColors', 'paletteGradientSteps', 'color', 'customFonts',
 ] as const satisfies readonly (keyof ChartConfig)[]
 const sizeKeys = ['canvasPreset', 'canvasWidth', 'canvasHeight'] as const
@@ -40,6 +43,7 @@ const specificGroups = {
 function specificKeys(kind: string): readonly (keyof ChartConfig)[] {
   if (kind === 'bar' || kind.endsWith('-bar') || ['butterfly', 'marimekko', 'lollipop', 'horizontal-lollipop', 'waterfall'].includes(kind)) return [...specificGroups.bar, ...(kind === 'waterfall' ? specificGroups.waterfall : [])]
   if (kind.includes('area') || ['stream-graph', 'range-line', 'step-range-line', 'confidence-line'].includes(kind)) return specificGroups.area
+  if (kind === 'calendar-heatmap') return specificGroups.heatmap
   if (kind.includes('map') && kind !== 'heatmap' && kind !== 'treemap') return specificGroups.map
   if (['scatter', 'bubble', 'connected-scatter'].includes(kind)) return specificGroups.scatter
   if (kind.startsWith('moving-average-')) return specificGroups.movingAverage
@@ -55,7 +59,7 @@ const string = z.string().max(300)
 const defaults = createDefaultChartConfig()
 const enums: Record<string, string[]> = {
   stepPosition: ['start', 'end'], canvasTheme: ['light', 'dark'], legendPosition: ['top', 'bottom', 'left', 'right'], legendMarker: ['auto', 'circle', 'square', 'line', 'diamond', 'triangle'],
-  xAxisPosition: ['top', 'bottom'], yAxisPosition: ['left', 'right'], xAxisLabelOverflow: ['auto', 'wrap', 'truncate'], categoryAxisLabelAlignment: ['plot', 'outer'],
+  xAxisPosition: ['top', 'bottom'], yAxisPosition: ['left', 'right'], xAxisLabelOverflow: ['auto', 'wrap', 'truncate'], categoryAxisLabelAlignment: ['plot', 'outer'], valueAxisLabelPlacement: ['outside', 'above-grid'],
   valueLabelPosition: ['auto', 'top', 'inside-top', 'inside-center', 'inside-bottom', 'bottom'], barValueLabelInsidePosition: ['start', 'center', 'end'], barValueLabelOutsidePosition: ['start', 'end'],
   intervalFillMode: ['by-bound', 'custom'], pieLabelPosition: ['outside', 'inside'], sankeyLinkColor: ['source', 'target', 'single'], sankeyLabelPosition: ['outside', 'inside'],
   waffleLabelPosition: ['right', 'inside', 'legend'], waffleLabelColor: ['text', 'category', 'auto'], waffleUnitLegendPosition: ['top', 'bottom', 'left', 'right'], heatmapScalePosition: ['top', 'bottom', 'left', 'right'],
@@ -82,13 +86,13 @@ const validators = Object.fromEntries(allKeys.map((key) => {
 const appearanceSchema = z.object({ fillOpacity: z.number().min(0).max(1).optional(), borderColor: string.optional(), borderWidth: number.optional(), barWidth: number.optional(), lineWidth: number.optional(), lineType: z.enum(['solid', 'dashed', 'dotted']).optional(), showMarker: z.boolean().optional(), markerShape: z.enum(['circle', 'rect', 'roundRect', 'triangle', 'diamond']).optional(), markerSize: number.optional(), markerFill: string.optional(), markerBorder: string.optional(), markerBorderWidth: number.optional() })
 const variantSchema = z.object({ sourceKind: z.string().min(1).max(80), style: z.object(validators), seriesAppearance: z.array(appearanceSchema).max(1000) })
 export const MAX_TEMPLATE_BYTES = 16_000_000
-const templateSchema = z.object({ format: z.literal('viiiz-style-template'), version: z.literal(1), id: z.string().min(1).max(100), name: z.string().trim().min(1).max(80), sourceKind: z.string().min(1).max(80), includeSize: z.boolean(), createdAt: z.string().datetime(), updatedAt: z.string().datetime(), style: z.object(validators), seriesAppearance: z.array(appearanceSchema).max(1000), variants: z.array(variantSchema).max(100).optional() })
+const templateSchema = z.object({ format: z.literal('viiiz-style-template'), version: z.literal(1), id: z.string().min(1).max(100), preset: z.literal(true).optional(), name: z.string().trim().min(1).max(80), sourceKind: z.string().min(1).max(80), includeSize: z.boolean(), createdAt: z.string().datetime(), updatedAt: z.string().datetime(), style: z.object(validators), seriesAppearance: z.array(appearanceSchema).max(1000), variants: z.array(variantSchema).max(100).optional() })
   .refine((value) => !value.variants || new Set(value.variants.map((variant) => variant.sourceKind)).size === value.variants.length)
   .refine((value) => !value.includeSize || Number(value.style.canvasWidth) > 0 && Number(value.style.canvasHeight) > 0)
   .refine((value) => new TextEncoder().encode(JSON.stringify(value, null, 2)).byteLength <= MAX_TEMPLATE_BYTES)
 
 export interface TemplateVariant { sourceKind: ChartKind; style: Partial<ChartConfig>; seriesAppearance: Partial<ChartSeriesStyle>[] }
-export interface ChartTemplate extends TemplateVariant { format: 'viiiz-style-template'; version: 1; id: string; name: string; includeSize: boolean; createdAt: string; updatedAt: string; variants?: TemplateVariant[] }
+export interface ChartTemplate extends TemplateVariant { format: 'viiiz-style-template'; version: 1; id: string; preset?: true; name: string; includeSize: boolean; createdAt: string; updatedAt: string; variants?: TemplateVariant[] }
 export function parseTemplate(value: unknown): ChartTemplate { return templateSchema.parse(value) as ChartTemplate }
 function appearance(config: ChartConfig, includeSize: boolean, seriesNames: string[]): TemplateVariant {
   const keys = [...commonKeys, ...specificKeys(config.kind), ...(includeSize ? sizeKeys : [])]
@@ -127,44 +131,180 @@ export function applyTemplate(config: ChartConfig, template: ChartTemplate, seri
   const variant = template.variants?.find((item) => item.sourceKind === config.kind)
   if (variant) template = { ...template, ...variant, style: { ...template.style, ...variant.style } }
   const next = { ...config }
-  const keys = [...commonKeys, ...(template.sourceKind === config.kind ? specificKeys(config.kind) : []), ...(includeSize && template.includeSize ? sizeKeys : [])]
+  const specific = specificKeys(config.kind)
+  const presetSpecific = isMapChart(config.kind) ? [...specific, ...specificGroups.heatmap] : specific
+  const presetResetKeys: (keyof ChartConfig)[] = ['barFillColor', 'barBorderColor', 'valueAxisLabelPlacement', 'showZeroLine', 'zeroLineColor', 'zeroLineWidth']
+  const keys = [...commonKeys, ...(template.preset
+    ? presetSpecific.filter((key) => template.style[key] !== undefined || presetResetKeys.includes(key))
+    : template.sourceKind === config.kind ? specific : []), ...(includeSize && template.includeSize ? sizeKeys : [])]
   for (const key of keys) {
     if (key === 'dualAxis') {
       const current = dualAxisSettings(config), stored = template.style.dualAxis
       if (stored) next.dualAxis = { ...stored, left: { ...stored.left, axis: { ...current.left.axis, ...stored.left.axis } }, right: { ...stored.right, axis: { ...current.right.axis, ...stored.right.axis } } }
-    } else (next as unknown as Record<string, unknown>)[key] = structuredClone(template.style[key] ?? defaults[key])
+    } else if (!template.preset || template.style[key] !== undefined || presetResetKeys.includes(key)) {
+      (next as unknown as Record<string, unknown>)[key] = structuredClone(template.style[key] ?? defaults[key])
+    }
   }
   if (config.customFonts?.length || template.style.customFonts?.length) {
     const fonts = [...(config.customFonts ?? []), ...(template.style.customFonts ?? [])]
     next.customFonts = [...new Map(fonts.map((font) => [`${font.name}:${font.weight ?? 400}:${font.style ?? 'normal'}`, structuredClone(font)])).values()]
   }
-  if (template.sourceKind === config.kind) {
+  if (template.preset) {
+    next.showLegend = config.showLegend || seriesNames.length > 1
+    if (usesHorizontalAxes(config) && !isDistributionChart(config.kind) && (isBarChart(config.kind) || isPointComparisonChart(config.kind))) {
+      next.yAxisPosition = 'left'
+      ;[next.showHorizontalGrid, next.showVerticalGrid] = [next.showVerticalGrid, next.showHorizontalGrid]
+    }
+    if (config.colorEncoding && next.palette?.length) {
+      const palette = next.palette
+      next.colorEncoding = {
+        ...config.colorEncoding,
+        categories: config.colorEncoding.categories?.map((entry, index) => ({ ...entry, color: palette[index % palette.length] })),
+        binColors: undefined,
+        missingColor: template.style.heatmapMissingColor ?? config.colorEncoding.missingColor,
+      }
+    }
+    if (config.kind === 'dual-axis') {
+      const dual = dualAxisSettings(config)
+      const scaleStyle = (group: typeof dual.left) => ({
+        ...group, axis: { ...group.axis, yAxisLabelText: next.yAxisLabelText, yAxisTitleText: next.yAxisTitleText },
+      })
+      next.dualAxis = { ...dual, left: scaleStyle(dual.left), right: scaleStyle(dual.right) }
+    }
+  }
+  if (template.preset || template.sourceKind === config.kind) {
     next.seriesStyles = { ...config.seriesStyles }
     seriesNames.forEach((name, index) => {
       const style = { ...config.seriesStyles[name] }
+      if (template.preset) delete style.color
       for (const key of appearanceKeys) delete style[key]
       next.seriesStyles[name] = { ...style, ...structuredClone(template.seriesAppearance[index] ?? template.seriesAppearance[0] ?? {}) }
     })
   }
   return next
 }
+export function applyTemplateToPanel(config: ChartConfig, template: ChartTemplate, seriesNames: string[]): ChartConfig {
+  const styled = applyTemplate(config, template, seriesNames, false)
+  if (!template.preset && template.variants?.some((variant) => variant.sourceKind === config.kind)) return styled
+
+  for (const key of ['titleText', 'subtitleText'] as const) {
+    styled[key].size = Math.min(styled[key].size, config[key].size, panelHeadingSizes[key])
+  }
+  if (template.preset) {
+    if (styled.subtitleText.size === panelHeadingSizes.subtitleText && styled.titleText.size >= 18) styled.subtitleText.size = 15
+    for (const key of ['axisTitleText', 'axisLabelText', 'xAxisTitleText', 'yAxisTitleText', 'xAxisLabelText', 'yAxisLabelText', 'legendText', 'valueText', 'directLabelText'] as const) {
+      if (styled[key]) styled[key].size = Math.min(styled[key].size, config[key]?.size ?? 12, 14)
+    }
+    styled.headerPlotGap = Math.min(styled.headerPlotGap ?? 10, config.headerPlotGap ?? 10, 12)
+  }
+  // A standalone chart's margins and visibility can expand a cell or hide its title.
+  for (const key of ['canvasMarginTop', 'canvasMarginRight', 'canvasMarginBottom', 'canvasMarginLeft', 'showTitle', 'showSubtitle', 'showNote', 'showSource'] as const) styled[key] = config[key] as never
+  return styled
+}
+
 export function applyTemplateToComposition(config: ChartConfig, template: ChartTemplate, namesFor: SeriesNamesFor, includeSize = template.includeSize): ChartConfig {
   if (!config.multiples) return applyTemplate(config, template, namesFor(config), includeSize)
   // Common headings and outer canvas use the document style, not a panel variant.
   const next = applyTemplate(config, { ...template, variants: undefined }, [], includeSize)
-  next.multiples = { ...config.multiples, panels: config.multiples.panels.map((panel) => {
-    if (!panel) return null
-    const styled = applyTemplate(panel.config, template, namesFor(panel.config), false)
-    if (!template.variants?.some((variant) => variant.sourceKind === panel.config.kind)) {
-      // A standalone chart's document margins and visibility must not expand every cell.
-      for (const key of ['canvasMarginTop', 'canvasMarginRight', 'canvasMarginBottom', 'canvasMarginLeft', 'showTitle', 'showSubtitle', 'showNote', 'showSource'] as const) styled[key] = panel.config[key] as never
+  next.multiples = { ...config.multiples, panels: config.multiples.panels.map((panel) => panel
+    ? { ...panel, config: applyTemplateToPanel(panel.config, template, namesFor(panel.config)) }
+    : null) }
+  if (template.preset && next.multiples.sharedHeatmapAppearance) {
+    next.multiples.sharedHeatmapAppearance = {
+      ...next.multiples.sharedHeatmapAppearance,
+      heatmapLowColor: template.style.heatmapLowColor,
+      heatmapMidColor: template.style.heatmapMidColor,
+      heatmapHighColor: template.style.heatmapHighColor,
+      heatmapMissingColor: template.style.heatmapMissingColor,
     }
-    return { ...panel, config: styled }
-  }) }
+  }
   return next
 }
-export const builtInTemplates: ChartTemplate[] = [
-  ['report', 'Для отчёта', { titleText: { ...defaults.titleText, size: 32 }, subtitleText: { ...defaults.subtitleText, size: 20 }, gridWidth: .5, showLegend: true }],
-  ['presentation', 'Для презентации', { titleText: { ...defaults.titleText, size: 48 }, axisLabelText: { ...defaults.axisLabelText, size: 24 }, xAxisLabelText: { ...defaults.xAxisLabelText!, size: 24 }, yAxisLabelText: { ...defaults.yAxisLabelText!, size: 24 }, legendText: { ...defaults.legendText, size: 24 }, valueText: { ...defaults.valueText, size: 24 }, showValues: true }],
-  ['minimal', 'Минималистичный', { showHorizontalGrid: false, showVerticalGrid: false, showXAxisLine: false, showYAxisLine: false, showXTicks: false, showYTicks: false }],
-].map(([id, name, patch]) => ({ ...createTemplate({ ...defaults, ...(patch as Partial<ChartConfig>) }, String(name), false), id: `builtin:${id}` }))
+type Preset = {
+  id: string
+  name: string
+  kind: ChartKind
+  fontFamily: string
+  background: string
+  ink: string
+  secondary: string
+  grid: string
+  axis: string
+  palette: string[]
+  heatmap: [low: string, mid: string, high: string, missing: string]
+  titleSize: number
+  lineWidth: number
+  style?: Partial<ChartConfig>
+}
+
+const presets: Preset[] = [
+  {
+    id: 'hse', name: 'Аналитика', kind: 'bar', fontFamily: 'HSE Sans, sans-serif',
+    background: '#f8f9fb', ink: '#202a39', secondary: '#4d5b6d', grid: '#dbe2eb', axis: '#8c99ac',
+    palette: ['#4d83cc', '#287e70', '#97618f', '#a3682d', '#547481', '#b25b60', '#6b64b0'],
+    heatmap: ['#dce8f8', '#80a5d9', '#254f90', '#e5e9ef'],
+    titleSize: 38, lineWidth: 3, style: { barWidth: 88, barBorderWidth: 1, barBorderColor: '#f8f9fb', showVerticalGrid: true },
+  },
+  {
+    id: 'econs', name: 'Баланс', kind: 'line', fontFamily: 'Onest, sans-serif',
+    background: '#edeae5', ink: '#211e1c', secondary: '#534c46', grid: '#c5bdb5', axis: '#80776f',
+    palette: ['#4e1742', '#bc6b00', '#343d9b', '#00778d', '#005a46', '#b51e28', '#8a7100', '#ad357f'],
+    heatmap: ['#d7e8e7', '#479399', '#005564', '#d9d4cc'],
+    titleSize: 37, lineWidth: 3.4, style: { valueAxisLabelPlacement: 'above-grid', showZeroLine: true, zeroLineColor: '#827971', zeroLineWidth: 1 },
+  },
+  {
+    id: 'economist', name: 'Редакционный', kind: 'horizontal-bar', fontFamily: 'Arial, sans-serif',
+    background: '#f3f2ed', ink: '#252422', secondary: '#54524a', grid: '#d0cec5', axis: '#747168',
+    palette: ['#d3262c', '#727972', '#be6453', '#387580', '#a16b25', '#626a92', '#8b4c72'],
+    heatmap: ['#f4dfd7', '#e58676', '#b21924', '#dedbd1'],
+    titleSize: 36, lineWidth: 3.2, style: { barWidth: 74 },
+  },
+  {
+    id: 'night', name: 'Полночь', kind: 'line', fontFamily: 'Wix Madefor Text, sans-serif',
+    background: '#171d28', ink: '#f1f4fa', secondary: '#b7c2d3', grid: '#394557', axis: '#8290a5',
+    palette: ['#7cbdff', '#f4af75', '#68d3b7', '#c5a5ff', '#ef879d', '#dfca70', '#85c9dd'],
+    heatmap: ['#273449', '#396d9d', '#a5e0fa', '#313a49'],
+    titleSize: 38, lineWidth: 3, style: { canvasTheme: 'dark', barWidth: 72 },
+  },
+]
+
+export const builtInTemplates = presets.map((preset): ChartTemplate => {
+  const text = (style: ChartConfig['titleText'], size: number, color = preset.ink) => ({
+    ...style, fontFamily: preset.fontFamily, size, color, align: 'left' as const,
+  })
+  const axisTitle = text(defaults.axisTitleText, 16)
+  const axisLabel = text(defaults.axisLabelText, 15, preset.secondary)
+  const [heatmapLowColor, heatmapMidColor, heatmapHighColor, heatmapMissingColor] = preset.heatmap
+  const style = {
+    canvasTheme: 'light', canvasBackground: preset.background,
+    canvasMarginTop: 30, canvasMarginRight: 32, canvasMarginBottom: 27, canvasMarginLeft: 32,
+    titleSubtitleGap: 7, headerPlotGap: 22, headerLegendGap: 14, legendPlotGap: 16, plotFooterGap: 18, noteSourceGap: 4,
+    titleText: text(defaults.titleText, preset.titleSize), subtitleText: text(defaults.subtitleText, 21, preset.secondary),
+    noteText: text(defaults.noteText, 13, preset.secondary), sourceText: text(defaults.sourceText, 13, preset.secondary),
+    axisTitleText: axisTitle, xAxisTitleText: axisTitle, yAxisTitleText: axisTitle,
+    axisLabelText: axisLabel, xAxisLabelText: axisLabel, yAxisLabelText: axisLabel,
+    legendText: text(defaults.legendText, 15), valueText: text(defaults.valueText, 15),
+    directLabelText: text(defaults.legendText, 15),
+    showTitle: true, showSubtitle: true, showNote: true, showSource: true,
+    xAxisPosition: 'bottom', yAxisPosition: 'left',
+    legendPosition: 'top', legendMarker: 'auto', showDirectLabels: false,
+    showXAxisLine: true, showYAxisLine: false, showXTicks: false, showYTicks: false,
+    showHorizontalGrid: true, showVerticalGrid: false, gridColor: preset.grid, gridWidth: 1,
+    xAxisLabelGap: 8, yAxisLabelGap: 8, xAxisLabelRotate: 'auto', xAxisLabelOverflow: 'auto',
+    axisLineColor: preset.axis, axisLineWidth: 1,
+    color: preset.palette[0], palette: preset.palette, paletteName: 'custom', paletteReversed: false,
+    barWidth: 76, barBorderWidth: 0, barFillOpacity: 1, barSeriesGap: 16,
+    areaFillOpacity: .68, intervalFillOpacity: .22, distributionDensityFillOpacity: .3,
+    heatmapLowColor, heatmapMidColor, heatmapHighColor, heatmapMissingColor, heatmapCellGap: 1,
+    mapBorderColor: preset.background, mapBorderWidth: .7,
+    waterfallIncreaseColor: preset.palette[0], waterfallDecreaseColor: preset.palette[4],
+    waterfallTotalColor: preset.palette[1], waterfallConnectorColor: preset.axis,
+    ...preset.style,
+  } satisfies Partial<ChartConfig>
+  const date = '2026-01-01T00:00:00.000Z'
+  return parseTemplate({
+    format: 'viiiz-style-template', version: 1, id: `builtin:${preset.id}`, name: preset.name, preset: true,
+    sourceKind: preset.kind, includeSize: false, createdAt: date, updatedAt: date, style,
+    seriesAppearance: [{ lineWidth: preset.lineWidth }],
+  })
+})

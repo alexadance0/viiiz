@@ -18,12 +18,13 @@ interface Props {
   chartLabel: string
   showAxes: boolean
   composition?: boolean
+  scopeControls?: ReactNode
   children(category: SettingsCategory, searching: boolean): ReactNode
   onNavigate?(): void
   onChange(value: SettingsCategory): void
 }
 
-export function SettingsCategoryTabs({ value, chartLabel, showAxes, composition = false, children, onChange, onNavigate }: Props) {
+export function SettingsCategoryTabs({ value, chartLabel, showAxes, composition = false, scopeControls, children, onChange, onNavigate }: Props) {
   const [query, setQuery] = useState('')
   const [index, setIndex] = useState<SettingsSearchEntry[]>([])
   const [pending, setPending] = useState<SettingsSearchEntry | null>(null)
@@ -34,6 +35,7 @@ export function SettingsCategoryTabs({ value, chartLabel, showAxes, composition 
   const highlightTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   const resultsId = useId()
   const searching = Boolean(query.trim())
+  const shellRef = useRef<HTMLElement>(null)
   const contentRef = useRef<HTMLDivElement>(null)
   const items = [
     ...(composition ? [
@@ -48,7 +50,6 @@ export function SettingsCategoryTabs({ value, chartLabel, showAxes, composition 
     ...(!composition ? [{ id: 'annotations', label: 'Аннотации и акценты', icon: Shapes, accent: '#36a476' }] : []),
   ] as const
   const active = items.find((item) => item.id === value) ?? items[0]
-  const style = { '--settings-category-accent': active.accent } as CSSProperties
   const results = useMemo(() => searchSettings(index, query), [index, query])
 
   useLayoutEffect(() => {
@@ -64,7 +65,7 @@ export function SettingsCategoryTabs({ value, chartLabel, showAxes, composition 
     if (!pending || searching || !contentRef.current) return
     const target = collectSettingsSearchIndex(contentRef.current).targets.get(pending.id)
     if (target) {
-      const concealed = target.closest<HTMLElement>('[data-settings-search-reveal][hidden]')
+      const concealed = target.closest<HTMLElement>('[data-settings-search-reveal]:is([hidden], [inert])')
       if (concealed) {
         concealed.querySelector<HTMLButtonElement>('[data-settings-search-open]')?.click()
         return
@@ -76,7 +77,7 @@ export function SettingsCategoryTabs({ value, chartLabel, showAxes, composition 
       ancestors.forEach((details) => { details.open = true })
       if (target.matches('summary') && target.parentElement instanceof HTMLDetailsElement) target.parentElement.open = true
       if (target.getAttribute('role') === 'tab') target.click()
-      const control = target.matches('button,input,select,textarea,summary,[role="tab"]') ? target : target.querySelector<HTMLElement>('input:not(:disabled),select:not(:disabled),textarea:not(:disabled),button:not(:disabled),[role="textbox"]') ?? target
+      const control = target.matches('button,input,select,textarea,summary,[role="tab"]') ? target : (target instanceof HTMLLabelElement ? target.control as HTMLElement | null : null) ?? target.querySelector<HTMLElement>('input:not(:disabled),select:not(:disabled),textarea:not(:disabled),button:not(:disabled),[role="textbox"]') ?? target
       if (!control.matches('button,input,select,textarea,summary,[tabindex]')) control.tabIndex = -1
       control.focus({ preventScroll: true })
       clearTimeout(highlightTimer.current)
@@ -99,7 +100,19 @@ export function SettingsCategoryTabs({ value, chartLabel, showAxes, composition 
   }
   const focusResult = (index: number) => resultsRef.current?.querySelectorAll<HTMLButtonElement>('[data-search-result]')[index]?.focus()
 
-  return <section className="settings-category-shell" style={style}>
+  return <section ref={shellRef} className="settings-category-shell" style={{ '--settings-category-accent': active.accent } as CSSProperties}>
+    <Tabs className="settings-tabs settings-category-tabs" selectedKey={active.id} onSelectionChange={(key) => {
+      const shell = shellRef.current
+      const panel = shell?.closest<HTMLElement>('.settings-panel')
+      if (shell && panel) {
+        const offset = shell.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientTop
+        // Reveal the start of the next category without moving the pinned tabs.
+        if (offset < 0) panel.scrollTop += offset
+      }
+      onChange(String(key) as SettingsCategory)
+    }}>
+    <div className="settings-navigation">
+    {scopeControls}
     <div className="settings-search"><Search aria-hidden="true" size={16}/><input ref={inputRef} type="search" value={query} maxLength={120} aria-label="Поиск по настройкам" title="Поиск во всех категориях: например, цвет фона или кегль" aria-controls={searching ? resultsId : undefined} placeholder="Найти настройку" onChange={(event) => { setQuery(event.target.value); setLimit(20) }} onKeyDown={(event) => {
       if (event.key === 'Escape') clearSearch()
       if (searching && results.length && ['ArrowDown', 'ArrowUp', 'Enter'].includes(event.key)) {
@@ -108,6 +121,8 @@ export function SettingsCategoryTabs({ value, chartLabel, showAxes, composition 
         else focusResult(event.key === 'ArrowDown' ? 0 : Math.min(limit, results.length) - 1)
       }
     }}/>{query && <button type="button" aria-label="Очистить поиск" onClick={clearSearch}><X size={15}/></button>}</div>
+        <Tabs.ListContainer hidden={searching}><Tabs.List aria-label="Категории настроек">{items.map(({ id, label, icon: Icon }) => <Tabs.Tab id={id} key={id}><Tabs.Indicator/><span className="settings-tab-icon" title={label} aria-hidden="true"><Icon aria-hidden="true"/></span><span className="sr-only">{label}</span></Tabs.Tab>)}</Tabs.List></Tabs.ListContainer>
+    </div>
     {searching && <div id={resultsId} ref={resultsRef} className="settings-search-results" onKeyDown={(event) => {
       if (event.key === 'Escape') { event.preventDefault(); clearSearch() }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
@@ -125,10 +140,8 @@ export function SettingsCategoryTabs({ value, chartLabel, showAxes, composition 
     </div>}
     <div ref={contentRef} className="settings-browse" hidden={searching} inert={searching}>
       <h3 className="settings-category-title" aria-live="polite">{active.label}</h3>
-      <Tabs className="settings-tabs settings-category-tabs" selectedKey={active.id} onSelectionChange={(key) => onChange(String(key) as SettingsCategory)}>
-        <Tabs.ListContainer><Tabs.List aria-label="Категории настроек">{items.map(({ id, label, icon: Icon }) => <Tabs.Tab id={id} key={id}><Tabs.Indicator/><Icon aria-hidden="true"/><span className="sr-only">{label}</span></Tabs.Tab>)}</Tabs.List></Tabs.ListContainer>
         {items.map((item) => <Tabs.Panel id={item.id} key={item.id} shouldForceMount={searching}>{searching || item.id === active.id ? <div className="settings-search-content" data-settings-search-category={item.id} data-settings-search-label={item.label}>{children(item.id as SettingsCategory, searching)}</div> : null}</Tabs.Panel>)}
-      </Tabs>
     </div>
+    </Tabs>
   </section>
 }

@@ -3,29 +3,31 @@ import { Link } from 'react-router-dom'
 import './ChartGallerySection.css'
 
 type PreviewKind = 'bar' | 'line' | 'area' | 'scatter' | 'lollipop' | 'heatmap' | 'bubble' | 'slope' | 'boxplot'
-type Preview = { title: string; note: string; kind: PreviewKind; color: string; image: string; fullSize?: boolean }
+type Preview = { id: string; title: string; note: string; kind: PreviewKind; color: string; image?: string }
 
 const rows: Preview[][] = [
   [
-    { title: 'Столбчатый', note: 'Сравнение категорий', kind: 'bar', color: '#18aeda', image: '/chart-gallery/01.png' },
-    { title: 'Линейный', note: 'Динамика во времени', kind: 'line', color: '#1677a6', image: '/chart-gallery/02.png' },
-    { title: 'ИИ и закон Мура', note: 'Точечный · логарифмическая шкала', kind: 'scatter', color: '#e033ab', image: '/chart-gallery/03.png', fullSize: true },
-    { title: 'Lollipop', note: 'Компактное сравнение', kind: 'lollipop', color: '#4568e1', image: '/chart-gallery/04.png' },
-    { title: 'Тепловая карта', note: 'Плотность значений', kind: 'heatmap', color: '#e4a52c', image: '/chart-gallery/05.png' },
+    { title: 'Столбчатый', note: 'Сравнение категорий', kind: 'bar', color: '#18aeda', id: '01' },
+    { title: 'Линейный', note: 'Динамика во времени', kind: 'line', color: '#1677a6', id: '02' },
+    { title: 'Рыночная капитализация ASML и Novo Nordisk', note: 'Линейный · 2024–2026', kind: 'line', color: '#4568e1', id: '16', image: '/chart-gallery/16.png' },
+    { title: 'ИИ и закон Мура', note: 'Точечный · логарифмическая шкала', kind: 'scatter', color: '#e033ab', id: '03', image: '/chart-gallery/03.png' },
+    { title: 'Гонка моделей ИИ', note: 'Соединённая диаграмма рассеивания', kind: 'scatter', color: '#146b59', id: '17', image: '/chart-gallery/17.png' },
+    { title: 'Lollipop', note: 'Компактное сравнение', kind: 'lollipop', color: '#4568e1', id: '04' },
+    { title: 'Тепловая карта', note: 'Плотность значений', kind: 'heatmap', color: '#e4a52c', id: '05' },
   ],
   [
-    { title: 'Областной', note: 'Изменение объёма', kind: 'area', color: '#e033ab', image: '/chart-gallery/06.png' },
-    { title: 'Пузырьковый', note: 'Три измерения', kind: 'bubble', color: '#18aeda', image: '/chart-gallery/07.png' },
-    { title: 'Slope chart', note: 'Изменение между точками', kind: 'slope', color: '#4568e1', image: '/chart-gallery/08.png' },
-    { title: 'Box plot', note: 'Распределение данных', kind: 'boxplot', color: '#e4a52c', image: '/chart-gallery/09.png' },
-    { title: 'География выручки ASML', note: 'По ключевым рынкам · 2015–2025', kind: 'area', color: '#8e109e', image: '/chart-gallery/10.png', fullSize: true },
+    { title: 'Областной', note: 'Изменение объёма', kind: 'area', color: '#e033ab', id: '06' },
+    { title: 'Пузырьковый', note: 'Три измерения', kind: 'bubble', color: '#18aeda', id: '07' },
+    { title: 'Slope chart', note: 'Изменение между точками', kind: 'slope', color: '#4568e1', id: '08' },
+    { title: 'Box plot', note: 'Распределение данных', kind: 'boxplot', color: '#e4a52c', id: '09' },
+    { title: 'География выручки ASML', note: 'По ключевым рынкам · 2015–2025', kind: 'area', color: '#8e109e', id: '10', image: '/chart-gallery/10.png' },
   ],
   [
-    { title: 'Bubble chart', note: 'Масштаб и положение', kind: 'bubble', color: '#e4a52c', image: '/chart-gallery/11.png' },
-    { title: 'Диапазоны', note: 'Минимум и максимум', kind: 'area', color: '#18aeda', image: '/chart-gallery/12.png' },
-    { title: 'Beeswarm', note: 'Каждое наблюдение', kind: 'scatter', color: '#4568e1', image: '/chart-gallery/13.png' },
-    { title: 'Ступенчатый', note: 'Дискретные изменения', kind: 'line', color: '#e033ab', image: '/chart-gallery/14.png' },
-    { title: 'Горизонтальный', note: 'Длинные подписи', kind: 'lollipop', color: '#1677a6', image: '/chart-gallery/15.png' },
+    { title: 'Bubble chart', note: 'Масштаб и положение', kind: 'bubble', color: '#e4a52c', id: '11' },
+    { title: 'Диапазоны', note: 'Минимум и максимум', kind: 'area', color: '#18aeda', id: '12' },
+    { title: 'Beeswarm', note: 'Каждое наблюдение', kind: 'scatter', color: '#4568e1', id: '13' },
+    { title: 'Ступенчатый', note: 'Дискретные изменения', kind: 'line', color: '#e033ab', id: '14' },
+    { title: 'Горизонтальный', note: 'Длинные подписи', kind: 'lollipop', color: '#1677a6', id: '15' },
   ],
 ]
 
@@ -59,16 +61,17 @@ export function ChartGallerySection() {
   )
 }
 
-export function ChartPreview({ title, kind, color, image, fullSize }: Preview) {
-  const art = <>
-    <ChartArt kind={kind}/>
-    <img src={image} alt={fullSize ? title : ''} loading="lazy" decoding="async" onError={(event) => { event.currentTarget.hidden = true }}/>
-  </>
+export function ChartPreview({ title, kind, color, image, onOpen }: Preview & { onOpen?: (chart: { title: string; image: string }) => void }) {
+  const art = image
+    ? <img src={image} alt="" loading="lazy" decoding="async"/>
+    : <ChartArt kind={kind}/>
+  const className = `chart-gallery-art${image ? ' is-photo' : ''}`
+  const label = `Открыть график «${title}» в полном размере`
   return (
     <figure className="chart-gallery-card" style={{ '--chart-color': color } as CSSProperties}>
-      {fullSize
-        ? <a className="chart-gallery-art is-photo" href={image} target="_blank" rel="noopener noreferrer" aria-label={`Открыть график «${title}» в полном размере`}>{art}</a>
-        : <div className="chart-gallery-art">{art}</div>}
+      {image && onOpen && <button type="button" className={className} aria-label={label} aria-haspopup="dialog" onClick={() => onOpen({ title, image })}>{art}</button>}
+      {image && !onOpen && <a className={className} href={image} target="_blank" rel="noopener noreferrer" aria-label={label}>{art}</a>}
+      {!image && <div className={className}>{art}</div>}
     </figure>
   )
 }

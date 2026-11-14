@@ -1,12 +1,16 @@
+import { projectCanvasObjects } from './canvasObjectLayout'
 import { dualAxisLayerConfig, dualAxisSettings } from '../../chart-types/dual-axis/config'
-import type { ChartConfig, DataTable } from '../../../core/types'
+import type { ChartConfig, DataTable, SharedHeatmapAppearance } from '../../../core/types'
 import { getChartPlugin } from '../../../core/chartRegistry'
-import { chartDataValueKey } from '../../../core/chartData'
+import { chartDataValueKey, chartTableForConfig } from '../../../core/chartData'
 import { niceNumericScale, orderedBounds, prepareVisibleChartData } from '../../../core/chartScale'
 import { isNormalizedStackedChart, usesHorizontalAxes } from '../../../core/chartKinds'
+import { resolveNativeWaffleScene, waffleGridMetrics } from '../../chart-renderer/echarts/renderWaffleScene'
+import { heatmapColorScale, prepareHeatmapData } from '../../chart-types/heatmap/compiler'
 import { resolveNativeScene } from '../../chart-renderer/echarts/renderScene'
 
 export type Multiples = NonNullable<ChartConfig['multiples']>
+export const MAX_MULTIPLES_COLUMNS = 7
 
 export function multiplesTrackSizes(weights: number[] | undefined, count: number, available: number): number[] {
   const valid = weights?.length === count && weights.every((value) => Number.isFinite(value) && value > 0)
@@ -34,17 +38,127 @@ export function sharedCategoryRows(table: DataTable, grid: Multiples) {
       const config = grid.panels[index]!.config
       return ['bar', 'stacked-bar', 'normalized-stacked-bar', 'horizontal-bar', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'horizontal-lollipop', 'dumbbell'].includes(config.kind) && usesHorizontalAxes(config) && config.xField === reference.xField && compilePanel(table, config) !== null
     })) return null
-    const categories = prepareVisibleChartData(table, reference).categories
+    const categories = prepareVisibleChartData(chartTableForConfig(table, reference), reference).categories
     if (!categories.length || categories.some((value) => value instanceof Date || typeof value === 'number')) return null
     return { row, indices, reference, order: categories.map(chartDataValueKey) }
   }).filter((row) => row !== null)
 }
 
-const compilePanel = (table: DataTable, config: ChartConfig) => {
+export const compilePanel = (table: DataTable, config: ChartConfig) => {
   const plugin = getChartPlugin(config.kind)
   if (!plugin.validate(table, config).ok) return null
   try { return plugin.compile(table, config) } catch { return null }
 }
+
+const isHeatmap = (kind: ChartConfig['kind']) => kind === 'heatmap' || kind === 'calendar-heatmap'
+
+export function sharedHeatmapReference(table: DataTable, grid: Multiples) {
+  const heatmaps = grid.panels.flatMap((panel) => {
+    const config = panel?.config
+    return config && isHeatmap(config.kind) && getChartPlugin(config.kind).validate(table, config).ok ? [config] : []
+  })
+  const reference = heatmaps.find((config) => config.numberPrefix?.trim() || config.numberSuffix?.trim()) ?? heatmaps[0]
+  if (!reference) return
+  const conversion = (config: ChartConfig) => JSON.stringify([
+    config.valueMode, config.aggregation === 'count', config.numberOperation ?? 'none',
+    config.numberOperation && config.numberOperation !== 'none' ? Math.abs(config.numberFactor || 1) : 1,
+  ])
+  const referenceConversion = conversion(reference)
+  if (!heatmaps.every((config) => conversion(config) === referenceConversion)) return
+
+  const measures = (config: ChartConfig) => JSON.stringify(config.kind === 'calendar-heatmap'
+    ? [config.yFields[0] ?? config.yField]
+    : [...new Set(config.yFields.length ? config.yFields : [config.yField])].sort())
+  const sharedAffix = (key: 'numberPrefix' | 'numberSuffix') => {
+    const labeled = heatmaps.find((config) => config[key]?.trim())
+    if (!labeled) return ''
+    const text = labeled[key]!
+    const sourceMeasures = measures(labeled)
+    // A newly added panel can omit an affix already specified for the same measures.
+    return heatmaps.every((config) => {
+      const affix = config[key]?.trim()
+      return affix === text.trim() || !affix && measures(config) === sourceMeasures
+    }) ? text : undefined
+  }
+  const numberPrefix = sharedAffix('numberPrefix'), numberSuffix = sharedAffix('numberSuffix')
+  if (numberPrefix === undefined || numberSuffix === undefined) return
+  return { config: { ...reference, numberPrefix, numberSuffix }, heatmaps }
+}
+
+export function sharedHeatmapScale(table: DataTable, grid: Multiples) {
+  const shared = grid.sharedLegend ? sharedHeatmapReference(table, grid) : undefined
+  if (!shared) return
+  const { config: reference, heatmaps } = shared
+  const range = { min: Infinity, max: -Infinity, missing: false }
+  for (const config of heatmaps) {
+    const prepared = prepareHeatmapData(chartTableForConfig(table, config), config)
+    for (const series of prepared.series) for (const value of series.data) {
+      if (value == null) range.missing = true
+      else if (Number.isFinite(value)) {
+        range.min = Math.min(range.min, value)
+        range.max = Math.max(range.max, value)
+      }
+    }
+  }
+  if (!Number.isFinite(range.min)) return
+  const config = { ...reference, heatmapScaleMin: null, heatmapScaleMax: null, ...grid.sharedHeatmapAppearance, heatmapShowScale: true, heatmapScalePosition: grid.sharedLegendPosition ?? 'top' as const }
+  const { guide, domain } = heatmapColorScale(config, range)
+  const appearance: SharedHeatmapAppearance = {
+    heatmapScaleMin: domain.min, heatmapScaleMax: domain.max,
+    heatmapMidpoint: config.heatmapMidpoint, heatmapScaleMode: config.heatmapScaleMode,
+    heatmapLowColor: config.heatmapLowColor, heatmapMidColor: config.heatmapMidColor, heatmapHighColor: config.heatmapHighColor,
+    heatmapMissingColor: config.heatmapMissingColor, heatmapMissingLabel: config.heatmapMissingLabel,
+  }
+  return { guide, appearance, numberPrefix: reference.numberPrefix, numberSuffix: reference.numberSuffix }
+}
+
+export function sharedLegendItems(table: DataTable, grid: Multiples) {
+  type Marker = Exclude<ChartConfig['legendMarker'], 'auto' | undefined>
+  const items = new Map<string, { id: string; label: string; color: string; marker: Marker }>()
+  if (!grid.sharedLegend) return []
+  for (const panel of grid.panels) {
+    const scene = panel && !isHeatmap(panel.config.kind) && compilePanel(table, panel.config)
+    if (!scene) continue
+    const kind = scene.plot.kind
+    for (const guide of scene.guides) {
+      if (guide.kind !== 'categorical-legend') continue
+      for (const { label, color, visible, marker } of guide.items) {
+        const id = JSON.stringify([label, color])
+        if (visible && label.trim() && !items.has(id)) {
+          const shape = marker?.kind === 'point' || kind === 'xy' || kind === 'distribution' ? 'circle'
+            : marker?.kind === 'line' || kind === 'line' ? 'line' : 'square'
+          items.set(id, { id, label, color, marker: shape })
+        }
+      }
+    }
+  }
+  return [...items.values()]
+}
+
+function equalizeWaffleCells(table: DataTable, grid: Multiples, configs: Array<ChartConfig | null>) {
+  const waffles = configs.flatMap((config, index) => {
+    if (config?.kind !== 'waffle') return []
+    const scene = compilePanel(table, config)
+    if (scene?.plot.kind !== 'waffle') return []
+    const resolved = resolveNativeWaffleScene({ ...scene, plot: scene.plot })
+    const { y, height } = resolved.geometry.plot
+    return [{ index, config, row: Math.floor(index / grid.columns), y, bottom: y + height,
+      rows: scene.plot.rows, gap: scene.plot.gap, pitch: waffleGridMetrics(resolved).pitch }]
+  })
+  if (waffles.length < 2) return
+  const tops = new Map<number, number>()
+  for (const waffle of waffles) tops.set(waffle.row, Math.max(tops.get(waffle.row) ?? 0, waffle.y))
+  for (const waffle of waffles) {
+    if (tops.get(waffle.row)! >= waffle.bottom) tops.delete(waffle.row)
+  }
+  const pitch = Math.min(...waffles.map(({ row, y, bottom, rows, pitch }) => Math.min(pitch, (bottom - (tops.get(row) ?? y)) / rows)))
+  const gap = Math.min(...waffles.map((waffle) => waffle.gap), pitch * .6)
+  for (const { index, config, row, y } of waffles) {
+    configs[index] = { ...config, waffleCellLayout: { pitch, gap, top: tops.get(row) ?? y } }
+  }
+}
+
+const facetedCategoryKinds = new Set<ChartConfig['kind']>(['bar', 'horizontal-bar', 'stacked-bar', 'normalized-stacked-bar', 'line', 'area', 'stacked-area', 'normalized-stacked-area', 'butterfly'])
 const valueScaleKey = (config: ChartConfig) => JSON.stringify([config.yAxisScaleType ?? 'linear', isNormalizedStackedChart(config.kind) || config.valueMode === 'percent' ? 'percent' : config.kind === 'indexed-line' ? 'index' : 'absolute', config.numberSuffix, config.numberPrefix, config.numberOperation, config.numberFactor])
 const dateInput = (time: number) => { const date = new Date(time); return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` }
 const bounds = (values: number[]) => values.reduce((range, value) => ({ min: Math.min(range.min, value), max: Math.max(range.max, value) }), { min: Infinity, max: -Infinity })
@@ -66,7 +180,7 @@ export function resolveMultiplesRowHeights(table: DataTable, grid: Multiples, wi
     return categories.length && categories.every((count) => count !== null) ? Math.max(...categories as number[]) : null
   })
   const indices = grid.panels.flatMap((panel, index) => panel && counts[Math.floor(index / grid.columns)] !== null ? [index] : [])
-  if (!indices.length) return heights
+  if (!indices.length) return multiplesTrackSizes(grid.rowWeights, grid.rows, availableHeight)
   const referenceHeight = Math.max(500, equalHeight)
   const configs = resolveMultiplesPanels(table, grid, width, referenceHeight, categoryRows)
   const overhead = Math.max(...indices.map((index) => {
@@ -80,28 +194,72 @@ export function resolveMultiplesRowHeights(table: DataTable, grid: Multiples, wi
   return counts.map((count) => count === null ? equalHeight : overhead + count * categoryHeight)
 }
 
+export function compatibleTrackHeadings(grid: Multiples) {
+  const headings = grid.trackHeadings
+  if (headings?.rows.length !== grid.rows || headings.columns.length !== grid.columns) return undefined
+  return grid.panels.every((panel, index) => !panel?.matrixCell || panel.matrixCell.index === index) ? headings : undefined
+}
+
 /** Resolve shared ranges from the existing compilers, including stacks and cumulative values. */
-export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width: number | number[], height: number | number[], categoryRows = sharedCategoryRows(table, grid)) {
+export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width: number | number[], height: number | number[], categoryRows = sharedCategoryRows(table, grid), colorScale = sharedHeatmapScale(table, grid)) {
   const panelWidth = (index: number) => Math.round(typeof width === 'number' ? width : width[index % grid.columns])
   const panelHeight = (index: number) => Math.round(typeof height === 'number' ? height : height[Math.floor(index / grid.columns)])
-  const configs = grid.panels.map((panel, index) => panel ? { ...panel.config, canvasWidth: panelWidth(index), canvasHeight: panelHeight(index), autoFitCanvas: true } : null)
-  if (!grid.sharedValueScale && !grid.sharedXScale && !categoryRows.length && !grid.equalCategorySpacing) return configs
+  const headings = compatibleTrackHeadings(grid)
+  const configs = grid.panels.map((panel, index) => panel ? {
+    ...panel.config,
+    ...(headings && !headings.hidden && panel.matrixCell?.title === panel.config.title && !panel.config.titleHtml
+      && headings.rows[Math.floor(index / grid.columns)]?.trim() && headings.columns[index % grid.columns]?.trim() ? { showTitle: false } : {}),
+    ...(grid.sharedXScale && panel.config.facetFilters?.length && facetedCategoryKinds.has(panel.config.kind) ? { facetSharedX: true, barCategorySort: 'none' as const } : {}),
+    canvasWidth: panelWidth(index), canvasHeight: panelHeight(index), autoFitCanvas: true,
+    ...(panel.config.kind === 'calendar-heatmap' ? { calendarSquareCells: true } : {}),
+    ...(colorScale && isHeatmap(panel.config.kind) ? {
+      ...colorScale.appearance, heatmapShowScale: false,
+      numberPrefix: panel.config.numberPrefix?.trim() ? panel.config.numberPrefix : colorScale.numberPrefix,
+      numberSuffix: panel.config.numberSuffix?.trim() ? panel.config.numberSuffix : colorScale.numberSuffix,
+      seriesStyles: Object.fromEntries(Object.entries(panel.config.seriesStyles).map(([key, style]) => [key, { ...style, color: undefined }])),
+      elementStyles: Object.fromEntries(Object.entries(panel.config.elementStyles).map(([key, style]) => [key, { ...style, color: undefined }])),
+    } : {}),
+    ...(!grid.usePanelMargins ? { canvasMarginTop: 0, canvasMarginRight: 0, canvasMarginBottom: 0, canvasMarginLeft: 0 } : {}),
+    ...(grid.sharedLegend ? {
+      showLegend: false,
+      ...(panel.config.kind === 'dual-axis' ? { showDirectLabels: false } : {}),
+      ...(panel.config.kind === 'waffle' && panel.config.waffleLabelPosition === 'legend' ? { showValues: false } : {}),
+    } : {}),
+  } : null)
+  const reflow = () => configs.map((config, index) => config ? projectCanvasObjects(table, grid.panels[index]!.config, config) : null)
+  if (!grid.sharedValueScale && !grid.sharedXScale && !categoryRows.length && !grid.equalCategorySpacing && !grid.alignPlots) return reflow()
   const alignmentGroups: number[][] = categoryRows.map((row) => row.indices)
   if (grid.equalCategorySpacing) alignmentGroups.push(configs.flatMap((config, index) => config && horizontalCategoryCount(table, config) !== null ? [index] : []))
   for (const row of categoryRows) for (const index of row.indices) configs[index] = { ...configs[index]!, categoryOrder: row.order, categoryAxisInverse: row.reference.categoryAxisInverse ?? true, showXAxisLabels: false, showXAxisTitle: false, showXTicks: false, showXAxisLine: false }
-  const valueGroups = new Map<string, Array<{ index: number; min: number; max: number; side?: 'left' | 'right' }>>()
+  const valueGroups = new Map<string, Array<{ index: number; min: number; max: number; side?: 'left' | 'right'; frequency?: boolean }>>()
   const xGroups = new Map<string, Array<{ index: number; min: number; max: number; type: 'date' | 'number'; continuous: boolean }>>()
+  const histogramXGroups = new Map<string, Array<{ index: number; min: number; max: number; step: number }>>()
+  const categoricalXGroups = new Map<string, number[]>()
   configs.forEach((config, index) => {
-    if (!config) return
+    if (!config || (!grid.sharedValueScale && !grid.sharedXScale)) return
     const settings = dualAxisSettings(config)
-    const scene = compilePanel(table, { ...config, ...(grid.sharedValueScale ? { yAxisMin: null, yAxisMax: null, yAxisStep: null, ...(config.kind === 'dual-axis' ? { dualAxis: { ...settings, left: { ...settings.left, axis: { ...settings.left.axis, yAxisMin: null, yAxisMax: null, yAxisStep: null } }, right: { ...settings.right, axis: { ...settings.right.axis, yAxisMin: null, yAxisMax: null, yAxisStep: null } } } } : {}) } : {}), ...(grid.sharedXScale ? { xAxisMin: '', xAxisMax: '' } : {}) })
+    const scene = compilePanel(table, { ...config, ...((config.kind === 'histogram' ? grid.sharedXScale : grid.sharedValueScale) ? { yAxisMin: null, yAxisMax: null, yAxisStep: null, ...(config.kind === 'dual-axis' ? { dualAxis: { ...settings, left: { ...settings.left, axis: { ...settings.left.axis, yAxisMin: null, yAxisMax: null, yAxisStep: null } }, right: { ...settings.right, axis: { ...settings.right.axis, yAxisMin: null, yAxisMax: null, yAxisStep: null } } } } : {}) } : {}), ...(grid.sharedXScale ? { xAxisMin: '', xAxisMax: '' } : {}) })
     if (!scene) return
     const plot = scene.plot
+    if (plot.kind === 'distribution' && plot.variant === 'histogram' && plot.frequencyDomain) {
+      if (grid.sharedValueScale) {
+        const key = `histogram:${plot.orientation}:${config.distributionHistogramUnit ?? 'count'}`
+        const group = valueGroups.get(key) ?? []
+        group.push({ index, frequency: true, min: 0, max: plot.frequencyDomain.max })
+        valueGroups.set(key, group)
+      }
+      if (grid.sharedXScale) {
+        const group = histogramXGroups.get(plot.orientation) ?? []
+        group.push({ index, ...plot.valueDomain })
+        histogramXGroups.set(plot.orientation, group)
+      }
+      return
+    }
     if (grid.sharedValueScale && ('valueDomain' in plot || plot.kind === 'xy')) {
       const domain = plot.kind === 'xy' ? { min: plot.yScale.minimum ?? plot.yScale.automaticDomain.minimum, max: plot.yScale.maximum ?? plot.yScale.automaticDomain.maximum } : plot.valueDomain
       let min = domain.min
       if (config.yAxisScaleType === 'log' && min <= 0) {
-        const positive = table.rows.flatMap((row) => config.yFields.flatMap((field) => typeof row[field] === 'number' && row[field] > 0 ? [row[field] as number] : []))
+        const positive = chartTableForConfig(table, config).rows.flatMap((row) => config.yFields.flatMap((field) => typeof row[field] === 'number' && row[field] > 0 ? [row[field] as number] : []))
         min = positive.length ? 10 ** Math.floor(Math.log10(bounds(positive).min)) : 1
       }
       const key = valueScaleKey(config)
@@ -118,7 +276,15 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
     }
     if (grid.sharedXScale) {
       const values = plot.kind === 'xy' ? [plot.xScale.minimum ?? plot.xScale.automaticDomain.minimum, plot.xScale.maximum ?? plot.xScale.automaticDomain.maximum] : 'categories' in plot ? plot.categories.flatMap(({ value }) => value instanceof Date ? [value.getTime()] : typeof value === 'number' ? [value] : []) : []
-      if (!values.length) return
+      if (!values.length) {
+        if ('categories' in plot && plot.categories.length && !usesHorizontalAxes(config)) {
+          const key = JSON.stringify([config.xField, plot.categories.map(({ value }) => chartDataValueKey(value))])
+          const group = categoricalXGroups.get(key) ?? []
+          group.push(index)
+          categoricalXGroups.set(key, group)
+        }
+        return
+      }
       const type = plot.kind === 'xy' ? plot.xScale.type === 'time' ? 'date' : 'number' : 'categories' in plot && plot.categories.some(({ value }) => value instanceof Date) ? 'date' : 'number'
       const key = `${type}:${plot.kind === 'xy' ? 'continuous' : config.xField}`
       const group = xGroups.get(key) ?? []
@@ -126,15 +292,17 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
     }
   })
   for (const group of valueGroups.values()) {
-    const automatic = niceNumericScale(group.flatMap(({ min, max }) => [min, max]))
     const firstConfig = group[0].side ? dualAxisLayerConfig(configs[group[0].index]!, group[0].side) : configs[group[0].index]!
-    const logarithmic = firstConfig.yAxisScaleType === 'log'
+    const frequency = group[0].frequency
+    const automatic = niceNumericScale(group.flatMap(({ min, max }) => [min, max]), Boolean(frequency))
+    const logarithmic = !frequency && firstConfig.yAxisScaleType === 'log'
     const [manualMin, manualMax] = orderedBounds(grid.valueMin, grid.valueMax)
     const min = logarithmic ? manualMin != null && manualMin > 0 ? manualMin : Math.min(...group.map((item) => item.min)) : manualMin ?? Math.min(...group.map((item) => item.min))
     const max = Math.max(manualMax ?? Math.max(...group.map((item) => item.max)), logarithmic ? min * (manualMax != null && manualMax > min ? 1 : 10) : min + automatic.step)
     for (const { index, side } of group) {
       const config = configs[index]!, range = { yAxisMin: min, yAxisMax: max, yAxisStep: logarithmic ? null : grid.valueStep != null && grid.valueStep > 0 ? grid.valueStep : automatic.step }
-      if (side) { const settings = dualAxisSettings(config); configs[index] = { ...config, dualAxis: { ...settings, [side]: { ...settings[side], axis: { ...settings[side].axis, ...range } } } } }
+      if (frequency) configs[index] = { ...config, distributionFrequencyDomain: { min, max, step: range.yAxisStep ?? automatic.step } }
+      else if (side) { const settings = dualAxisSettings(config); configs[index] = { ...config, dualAxis: { ...settings, [side]: { ...settings[side], axis: { ...settings[side].axis, ...range } } } } }
       else configs[index] = { ...config, ...range }
     }
     alignmentGroups.push(group.map((item) => item.index))
@@ -144,43 +312,104 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
     for (const { index, type, continuous } of group) configs[index] = { ...configs[index]!, xAxisMin: type === 'date' ? dateInput(min) : String(min), xAxisMax: type === 'date' ? dateInput(max) : String(max), ...(continuous && type === 'number' ? { xAxisStep: niceNumericScale([min, max]).step } : {}) }
     alignmentGroups.push(group.map((item) => item.index))
   }
+  for (const group of histogramXGroups.values()) {
+    const min = Math.min(...group.map((item) => item.min))
+    const max = Math.max(...group.map((item) => item.max))
+    const step = group.every((item) => item.min === min && item.max === max) ? group[0].step : niceNumericScale([min, max]).step
+    for (const { index } of group) configs[index] = { ...configs[index]!, yAxisMin: min, yAxisMax: max, yAxisStep: step }
+    alignmentGroups.push(group.map(({ index }) => index))
+  }
+  const hiddenLeftLabels = new Set<number>()
+  // Compare only compatible scales, and use occupied cells when a grid has gaps.
+  const hideRepeatedLabels = (indices: number[], axis: 'x' | 'y', edge: 'left' | 'bottom', side?: 'left' | 'right') => {
+    for (const index of indices) {
+      const repeated = indices.some((other) => edge === 'left'
+        ? Math.floor(other / grid.columns) === Math.floor(index / grid.columns) && other < index
+        : other % grid.columns === index % grid.columns && other > index)
+      if (!repeated) continue
+      const config = configs[index]!
+      const leftAxis = side ? dualAxisLayerConfig(config, side) : config
+      if (edge === 'left' && side !== 'right' && (leftAxis.yAxisPosition ?? 'left') === 'left' && leftAxis.showYAxisLabels !== false) hiddenLeftLabels.add(index)
+      if (side) {
+        const dual = dualAxisSettings(config)
+        configs[index] = { ...config, dualAxis: { ...dual, [side]: { ...dual[side], axis: { ...dual[side].axis, showYAxisLabels: false } } } }
+      } else {
+        configs[index] = { ...config, ...(axis === 'y' ? { showYAxisLabels: false } : { showXAxisLabels: false }) }
+      }
+    }
+  }
+  const hideSharedLabels = () => {
+    if (grid.sharedScaleLabels === 'left' || grid.sharedScaleLabels === 'outer') {
+      for (const group of valueGroups.values()) hideRepeatedLabels(group.filter(({ index, frequency }) => frequency ? configs[index]!.distributionOrientation !== 'vertical' : !usesHorizontalAxes(configs[index]!)).map(({ index }) => index), 'y', 'left', group[0].side)
+      hideRepeatedLabels((histogramXGroups.get('vertical') ?? []).map(({ index }) => index), 'y', 'left')
+    }
+    if (grid.sharedScaleLabels === 'bottom' || grid.sharedScaleLabels === 'outer') {
+      for (const group of valueGroups.values()) {
+        if (group[0].frequency) hideRepeatedLabels(group.filter(({ index }) => configs[index]!.distributionOrientation === 'vertical').map(({ index }) => index), 'x', 'bottom')
+        else hideRepeatedLabels(group.map(({ index }) => index).filter((index) => usesHorizontalAxes(configs[index]!)), 'y', 'bottom')
+      }
+      hideRepeatedLabels((histogramXGroups.get('horizontal') ?? []).map(({ index }) => index), 'x', 'bottom')
+      for (const group of xGroups.values()) hideRepeatedLabels(group.map(({ index }) => index).filter((index) => !usesHorizontalAxes(configs[index]!)), 'x', 'bottom')
+      for (const group of categoricalXGroups.values()) hideRepeatedLabels(group, 'x', 'bottom')
+    }
+  }
+  if (grid.alignPlots) hideSharedLabels()
   // Equal domains need equal plot sizes as well: label rails and wrapped headings vary.
-  const layouts = configs.map((config) => { const scene = config && compilePanel(table, config); return scene ? resolveNativeScene(scene).geometry.plot : null })
+  const measurePlots = () => configs.map((config) => {
+    const scene = config && compilePanel(table, config)
+    if (!scene || (grid.alignPlots && ['pie', 'waffle', 'map', 'sankey', 'treemap'].includes(scene.plot.kind))) return null
+    return resolveNativeScene(scene).geometry.plot
+  })
+  let layouts = measurePlots()
   const aligned = [...new Set(alignmentGroups.flat())]
-  for (const indices of [aligned.filter((index) => usesHorizontalAxes(configs[index]!)), aligned.filter((index) => !usesHorizontalAxes(configs[index]!))]) {
+  const align = (indices: number[], vertical: boolean, horizontal: boolean) => {
+    if (grid.alignPlots && indices.length < 2) return
     const insets = { top: 0, right: 0, bottom: 0, left: 0 }
     for (const index of indices) {
       const plot = layouts[index]
       if (!plot) continue
-      insets.top = Math.max(insets.top, plot.y); insets.left = Math.max(insets.left, plot.x)
-      insets.bottom = Math.max(insets.bottom, panelHeight(index) - plot.y - plot.height); insets.right = Math.max(insets.right, panelWidth(index) - plot.x - plot.width)
+      if (vertical) {
+        insets.top = Math.max(insets.top, plot.y)
+        insets.bottom = Math.max(insets.bottom, panelHeight(index) - plot.y - plot.height)
+      }
+      if (horizontal) {
+        insets.left = Math.max(insets.left, plot.x)
+        insets.right = Math.max(insets.right, panelWidth(index) - plot.x - plot.width)
+      }
     }
+    if (grid.alignPlots && indices.some((index) => insets.left + insets.right >= panelWidth(index) || insets.top + insets.bottom >= panelHeight(index))) return
     for (const index of indices) if (layouts[index]) {
       const previous = configs[index]!.minimumPlotInsets
       configs[index] = { ...configs[index]!, minimumPlotInsets: previous ? { top: Math.max(previous.top, insets.top), right: Math.max(previous.right, insets.right), bottom: Math.max(previous.bottom, insets.bottom), left: Math.max(previous.left, insets.left) } : insets }
     }
   }
-  // Hide repeated labels after alignment so the shared plots retain equal dimensions.
-  // Compare only compatible scales, and use occupied cells when a grid has gaps.
-  const hideRepeatedLabels = (indices: number[], axis: 'x' | 'y', edge: 'left' | 'bottom') => {
-    for (const index of indices) {
-      const repeated = indices.some((other) => edge === 'left'
-        ? Math.floor(other / grid.columns) === Math.floor(index / grid.columns) && other < index
-        : other % grid.columns === index % grid.columns && other > index)
-      if (repeated) configs[index] = { ...configs[index]!, ...(axis === 'y' ? { showYAxisLabels: false } : { showXAxisLabels: false }) }
-    }
+  if (grid.alignPlots) {
+    const occupied = layouts.flatMap((plot, index) => plot ? [index] : [])
+    for (let column = 0; column < grid.columns; column++) align(occupied.filter((index) => index % grid.columns === column), false, true)
+    // A narrower plot can wrap its X labels onto additional lines.
+    if (grid.rows > 1) layouts = measurePlots()
+    for (let row = 0; row < grid.rows; row++) align(occupied.filter((index) => Math.floor(index / grid.columns) === row), true, false)
+  } else {
+    align(aligned.filter((index) => usesHorizontalAxes(configs[index]!)), true, true)
+    align(aligned.filter((index) => !usesHorizontalAxes(configs[index]!)), true, true)
   }
-  if (grid.sharedScaleLabels === 'left') {
-    for (const group of valueGroups.values()) hideRepeatedLabels(group.map(({ index }) => index).filter((index) => !usesHorizontalAxes(configs[index]!)), 'y', 'left')
-  } else if (grid.sharedScaleLabels === 'bottom') {
-    for (const group of valueGroups.values()) hideRepeatedLabels(group.map(({ index }) => index).filter((index) => usesHorizontalAxes(configs[index]!)), 'y', 'bottom')
-    for (const group of xGroups.values()) hideRepeatedLabels(group.map(({ index }) => index).filter((index) => !usesHorizontalAxes(configs[index]!)), 'x', 'bottom')
+  if (!grid.alignPlots) hideSharedLabels()
+  // Keep the shared plot width while releasing the redundant left label rail.
+  for (const index of hiddenLeftLabels) {
+    const config = configs[index]!, insets = config.minimumPlotInsets
+    if (!insets?.left) continue
+    const saved = grid.panels[index]!.config.minimumPlotInsets
+    const scene = compilePanel(table, { ...config, minimumPlotInsets: saved })
+    if (!scene) continue
+    const left = resolveNativeScene(scene).geometry.plot.x
+    if (left < insets.left) configs[index] = { ...config, minimumPlotInsets: { ...insets, left, right: insets.right + insets.left - left } }
   }
-  return configs
+  if (grid.equalCategorySpacing) equalizeWaffleCells(table, grid, configs)
+  return reflow()
 }
 
 export function resizeMultiples(grid: Multiples, columns: number, rows: number): Multiples {
-  columns = Math.max(1, Math.min(4, Math.round(columns)))
+  columns = Math.max(1, Math.min(Math.max(MAX_MULTIPLES_COLUMNS, grid.columns), Math.round(columns)))
   rows = Math.max(1, Math.min(6, Math.round(rows)))
   const occupied = grid.panels.findLastIndex(Boolean) + 1
   // Preserve every chart when a smaller preset is selected.
@@ -188,14 +417,16 @@ export function resizeMultiples(grid: Multiples, columns: number, rows: number):
   return { ...grid, columns, rows, columnWeights: columns === grid.columns ? grid.columnWeights : undefined, rowWeights: rows === grid.rows ? grid.rowWeights : undefined, panels: Array.from({ length: columns * rows }, (_, index) => grid.panels[index] ?? null) }
 }
 
+export const panelHeadingSizes = { titleText: 20, subtitleText: 14 } as const
+
 export function createPanelConfig(config: ChartConfig, title: string): ChartConfig {
   const panel = structuredClone(config)
   delete panel.multiples
   return {
     ...panel, title, titleHtml: undefined, subtitle: '', note: '', source: '',
     showTitle: true, showSubtitle: false, showNote: false, showSource: false,
-    titleText: { ...panel.titleText, size: 20 },
-    subtitleText: { ...panel.subtitleText, size: 14 },
+    titleText: { ...panel.titleText, size: panelHeadingSizes.titleText },
+    subtitleText: { ...panel.subtitleText, size: panelHeadingSizes.subtitleText },
     noteText: { ...panel.noteText, size: 12 },
     sourceText: { ...panel.sourceText, size: 12 },
     subtitleHtml: undefined, noteHtml: undefined, sourceHtml: undefined,

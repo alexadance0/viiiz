@@ -50,12 +50,23 @@ export function visibleFillColor(color: string, opacity = 1, background = '#ffff
   return channels ? `#${channels.map((channel) => Math.round(channel).toString(16).padStart(2, '0')).join('')}` : color
 }
 
+function relativeLuminance(rgb: number[]) {
+  const channels = rgb.slice(0, 3).map((channel) => channel / 255)
+    .map((channel) => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
+  return channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722
+}
+
+export function contrastRatio(color: string, background: string) {
+  const fill = compositedRgb(color, 1, background), backdrop = rgba(background)
+  if (!fill || !backdrop) return undefined
+  const a = relativeLuminance(fill), b = relativeLuminance(backdrop)
+  return (Math.max(a, b) + .05) / (Math.min(a, b) + .05)
+}
+
 export function contrastText(color: string, minimumContrast = 3, opacity = 1, background = '#ffffff') {
   const visible = compositedRgb(color, opacity, background)
   if (!visible) return '#ffffff'
-  const channels = visible.map((channel) => channel / 255)
-    .map((channel) => channel <= .04045 ? channel / 12.92 : ((channel + .055) / 1.055) ** 2.4)
-  const luminance = channels[0] * .2126 + channels[1] * .7152 + channels[2] * .0722
+  const luminance = relativeLuminance(visible)
   const whiteContrast = 1.05 / (luminance + .05)
   // Compare against the actual graphite text, including on backgrounds darker than it.
   const inkChannels = [32, 32, 39].map((channel) => ((channel / 255 + .055) / 1.055) ** 2.4)

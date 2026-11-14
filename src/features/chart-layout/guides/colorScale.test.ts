@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultChartConfig } from '../../../entities/chart/model/defaultChartConfig'
+import { measureTextWidth } from '../../../core/textMetrics'
 import { colorScaleReservation, layoutColorScale, type ColorScaleGuide } from './colorScale'
 import { renderColorScale } from '../../chart-renderer/echarts/renderColorScale'
+import { heatmapColorScale } from '../../chart-types/heatmap/compiler'
 
 const config = createDefaultChartConfig()
 const plot = { x: 100, y: 100, width: 800, height: 500 }
@@ -36,4 +38,35 @@ describe('shared discrete color scale', () => {
     expect(renderColorScale(source, scale, config)[0]).toMatchObject({ id: 'heatmap-scale-bar', style: { fill: { colorStops: source.stops } } })
     expect(colorScaleReservation(source, config, 800)?.size).toBe(Math.round(config.legendText.size * config.legendText.lineHeight / 100) + 42)
   })
+
+  it.each([['top', 800], ['bottom', 300]] as const)('leaves room between the last tick and the missing label at %s (%d px)', (position, width) => {
+    const style = config.legendText
+    const source: ColorScaleGuide = {
+      ...guide, position, segments: undefined, missing: { color: '#e8e7eb', label: 'Нет данных' },
+      ticks: [{ value: 0, offset: 0, label: '−10 °C' }, { value: 108, offset: 1, label: '108,00 °C' }],
+    }
+    const bounds = { ...plot, width }
+    const scale = layoutColorScale(source, bounds, { ...bounds, height: 70 }, config)
+    const halfWidth = (text: string) => measureTextWidth(text, style.size, style.fontFamily, style.weight) / 2
+    const last = scale.ticks.at(-1)!
+    const missing = scale.missing!
+    expect(missing.label.x - halfWidth(missing.label.label) - (last.x + halfWidth(last.label))).toBeGreaterThanOrEqual(16)
+    expect(missing.label.x + halfWidth(missing.label.label)).toBeLessThanOrEqual(bounds.x + bounds.width + .01)
+  })
+})
+
+it('colors zero and nonzero values on the logarithmic scale and keeps the legend in sync', () => {
+  const settings = { ...config, heatmapScaleMode: 'logarithmic' as const, heatmapLowColor: '#ffffff', heatmapMidColor: '#4080a0', heatmapHighColor: '#000000' }
+  const range = { min: 0, max: 9999, missing: true }
+  const vertical = heatmapColorScale(settings, range)
+  expect(vertical.color(0)).toBe('#ffffff')
+  expect(vertical.color(99)).toBe('#4080a0')
+  expect(vertical.color(9999)).toBe('#000000')
+  expect(vertical.guide.stops?.map(({ color }) => color)).toEqual(['#000000', '#4080a0', '#ffffff'])
+  expect(vertical.guide.ticks?.[0]).toMatchObject({ value: 0, offset: 1 })
+  expect(vertical.guide.ticks?.at(-1)).toMatchObject({ value: 9999, offset: 0 })
+  const horizontal = heatmapColorScale({ ...settings, heatmapScalePosition: 'bottom', heatmapShowScale: false }, range)
+  expect(horizontal.guide.visible).toBe(false)
+  expect(horizontal.guide.ticks?.[0]).toMatchObject({ value: 0, offset: 0 })
+  expect(horizontal.color(99)).toBe(vertical.color(99))
 })

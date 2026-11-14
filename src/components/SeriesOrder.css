@@ -1,17 +1,15 @@
 .series-order-hint{margin:0 0 8px;color:var(--muted);font-size:8px;line-height:1.45}
-.series-style-list.ordered-series-list>div{grid-template-columns:18px minmax(0,1fr) 25px;transition:border-color .15s,box-shadow .15s}
-.series-drag{display:grid;place-items:center;height:100%;color:var(--muted);font-size:14px;user-select:none;touch-action:none}
-.ordered-series-list .series-name-button{height:42px;padding:0 4px}
+.series-style-list.ordered-series-list>div{grid-template-columns:minmax(0,1fr) auto;transition:border-color .15s,box-shadow .15s}
+.ordered-series-list .series-name-button{height:42px;padding:0 4px;user-select:none;touch-action:none}
 .ordered-series-list .series-name-button span{min-width:0}
-.series-order-buttons{display:flex;flex-direction:column;border-left:1px solid var(--line);border-right:1px solid var(--line)}
-.series-order-buttons button{width:24px;height:21px;border:0;background:#fff;color:#777580;font-size:9px;cursor:pointer}
-.series-order-buttons button:first-child{border-bottom:1px solid var(--line)}
-.series-order-buttons button:hover:not(:disabled){background:#eeeeee;color:var(--accent)}
-.series-order-buttons button:disabled{color:#d2cfd6;cursor:default}
+.series-order-buttons{display:flex}
+.settings-panel .ordered-series-list .series-order-buttons button{display:grid;place-items:center;width:26px;height:32px;min-height:32px;padding:0;border:0;background:transparent;color:var(--ink);cursor:pointer}
+.settings-panel .ordered-series-list .series-order-buttons button:hover:not(:disabled){background:var(--line)}
+.settings-panel .ordered-series-list .series-order-buttons button:disabled{opacity:.4;cursor:default}
+@media(max-width:760px){.settings-panel .ordered-series-list .series-order-buttons button{width:34px;min-height:44px}}
 
 .ordered-series-list>div{cursor:grab;position:relative}
 .ordered-series-list>div .series-name-button{cursor:grab}
-.ordered-series-list .series-order-buttons button{width:24px;height:24px;min-height:24px}
 
 .ordered-series-list>div:active,.ordered-series-list>div:active .series-name-button{cursor:grabbing}
 @media(prefers-reduced-motion:reduce){.series-style-list.ordered-series-list>div{transition:none}}

@@ -11,7 +11,7 @@ test('Russia turnout example: data review, map preview and export', async ({ pag
   await expect(page.locator('.review-table')).not.toContainText('rank_high_to_low')
   await page.getByRole('button', { name: /Выбрать график/ }).click()
   await expect(page.getByRole('combobox', { name: 'Регион', exact: true })).toHaveValue('Регион')
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
   const canvas = page.locator('.chart-canvas-shell')
   await expect(canvas).toHaveAttribute('data-render-status', 'settled')
   await expect(page.locator('.chart-error')).toHaveCount(0)

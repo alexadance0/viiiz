@@ -65,11 +65,15 @@ export function compileNativeComparisonStemScene(table: DataTable, sourceConfig:
       let position: CartesianPointScene['label']['position'] = orientation === 'horizontal' ? 'right' : 'top'
       if (dumbbell) {
         const other = sourceSeries[seriesIndex === 0 ? 1 : 0]?.marks[sourceIndex]?.value
-        const lower = seriesIndex === 0 ? mark.value <= (other ?? mark.value) : mark.value < (other ?? mark.value)
+        const lower = sourceConfig.valueLabelPosition === 'bottom' || (
+          sourceConfig.valueLabelPosition !== 'top' && (seriesIndex === 0 ? mark.value <= (other ?? mark.value) : mark.value < (other ?? mark.value))
+        )
         position = orientation === 'horizontal' ? lower ? 'left' : 'right' : lower ? 'bottom' : 'top'
       }
-      const visible = sourceConfig.showValues && (!dumbbell || (role === 'start' ? sourceConfig.dumbbellShowStartValue ?? true : sourceConfig.dumbbellShowEndValue ?? true))
-      return [{ ...pointFromBar(mark, sourceConfig, source.name, color, visible, position), categoryIndex: indexMap.get(sourceIndex)! }]
+      const endpointLabelsEnabled = !dumbbell || (role === 'start' ? sourceConfig.dumbbellShowStartValue : sourceConfig.dumbbellShowEndValue) !== false
+      const point = pointFromBar(mark, sourceConfig, source.name, color, sourceConfig.showValues, position)
+      point.label.visible &&= endpointLabelsEnabled
+      return [{ ...point, categoryIndex: indexMap.get(sourceIndex)! }]
     })
     return { id: source.id, name: source.name, color, visible: true, role, points }
   })

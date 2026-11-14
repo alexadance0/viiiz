@@ -10,7 +10,7 @@ test('Putin visits to Europe example: review, map preview and SVG export', async
   await expect(page.locator('.review-table')).toContainText('Бельгия')
   await page.getByRole('button', { name: /Выбрать график/ }).click()
   await expect(page.getByRole('combobox', { name: 'Страна', exact: true })).toHaveValue('Страна')
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
   const canvas = page.locator('.chart-canvas-shell')
   await expect(canvas).toHaveAttribute('data-render-status', 'settled')
   await expect(page.locator('.chart-error')).toHaveCount(0)

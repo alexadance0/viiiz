@@ -1,0 +1,200 @@
+/* Inspector hierarchy: 18px panel / 14px category / 13px section / 12px field / 11px help. */
+.settings-panel{
+  --settings-label-size:12px;
+  --settings-control-size:12px;
+  --settings-help-size:11px;
+  --settings-control-height:36px;
+  --settings-navigation-clearance:116px;
+  --settings-category-accent:var(--ink);
+  --accent:var(--ink);
+  --accent-soft:var(--surface-subtle);
+  display:block;
+  min-width:0;
+  min-height:0;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  scroll-padding-bottom:24px;
+  font:400 12px/1.45 'Wix Madefor Text',sans-serif;
+  color:var(--ink);
+}
+.settings-panel,.settings-panel *{box-sizing:border-box}
+.settings-panel>.panel-title{
+  position:static;
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  align-items:center;
+  gap:8px 12px;
+  padding:16px 18px;
+  border-bottom:1px solid var(--line);
+}
+.settings-panel .panel-title h2{font:600 18px/1.25 'Wix Madefor Text',sans-serif;margin:0}
+.settings-panel .panel-title p{grid-column:1/-1;grid-row:2;margin:0;font-size:11px;line-height:1.45;color:var(--chart-axis)}
+.settings-panel .template-library-trigger{width:100%;margin-top:8px;min-height:38px;padding:9px 12px;border:1px solid var(--line);background:var(--paper);font:600 14px/1.3 'Wix Madefor Text',sans-serif}
+.settings-panel .template-library-trigger:hover{border-color:var(--ink);background:var(--surface-subtle)}
+.settings-panel .template-applied{grid-column:1/-1}
+
+/* One scrolling surface and one sticky navigation block. Nothing sticks over the heading. */
+.settings-panel .settings-category-shell{display:flex;flex-direction:column;min-width:0;min-height:100%;height:auto;overflow:visible;padding-bottom:24px}
+.settings-panel .settings-category-tabs{display:block;flex:1;min-height:0;height:auto;overflow:visible;gap:0}
+.settings-panel .settings-navigation{position:sticky;top:0;z-index:4;background:var(--paper,#fff);border-bottom:1px solid var(--line);isolation:isolate}
+.settings-panel .settings-search{position:relative;top:auto;z-index:auto;grid-template-columns:16px minmax(0,1fr);gap:10px;padding:12px 18px 10px;border:0;background:#fff}
+.settings-panel .settings-search input{height:36px;min-height:36px;padding:0 32px 0 10px;font:400 12px/1.4 'Wix Madefor Text',sans-serif;background:var(--surface-subtle);border:1px solid var(--line);color:var(--ink);box-shadow:none}
+.settings-panel .settings-search input::placeholder{color:var(--chart-axis);opacity:1}
+.settings-panel .settings-search button{right:21px;min-height:28px;width:28px;height:28px;padding:0}
+.settings-panel .settings-navigation>.tabs__list-container{position:static;top:auto;margin:0;padding:0;border:0;overflow:visible;background:#fff}
+.settings-panel .settings-navigation>.tabs__list-container[hidden]{display:none}
+.settings-panel .settings-navigation .tabs__list{display:flex;width:100%;gap:0;padding:0;border:0;background:#fff}
+.settings-panel .settings-navigation .tabs__tab{flex:1;min-width:0;min-height:42px;height:42px;margin:0;padding:10px 0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--chart-axis)}
+.settings-panel .settings-navigation .tabs__tab svg{width:18px;height:18px}
+.settings-panel .settings-navigation .tabs__tab[aria-selected=true]{color:var(--settings-category-accent);background:color-mix(in srgb,var(--settings-category-accent) 6%,white)}
+.settings-panel .settings-navigation .tabs__indicator{height:2px;background:var(--settings-category-accent);border-radius:0}
+.settings-panel .settings-category-title{position:static;top:auto;z-index:auto;margin:0;padding:16px 18px 8px;background:#fff;color:var(--settings-category-accent);font:600 14px/1.4 'Wix Madefor Text',sans-serif}
+.settings-panel .settings-browse,.settings-panel .tabs__panel{height:auto;min-height:0;overflow:visible}
+.settings-panel .settings-browse :is(summary,input,select,textarea,button,[data-settings-search-hit]){scroll-margin-top:var(--settings-navigation-clearance)}
+.settings-panel .settings-browse[hidden]{display:none}
+.settings-panel .settings-browse>.tabs__panel{margin:0;padding:0}
+.settings-panel .settings-search-results{padding:0 0 20px}
+.settings-panel .settings-search-status{margin:0;padding:14px 18px;font-size:11px;color:var(--chart-axis)}
+.settings-panel .settings-search-results [data-search-result]{gap:4px;padding:12px 18px}
+.settings-panel .settings-search-result-title{font-size:12px;font-weight:500;color:var(--ink)}
+.settings-panel .settings-search-result-path,.settings-panel .settings-search-related{font-size:11px;color:var(--chart-axis)}
+
+/* Main sections have separators; nested groups use space and type instead of more boxes. */
+.settings-panel .visual-settings{display:flex;flex-direction:column;gap:0;padding:0;overflow:visible}
+.settings-panel .settings-group{border:0;border-bottom:1px solid var(--line);background:#fff;overflow:visible}
+.settings-panel .settings-group>summary{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:46px;padding:12px 18px;font:600 13px/1.45 'Wix Madefor Text',sans-serif;color:var(--ink);background:#fff}
+.settings-panel .settings-group>summary:hover{background:var(--surface-subtle)}
+.settings-panel .settings-group>summary::after{width:16px;height:16px;border:0;background:transparent;font-size:14px;color:var(--chart-axis);box-shadow:none}
+.settings-panel .settings-group>div,.settings-panel .element-editor>div{display:flex;flex-direction:column;gap:14px;padding:4px 18px 18px}
+.settings-panel .element-editor>div{padding-top:16px}
+.settings-panel .settings-group fieldset:not(.legend-mode),.settings-panel .element-editor fieldset{min-width:0;display:flex;flex-direction:column;gap:12px;margin:0;padding:0;border:0;background:transparent}
+.settings-panel .settings-group fieldset:not(.legend-mode)>legend,.settings-panel .element-editor fieldset>legend{float:none;width:100%;padding:0 0 10px;margin:0;color:var(--ink);font:600 12px/1.4 'Wix Madefor Text',sans-serif}
+.settings-panel :is(h4,h5){font-family:'Wix Madefor Text',sans-serif;font-size:12px;line-height:1.45;font-weight:600;letter-spacing:normal;text-transform:none}
+.settings-panel :is(.settings-group,.element-editor,.annotation-settings,.canvas-text-controls) label{display:flex;flex-direction:column;gap:7px;min-width:0;color:var(--ink);font:500 12px/1.4 'Wix Madefor Text',sans-serif}
+.settings-panel .text-style-editor label{font-size:12px!important}
+.settings-panel :is(.settings-group,.element-editor,.annotation-settings) :is(small,.settings-note,.bar-selection-hint,.number-format-hint,.font-upload-hint){padding:0;border:0;background:transparent;color:var(--chart-axis);font:400 11px/1.5 'Wix Madefor Text',sans-serif;letter-spacing:normal;text-transform:none}
+.settings-panel .settings-group :is(input:not([type=checkbox]):not([type=color]):not([type=range]):not([type=file]),select),
+.settings-panel :is(.element-editor,.annotation-settings) :is(input:not([type=checkbox]):not([type=color]):not([type=range]):not([type=file]),select){width:100%;min-width:0;height:36px;min-height:36px;padding:7px 9px;border:1px solid var(--line);border-radius:0;background:#fff;color:var(--ink);font:400 12px/1.4 'Wix Madefor Text',sans-serif;box-shadow:none}
+.settings-panel :is(.settings-group,.element-editor,.annotation-settings) textarea{width:100%;min-height:68px;padding:8px 9px;border:1px solid var(--line);border-radius:0;background:#fff;color:var(--ink);font:400 12px/1.5 'Wix Madefor Text',sans-serif;resize:vertical;box-shadow:none}
+.settings-panel .credits-settings textarea{field-sizing:content}
+.settings-panel .settings-group .settings-group{padding:0;border:0}
+.settings-panel .settings-group .settings-group>summary{min-height:36px;padding:8px 0;font-size:12px}
+.settings-panel .settings-group .settings-group>div{padding:4px 0 12px}
+.settings-panel .settings-divider{margin:4px 0;border-color:var(--line)}
+.settings-panel .element-editor{margin:0;border:0;border-bottom:1px solid var(--line);background:#fff}
+.settings-panel .element-editor>header{gap:12px;padding:16px 18px;border-bottom:1px solid var(--line);background:var(--surface-subtle)}
+.settings-panel .element-editor>header span{font:400 11px/1.4 'Wix Madefor Text',sans-serif;letter-spacing:normal;text-transform:none;color:var(--chart-axis)}
+.settings-panel .element-editor>header strong{margin-top:4px;font:600 14px/1.4 'Wix Madefor Text',sans-serif;color:var(--ink);overflow-wrap:anywhere}
+.settings-panel .element-editor>header small{margin-top:5px;font:400 11px/1.5 'Wix Madefor Text',sans-serif;color:var(--chart-axis)}
+.settings-panel .element-editor>header button{flex-shrink:0;width:28px;height:28px;min-height:28px;border:0;background:transparent}
+.settings-panel .element-selection-context{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 8px;margin-top:4px}
+.settings-panel .element-editor>header .element-selection-context small{margin:0}
+.settings-panel .element-editor>header .element-parent-link{width:auto;height:auto;min-height:24px;padding:0;color:var(--ink);font:inherit;text-align:left;text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere;cursor:pointer}
+.settings-panel .element-editor>header .element-parent-link:hover{color:var(--chart-axis)}
+.settings-panel .canvas-text-sidebar{padding:16px 18px}
+.settings-panel .canvas-text-sidebar h3{font-size:13px;font-weight:600}
+.settings-panel .canvas-text-controls footer{font-size:11px}
+
+/* Color is a swatch in the inspector; the floating text toolbar has its own indicator. */
+.settings-panel .hero-color-control:not(.compact){height:36px;min-height:36px;border:1px solid var(--line);border-radius:0;padding:0;background:#fff;box-shadow:none}
+.settings-panel .hero-color-control:not(.compact) .hero-color-trigger{display:grid;grid-template-columns:20px minmax(0,1fr) 14px;gap:9px;width:100%;height:34px;min-height:34px;padding:6px 9px;border:0;background:transparent;box-shadow:none}
+.settings-panel .hero-color-control:not(.compact) .hero-color-trigger :is(.color-swatch,[data-slot=color-swatch]){position:static;width:20px;height:20px;border-radius:0;box-shadow:none}
+.settings-panel .hero-color-control code{margin:0;color:var(--chart-axis);font:400 11px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;white-space:nowrap;text-overflow:ellipsis}
+.settings-panel .hero-color-control.compact,.settings-panel .hero-color-control.compact .hero-color-trigger{min-height:28px;height:28px;width:28px}
+.settings-panel .hero-date-group{min-height:36px;height:36px;box-shadow:none}
+
+/* Checkboxes and secondary actions remain quiet until used. */
+.settings-panel .settings-checkbox{margin:0;padding:0;min-height:32px;border:0;background:transparent}
+.settings-panel .settings-checkbox .checkbox__content{gap:10px;min-height:32px;color:var(--ink);font:400 12px/1.45 'Wix Madefor Text',sans-serif}
+.settings-panel .settings-checkbox .checkbox__control{flex:0 0 16px;width:16px;height:16px;border:1px solid var(--line);border-radius:0;background:#fff;box-shadow:none}
+.settings-panel .settings-checkbox[data-selected=true] .checkbox__control{border-color:var(--ink);background:var(--ink)}
+.settings-panel .settings-checkbox .checkbox__indicator{width:12px;height:12px;color:#fff}
+.settings-panel :is(.style-transfer-actions,.text-buttons,.text-align-buttons){display:flex;gap:8px}
+.settings-panel :is(.style-transfer-actions,.text-buttons,.text-align-buttons) button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:32px;height:32px;padding:6px 9px;border:1px solid var(--line);border-radius:0;background:#fff;color:var(--ink);font:500 11px/1.4 'Wix Madefor Text',sans-serif;box-shadow:none}
+.settings-panel :is(.text-buttons,.text-align-buttons) button[aria-pressed=true]{background:var(--ink);border-color:var(--ink);color:#fff}
+.settings-panel .style-transfer-actions button:disabled{border-color:transparent;background:var(--surface-subtle);color:var(--chart-axis);opacity:.55}
+.settings-panel .reset-element{align-self:flex-start;min-height:30px;padding:5px 0;border:0;border-radius:0;background:transparent;color:var(--chart-axis);font:400 11px/1.4 'Wix Madefor Text',sans-serif;text-decoration:underline;text-underline-offset:3px;box-shadow:none}
+.settings-panel .reset-element:hover{background:transparent;color:var(--ink)}
+.settings-panel .text-style-editor{margin:0;padding:0;border:0;background:transparent}
+.settings-panel .text-style-editor>summary{min-height:36px;margin:0;padding:8px 0;background:transparent;color:var(--ink);font:500 12px/1.4 'Wix Madefor Text',sans-serif}
+.settings-panel .text-style-editor[open]>summary{background:transparent}
+.settings-panel .text-style-editor>div{gap:12px;padding:4px 0 12px;border:0}
+.settings-panel :is(.legend-options,.series-label-card,.number-format-card){margin:0;padding:12px 0 0;border:0;background:transparent}
+.settings-panel .series-label-card+.series-label-card{border-top:1px solid var(--line)}
+.settings-panel .dual-axis-appearance h4,.settings-panel .dual-axis-layer-type{font-size:12px;font-weight:600}
+.settings-panel .dual-axis-common-options>summary,.settings-panel .dual-axis-style-actions>summary{padding:8px 0;font-size:12px}
+.settings-panel .dual-axis-common-options>div,.settings-panel .dual-axis-style-actions>div{gap:12px;padding:8px 0}
+
+/* Opacity: a smooth slider plus an exact, keyboard-editable value. */
+.settings-panel .settings-percent{display:grid;gap:7px;min-width:0}
+.settings-panel .settings-percent-controls{display:grid;grid-template-columns:minmax(0,1fr) 62px;align-items:center;gap:14px;min-width:0}
+.settings-panel .settings-percent-controls input[type=number]{height:32px;min-height:32px;padding:5px 7px;text-align:center;font-variant-numeric:tabular-nums}
+.settings-panel .settings-percent .settings-percent-controls input[type=range]{appearance:none;-webkit-appearance:none;width:100%;min-width:0;height:28px;min-height:28px;margin:0;padding:0;border:0;box-shadow:none;background:transparent;cursor:pointer;accent-color:var(--ink);touch-action:pan-y}
+.settings-panel .settings-percent .settings-percent-controls input[type=range]::-webkit-slider-runnable-track{height:4px;border:0;border-radius:0;background:linear-gradient(to right,var(--ink) 0 var(--range-progress),var(--line) var(--range-progress) 100%)}
+.settings-panel .settings-percent .settings-percent-controls input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border:2px solid #fff;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.settings-panel .settings-percent .settings-percent-controls input[type=range]::-moz-range-track{height:4px;border:0;background:var(--line)}
+.settings-panel .settings-percent .settings-percent-controls input[type=range]::-moz-range-progress{height:4px;background:var(--ink)}
+.settings-panel .settings-percent .settings-percent-controls input[type=range]::-moz-range-thumb{width:12px;height:12px;border:2px solid #fff;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.settings-panel :is(input,select,textarea,button,summary):focus-visible{outline:2px solid var(--settings-category-accent,var(--ink));outline-offset:2px;box-shadow:none}
+.settings-panel :is(input,select,textarea):disabled{background:var(--surface-subtle);color:var(--chart-axis)}
+.settings-panel [data-settings-search-hit]{outline-color:var(--settings-category-accent);background:color-mix(in srgb,var(--settings-category-accent) 6%,white)}
+@media(min-width:761px){.chart-workspace.step-design .settings-panel{height:100%;max-height:100%;min-height:0}}
+@media(max-width:760px){.settings-panel .settings-category-shell{min-height:calc(85dvh - 1px)}}
+@media(max-width:760px){.chart-workspace.step-design .settings-panel{height:auto;max-height:85dvh;border-left:0;border-top:1px solid var(--line)}.settings-panel :is(button,select,input:not([type=range]),summary){min-height:40px}.settings-panel .settings-navigation .tabs__tab{min-height:44px;height:44px}.settings-panel .settings-percent-controls{grid-template-columns:minmax(0,1fr) 70px}}
+@media(prefers-reduced-motion:reduce){.settings-panel :is(button,summary,input,select,textarea){transition:none;scroll-behavior:auto}}
+
+
+.settings-panel .annotation-settings h3{font:600 13px/1.45 'Wix Madefor Text',sans-serif}
+.settings-panel .annotation-settings :is(.annotation-create,.annotation-objects,.annotation-properties){padding:16px 18px}
+.settings-panel .annotation-tool-grid{gap:4px;margin-top:12px;border:0}
+.settings-panel .annotation-tool-grid button{gap:6px;padding:10px 4px;border:0;font-size:11px;font-weight:500}
+.settings-panel .annotation-tool-grid button+button{border:0}
+.settings-panel .annotation-tool-grid button:hover{background:var(--surface-subtle)}
+.settings-panel .annotation-empty,.settings-panel .annotation-editor-note,.settings-panel .scatter-settings__intro{font-size:11px;line-height:1.5;color:var(--chart-axis)}
+.settings-panel .scatter-series-trend{padding:12px 0;border:0;border-top:1px solid var(--line);background:transparent}
+.settings-panel .scatter-series-trend strong{font-size:12px;font-weight:600}
+.settings-panel .canvas-background-reset{height:36px;min-height:36px;padding:0 9px;border:1px solid var(--line);background:#fff;color:var(--chart-axis);font:400 11px/1.4 'Wix Madefor Text',sans-serif}
+.settings-panel .canvas-background-reset:hover{border-color:var(--ink);background:var(--surface-subtle);color:var(--ink)}
+.settings-panel .canvas-presets button strong{font-size:12px;font-weight:600}
+.settings-panel .canvas-presets button small{font-size:11px!important;font-weight:400;color:var(--chart-axis)}
+.settings-panel .canvas-presets button.active,.settings-panel .canvas-custom-toggle.active{border-color:var(--ink);background:var(--surface-subtle);color:var(--ink);box-shadow:none}
+.settings-panel .canvas-custom-toggle{font:500 12px/1.4 'Wix Madefor Text',sans-serif;min-height:36px}
+.settings-panel .spacing-map{padding:0;border:0}
+.settings-panel .spacing-map :is(.spacing-block,.spacing-margin-panel>strong){font-size:12px;font-weight:500}
+.settings-panel .spacing-map .spacing-control,.settings-panel .spacing-map :is(.spacing-axis-rail strong,.spacing-control small,.spacing-map-hint){font-size:11px;font-weight:400;color:var(--chart-axis)}
+.settings-panel .spacing-map .spacing-control input{font-size:11px!important;font-weight:500;height:26px!important;min-height:26px!important;width:38px!important}
+.settings-panel .spacing-map .spacing-control.gap{grid-template-columns:1fr 38px auto 1fr;height:32px}
+.settings-panel .spacing-map .spacing-control.compact{grid-template-columns:minmax(0,1fr) 38px}
+.settings-panel .settings-checkbox .checkbox__control{border-color:var(--chart-axis)}
+
+.settings-panel .settings-search{display:grid;align-items:center;color:var(--chart-axis)}
+.settings-panel .settings-search input{width:100%;min-width:0;border-radius:0}
+.settings-panel .settings-search input:hover{border-color:var(--chart-axis);background:#fff}
+.settings-panel .settings-search:focus-within{color:var(--settings-category-accent)}
+.settings-panel .settings-search input:focus{border-color:var(--settings-category-accent);background:#fff}
+.settings-panel .settings-search button{position:absolute;display:grid;place-items:center;padding:0;border:0;background:transparent;color:var(--chart-axis);cursor:pointer}
+.settings-panel .settings-search-content{display:contents}
+.settings-panel .text-style-editor>summary .text-style-label{flex:1;min-width:0;width:auto;text-align:left}
+.settings-panel .text-style-editor>summary .text-style-preview{flex:0 0 27px;width:27px;text-align:center}
+.settings-panel .text-style-editor>summary:hover{background:var(--surface-subtle)}
+.settings-panel .ordered-series-list>div,.settings-panel .custom-font-face{border:0;border-bottom:1px solid var(--line);background:#fff;box-shadow:none}
+.settings-panel .ordered-series-list>div:last-child,.settings-panel .custom-font-face:last-child{border-bottom:0}
+.settings-panel .ordered-series-list>div.active{background:var(--surface-subtle)}
+.settings-panel .ordered-series-list .series-name-button{font-size:12px;font-weight:400}
+.settings-panel .ordered-series-list .series-name-button[aria-pressed=true]{font-weight:600;color:var(--ink)}
+.settings-panel :is(.legend-mode legend,.legend-mode button,.palette-presets b,.custom-font-upload>span,.number-operation button,.number-format-card>header small,.number-affix-preview span){font-size:11px!important}
+.settings-panel .palette-presets button{border:0;border-bottom:2px solid transparent;background:var(--surface-subtle);box-shadow:none}
+.settings-panel .palette-presets button:hover{border-bottom-color:var(--line)}
+.settings-panel .palette-presets button.active{border-bottom-color:var(--ink);color:var(--ink)}
+.settings-panel :where(button,summary,input,select,textarea){transition:border-color .15s ease,background-color .15s ease,color .15s ease,opacity .15s ease}
+.settings-panel :where(button):hover:not(:disabled){background-color:var(--surface-subtle)}
+.settings-panel :where(input,select,textarea):hover:not(:disabled){border-color:var(--chart-axis)}
+.settings-panel :where(button,input,select,textarea):disabled,.settings-panel [aria-disabled=true]{opacity:.5;cursor:not-allowed}
+@media(min-width:1051px){.chart-workspace.step-design{grid-template-columns:minmax(0,1fr) 348px}}
+@media(hover:hover){.settings-panel .ordered-series-list .series-order-buttons{opacity:0;transition:opacity .15s ease}.settings-panel .ordered-series-list>div:is(:hover,:focus-within) .series-order-buttons{opacity:1}}
+@media(prefers-reduced-motion:reduce){.settings-panel :where(button,summary,input,select,textarea),.settings-panel .ordered-series-list .series-order-buttons{transition:none}}
+
+.settings-panel .text-align-control>span{font:500 12px/1.4 'Wix Madefor Text',sans-serif;color:var(--ink)}
+.settings-panel :is(.legend-mode legend,.legend-mode button,.custom-font-upload>span,.number-operation button){font-size:12px!important}
+.settings-panel .annotation-tool-grid button{font-size:12px}

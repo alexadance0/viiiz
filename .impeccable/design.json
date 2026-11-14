@@ -1,44 +1,68 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-07-09T12:50:00+05:00",
-  "title": "Design System: DataCanvas",
+  "generatedAt": "2026-10-01T00:00:00+03:00",
+  "title": "Design System: Виииз",
   "extensions": {
     "colorMeta": {
       "ink": {
         "role": "neutral",
         "displayName": "Ink Black",
         "canonical": "#202027",
-        "tonalRamp": ["#111116", "#202027", "#373640", "#56545f", "#777580", "#aaa7b0", "#d6d3dc", "#f5f4f8"]
+        "tonalRamp": ["#111116", "#202027", "#373640", "#56545f", "#777580", "#aaa7b0", "#d4d4d4", "#f5f5f5"]
       },
       "muted": {
         "role": "neutral",
         "displayName": "Muted Graphite",
         "canonical": "#777580",
-        "tonalRamp": ["#27252d", "#4e4b56", "#66636e", "#777580", "#92909a", "#aaa7b0", "#d6d3dc", "#faf9fc"]
+        "tonalRamp": ["#27252d", "#4e4b56", "#66636e", "#777580", "#92909a", "#aaa7b0", "#d4d4d4", "#f7f7f7"]
       },
       "line": {
         "role": "neutral",
         "displayName": "Rule Gray",
-        "canonical": "#e5e3eb",
-        "tonalRamp": ["#302d38", "#5a5664", "#898590", "#aaa7b0", "#c4c0ce", "#d6d3dc", "#e5e3eb", "#faf9fc"]
+        "canonical": "#d4d4d4",
+        "tonalRamp": ["#302d38", "#5a5664", "#898590", "#aaa7b0", "#c4c0ce", "#d4d4d4", "#d4d4d4", "#f7f7f7"]
       },
       "paper": {
         "role": "neutral",
         "displayName": "Paper White",
         "canonical": "#ffffff",
-        "tonalRamp": ["#202027", "#55525d", "#777580", "#aaa7b0", "#d6d3dc", "#f2f1f5", "#faf9fc", "#ffffff"]
+        "tonalRamp": ["#202027", "#55525d", "#777580", "#aaa7b0", "#d4d4d4", "#f5f5f5", "#f7f7f7", "#ffffff"]
       },
       "app-bg": {
         "role": "neutral",
-        "displayName": "App Lavender Gray",
-        "canonical": "#f5f4f8",
-        "tonalRamp": ["#202027", "#55525d", "#777580", "#aaa7b0", "#d6d3dc", "#e5e3eb", "#f5f4f8", "#ffffff"]
+        "displayName": "App White",
+        "canonical": "#f5f5f5",
+        "tonalRamp": ["#202027", "#55525d", "#777580", "#aaa7b0", "#d4d4d4", "#d4d4d4", "#f5f5f5", "#ffffff"]
       },
       "primary-accent": {
         "role": "primary",
-        "displayName": "Editorial Violet",
-        "canonical": "#6956e8",
-        "tonalRamp": ["#17104a", "#2b1d85", "#4630c0", "#6956e8", "#8b7cf0", "#aaa0f5", "#d2caff", "#f4f1ff"]
+        "displayName": "Interface Black",
+        "canonical": "#202027",
+        "tonalRamp": ["#000000", "#111116", "#202027", "#373640", "#56545f", "#777580", "#d4d4d4", "#f3f3f3"]
+      },
+      "blue": {
+        "role": "secondary",
+        "displayName": "Data Blue",
+        "canonical": "#1677a6",
+        "tonalRamp": ["#0b3549", "#105675", "#1677a6", "#4999bc", "#8bc2d8", "#d8edf5"]
+      },
+      "cyan": {
+        "role": "secondary",
+        "displayName": "Data Cyan",
+        "canonical": "#18aeda",
+        "tonalRamp": ["#07506a", "#0d7e9f", "#18aeda", "#65c8e5", "#bce9f4"]
+      },
+      "indigo": {
+        "role": "secondary",
+        "displayName": "Data Indigo",
+        "canonical": "#4568e1",
+        "tonalRamp": ["#1d2d68", "#304ca8", "#4568e1", "#8198eb", "#cbd4f8"]
+      },
+      "pink": {
+        "role": "secondary",
+        "displayName": "Editorial Pink",
+        "canonical": "#e033ab",
+        "tonalRamp": ["#5b1748", "#9d257a", "#e033ab", "#ec78c9", "#f7c9e9"]
       },
       "success": {
         "role": "secondary",
@@ -51,6 +75,12 @@
         "displayName": "Warning Amber",
         "canonical": "#e4a52c",
         "tonalRamp": ["#3d2707", "#714b0d", "#a9771d", "#e4a52c", "#efc368", "#f7dda2", "#fff1d7", "#fffbf2"]
+      },
+      "orange": {
+        "role": "secondary",
+        "displayName": "Workflow Orange",
+        "canonical": "#bd4b12",
+        "tonalRamp": ["#3d1505", "#6f2808", "#93370d", "#bd4b12", "#dd7440", "#efa47d", "#f9d8c7", "#fff5ef"]
       },
       "danger": {
         "role": "secondary",
@@ -142,7 +172,7 @@
       "refersTo": "button-primary",
       "description": "Forward progress or creation action.",
       "html": "<button class=\"ds-btn-primary\">Export PNG</button>",
-      "css": ".ds-btn-primary{border:1px solid #6956e8;background:#6956e8;color:#fff;border-radius:9px;padding:9px 14px;font:600 13px/1.2 'DM Sans',sans-serif;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}.ds-btn-primary:hover{background:#5b48dc;border-color:#5b48dc;transform:translateY(-1px)}.ds-btn-primary:focus-visible{outline:0;box-shadow:0 0 0 3px #6956e84d}.ds-btn-primary:disabled{opacity:.45;cursor:not-allowed;transform:none}"
+      "css": ".ds-btn-primary{border:1px solid #202027;background:#202027;color:#fff;border-radius:0;padding:9px 14px;font:600 13px/1.2 'Wix Madefor Text',sans-serif;cursor:pointer;transition:background .15s,border-color .15s,transform .15s}.ds-btn-primary:hover{background:#000000;border-color:#000000;transform:translateY(-1px)}.ds-btn-primary:focus-visible{outline:0;box-shadow:0 0 0 3px #2020274d}.ds-btn-primary:disabled{opacity:.45;cursor:not-allowed;transform:none}"
     },
     {
       "name": "Default Button",
@@ -150,7 +180,7 @@
       "refersTo": "button-default",
       "description": "Neutral command button for repeated editor actions.",
       "html": "<button class=\"ds-btn-default\">Reset section</button>",
-      "css": ".ds-btn-default{border:1px solid #e5e3eb;background:#fff;color:#202027;border-radius:9px;padding:9px 14px;font:600 13px/1.2 'DM Sans',sans-serif;cursor:pointer;transition:border-color .15s,background .15s,color .15s}.ds-btn-default:hover{border-color:#bbb7cb;background:#faf9fc}.ds-btn-default:focus-visible{outline:0;border-color:#6956e8;box-shadow:0 0 0 3px #6956e817}.ds-btn-default:disabled{opacity:.45;cursor:not-allowed}"
+      "css": ".ds-btn-default{border:1px solid #d4d4d4;background:#fff;color:#202027;border-radius:0;padding:9px 14px;font:600 13px/1.2 'Wix Madefor Text',sans-serif;cursor:pointer;transition:border-color .15s,background .15s,color .15s}.ds-btn-default:hover{border-color:#777580;background:#f7f7f7}.ds-btn-default:focus-visible{outline:0;border-color:#202027;box-shadow:0 0 0 3px #20202717}.ds-btn-default:disabled{opacity:.45;cursor:not-allowed}"
     },
     {
       "name": "Text Input",
@@ -158,7 +188,7 @@
       "refersTo": "input-default",
       "description": "Compact white field for settings, search, and masks.",
       "html": "<label class=\"ds-field\"><span>Chart title</span><input value=\"Revenue by month\" /></label>",
-      "css": ".ds-field{display:grid;gap:6px;color:#66646e;font:600 10px/1.2 'DM Sans',sans-serif}.ds-field input{width:100%;height:34px;border:1px solid #e5e3eb;border-radius:8px;background:#fff;padding:0 10px;color:#202027;font:400 13px/1.2 'DM Sans',sans-serif;outline:0}.ds-field input:hover{border-color:#d6d3dc}.ds-field input:focus{border-color:#6956e8;box-shadow:0 0 0 3px #6956e817}.ds-field input:disabled{opacity:.55;cursor:not-allowed}"
+      "css": ".ds-field{display:grid;gap:6px;color:#777580;font:600 10px/1.2 'Wix Madefor Text',sans-serif}.ds-field input{width:100%;height:34px;border:1px solid #d4d4d4;border-radius:0;background:#fff;padding:0 10px;color:#202027;font:400 13px/1.2 'Wix Madefor Text',sans-serif;outline:0}.ds-field input:hover{border-color:#d4d4d4}.ds-field input:focus{border-color:#202027;box-shadow:0 0 0 3px #20202717}.ds-field input:disabled{opacity:.55;cursor:not-allowed}"
     },
     {
       "name": "Settings Panel Group",
@@ -166,7 +196,7 @@
       "refersTo": "panel-surface",
       "description": "Flat editor grouping with borders and compact internal spacing.",
       "html": "<section class=\"ds-panel-group\"><header>Axes</header><p>Scale, ticks, grid, and label behavior.</p></section>",
-      "css": ".ds-panel-group{border-bottom:1px solid #e5e3eb;background:#fff;color:#202027;padding:16px 18px;font-family:'DM Sans',sans-serif}.ds-panel-group header{margin:0 0 6px;font:700 10px/1.2 'DM Sans',sans-serif;color:#202027}.ds-panel-group p{margin:0;color:#777580;font-size:10px;line-height:1.5}.ds-panel-group:focus-within{box-shadow:inset 2px 0 0 #6956e8}"
+      "css": ".ds-panel-group{border-bottom:1px solid #d4d4d4;background:#fff;color:#202027;padding:16px 18px;font-family:'Wix Madefor Text',sans-serif}.ds-panel-group header{margin:0 0 6px;font:700 10px/1.2 'Wix Madefor Text',sans-serif;color:#202027}.ds-panel-group p{margin:0;color:#777580;font-size:10px;line-height:1.5}.ds-panel-group:focus-within{box-shadow:inset 2px 0 0 #202027}"
     },
     {
       "name": "Chart Choice",
@@ -174,7 +204,7 @@
       "refersTo": "button-default",
       "description": "Small selectable chart type tile.",
       "html": "<button class=\"ds-chart-choice\"><span></span><b>Bars</b></button>",
-      "css": ".ds-chart-choice{height:66px;border:1px solid #e5e3eb;border-radius:8px;background:#fff;color:#65636d;display:grid;place-items:center;gap:4px;font-family:'DM Sans',sans-serif;cursor:pointer}.ds-chart-choice span{width:27px;height:23px;background:linear-gradient(to right,transparent 0 8%,currentColor 8% 28%,transparent 28% 39%,currentColor 39% 65%,transparent 65% 76%,currentColor 76% 96%);clip-path:polygon(0 65%,28% 65%,28% 30%,65% 30%,65% 0,100% 0,100% 100%,0 100%)}.ds-chart-choice b{font-size:9px}.ds-chart-choice:hover{border-color:#bbb7cb;background:#faf9fc}.ds-chart-choice:focus-visible{outline:0;border-color:#6956e8;box-shadow:0 0 0 3px #6956e817}.ds-chart-choice[aria-pressed='true']{border-color:#6956e8;color:#6956e8;background:#f7f5ff;box-shadow:0 0 0 1px #6956e8}"
+      "css": ".ds-chart-choice{height:66px;border:1px solid #d4d4d4;border-radius:0;background:#fff;color:#777580;display:grid;place-items:center;gap:4px;font-family:'Wix Madefor Text',sans-serif;cursor:pointer}.ds-chart-choice span{width:27px;height:23px;background:linear-gradient(to right,transparent 0 8%,currentColor 8% 28%,transparent 28% 39%,currentColor 39% 65%,transparent 65% 76%,currentColor 76% 96%);clip-path:polygon(0 65%,28% 65%,28% 30%,65% 30%,65% 0,100% 0,100% 100%,0 100%)}.ds-chart-choice b{font-size:9px}.ds-chart-choice:hover{border-color:#777580;background:#f7f7f7}.ds-chart-choice:focus-visible{outline:0;border-color:#202027;box-shadow:0 0 0 3px #20202717}.ds-chart-choice[aria-pressed='true']{border-color:#202027;color:#202027;background:#f3f3f3;box-shadow:0 0 0 1px #202027}"
     },
     {
       "name": "Data Quality Pill",
@@ -182,7 +212,7 @@
       "refersTo": "panel-surface",
       "description": "Compact status marker for data-review quality.",
       "html": "<span class=\"ds-quality-pill ds-quality-pill--warning\"><i></i>Missing values</span>",
-      "css": ".ds-quality-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid #e5e3eb;border-radius:6px;background:#fff;padding:4px 7px;color:#615e69;font:700 8px/1.2 'DM Sans',sans-serif}.ds-quality-pill i{width:7px;height:7px;border-radius:50%;background:#36a476}.ds-quality-pill--warning{background:#fff8e8;border-color:#f0dfb8;color:#8c671f}.ds-quality-pill--warning i{background:#e4a52c}.ds-quality-pill--danger{background:#fff0f0;border-color:#f0c8c8;color:#842626}.ds-quality-pill--danger i{background:#db5a5a}"
+      "css": ".ds-quality-pill{display:inline-flex;align-items:center;gap:6px;border:1px solid #d4d4d4;border-radius:0;background:#fff;padding:4px 7px;color:#777580;font:700 8px/1.2 'Wix Madefor Text',sans-serif}.ds-quality-pill i{width:7px;height:7px;border-radius:50%;background:#36a476}.ds-quality-pill--warning{background:#fff8e8;border-color:#f0dfb8;color:#8c671f}.ds-quality-pill--warning i{background:#e4a52c}.ds-quality-pill--danger{background:#fff0f0;border-color:#f0c8c8;color:#842626}.ds-quality-pill--danger i{background:#db5a5a}"
     },
     {
       "name": "Chart Paper",
@@ -190,47 +220,52 @@
       "refersTo": "panel-surface",
       "description": "The produced chart surface inside the workbench.",
       "html": "<div class=\"ds-stage\"><div class=\"ds-paper\"><span>Chart canvas</span></div></div>",
-      "css": ".ds-stage{display:grid;place-items:center;min-height:220px;background:#f2f1f5;padding:18px 28px}.ds-paper{display:grid;place-items:center;width:min(100%,360px);aspect-ratio:16/9;border-radius:3px;background:#fff;color:#777580;box-shadow:0 12px 35px #312c4712;font:600 10px/1.2 'DM Sans',sans-serif}.ds-paper:focus-within{box-shadow:0 12px 35px #312c4712,0 0 0 3px #6956e817}"
+      "css": ".ds-stage{display:grid;place-items:center;min-height:220px;background:#f5f5f5;padding:18px 28px}.ds-paper{display:grid;place-items:center;width:min(100%,360px);aspect-ratio:16/9;border-radius:0;background:#fff;color:#777580;box-shadow:0 12px 35px #312c4712;font:600 10px/1.2 'Wix Madefor Text',sans-serif}.ds-paper:focus-within{box-shadow:0 12px 35px #312c4712,0 0 0 3px #20202717}"
     }
   ],
   "narrative": {
     "northStar": "The Editorial Chart Desk",
-    "overview": "A precise editorial workstation for making charts: white surfaces, disciplined typography, visible structure, and quiet controls that help the user move from raw data to a polished export. The system keeps the chart and data as the main subject while using a sparse violet accent for state, focus, and emphasis.",
+    "overview": "A precise editorial workstation for making charts: white surfaces, disciplined typography, visible structure, and quiet controls that help the user move from raw data to a polished export. The system keeps the chart and data as the main subject while using a strict black-and-white chrome for state, focus, and emphasis.",
     "keyCharacteristics": [
       "White-first editorial product UI with pale neutral work surfaces.",
       "Chart-first composition with quiet surrounding tools.",
       "Compact, legible controls for repeated analytical work.",
-      "Sparse accent color for selection, focus, primary action, and highlights.",
+      "Black states for selection, focus, and primary actions.",
       "Flat-by-default surfaces with shadows reserved for true depth."
     ],
     "rules": [
       {
         "name": "The Sparse Accent Rule",
-        "body": "Violet should mark selection, focus, primary action, or a deliberate highlight. Its rarity is what makes it useful.",
+        "body": "Black should mark selection, focus, primary action, or a deliberate highlight.",
         "section": "colors"
       },
       {
         "name": "The White Desk Rule",
-        "body": "Main editing surfaces default to white. Use pale gray-lavender only to separate tool regions from the chart.",
+        "body": "Main editing surfaces default to white. Use neutral gray only to separate tool regions from the chart.",
         "section": "colors"
       },
       {
         "name": "The Flat-At-Rest Rule",
         "body": "Buttons, inputs, cards, and panels should not carry decorative shadow at rest.",
         "section": "elevation"
+      },
+      {
+        "name": "The Semantic Accent Rule",
+        "body": "Workflow stages and chart categories may own one palette accent for current, hover, focus, and selected states; inactive controls remain monochrome.",
+        "section": "colors"
       }
     ],
     "dos": [
       "Do keep the chart canvas visually dominant and calmer than the surrounding tools.",
-      "Do use #6956e8 for selected states, focus, primary actions, and rare highlight backgrounds.",
-      "Do use white panels, #e5e3eb borders, and compact spacing to create structure before adding shadows.",
+      "Do use #202027 for selected states, focus, primary actions, and structural emphasis.",
+      "Do use white panels, #d4d4d4 borders, and compact spacing to create structure before adding shadows.",
       "Do preserve strong text contrast, especially for 8-11px labels and table metadata.",
       "Do use typography, whitespace, alignment, and rhythm as the main expressive layer."
     ],
     "donts": [
       "Don't make the product look like a bright startup SaaS template, a playful toy BI tool, a cluttered Excel clone, or an over-decorated dashboard.",
       "Don't use gradient-heavy marketing, decorative illustration, excessive cards, or visual noise.",
-      "Don't turn violet into generic body text; use it as a sparse accent or background highlight.",
+      "Don't use purple in product chrome; reserve authored color for data, status, and editorial accents.",
       "Don't add decorative shadows to routine buttons, inputs, or cards.",
       "Don't hide important meaning behind color alone."
     ]

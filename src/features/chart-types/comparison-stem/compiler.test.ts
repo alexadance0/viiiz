@@ -56,6 +56,14 @@ describe('native comparison/stem compiler', () => {
     }
     expect(ends.renderItem({ dataIndex: 3 }).children[0].type).toBe('circle')
     expect(option.series[0].renderItem({ dataIndex: 0 }).children.every((child) => child.type === 'text')).toBe(true)
+
+    const start = scene.plot.series[0].points[0]
+    const edited = getChartPlugin('arrow-plot').compile(table, {
+      ...source, dumbbellShowStartValue: false, valueLabelPosition: 'bottom',
+      elementStyles: { [start.legacyKey]: { showLabel: true } },
+    }) as NativeComparisonStemChartScene
+    expect(edited.plot.series[0].points.every((point) => !point.label.visible)).toBe(true)
+    expect(edited.plot.series[1].points[0].label.position).toBe(dumbbellOrientation === 'horizontal' ? 'left' : 'bottom')
   })
 
   it('validates arrow pairs and places all three chart types in their own category', () => {

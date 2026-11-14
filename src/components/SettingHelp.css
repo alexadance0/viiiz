@@ -1,0 +1,65 @@
+.setting-label-text {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.setting-hint[data-slot="tooltip-trigger"] {
+  display: inline-grid;
+  place-items: center;
+  flex: 0 0 auto;
+  width: 16px;
+  height: 16px;
+  border: 1px solid #d4d4d4;
+  border-radius: 50%;
+  background: var(--surface-subtle, #f7f7f7);
+  color: var(--ink, #202027);
+  font: 600 10px/1 'Wix Madefor Text', sans-serif;
+  cursor: help;
+}
+
+.setting-hint[data-hovered],
+.setting-hint:focus-visible {
+  border-color: currentColor;
+}
+
+.setting-hint:focus-visible {
+  outline: 1px solid currentColor;
+  outline-offset: 2px;
+}
+
+.tooltip.setting-help-popover {
+  box-sizing: border-box;
+  width: min(352px, calc(100vw - 16px));
+  padding: 14px;
+  border: 1px solid #d4d4d4;
+  border-radius: 0;
+  background: #fff;
+  color: #202027;
+  box-shadow: 0 2px 8px #2020271f;
+  font: 400 13px/1.5 'Wix Madefor Text', sans-serif;
+  text-align: left;
+}
+
+.setting-help-popover p {
+  margin: 0 0 12px;
+  text-wrap: pretty;
+}
+
+.setting-demo {
+  display: block;
+  width: 100%;
+  height: auto;
+  box-sizing: border-box;
+  aspect-ratio: 640 / 408;
+  border: 1px solid #d4d4d4;
+  background: #f7f7f7;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tooltip.setting-help-popover {
+    animation: none;
+    transition: none;
+  }
+}

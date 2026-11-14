@@ -18,6 +18,7 @@ import { compileNativeComparisonStemScene, isNativeComparisonStemKind } from '..
 import { distributionChartDefinitions } from '../features/chart-types/distribution'
 import { compileNativeDistributionScene, isNativeDistributionKind, validateNativeDistributionMapping } from '../features/chart-types/distribution/compiler'
 import { heatmapChartDefinitions } from '../features/chart-types/heatmap'
+import { calendarDay } from '../features/chart-types/heatmap/calendar'
 import { compileNativeHeatmapScene } from '../features/chart-types/heatmap/compiler'
 import { compileNativeIntervalScene, isNativeIntervalKind } from '../features/chart-types/interval/compiler'
 import { intervalChartDefinitions, lineChartDefinitions } from '../features/chart-types/line'
@@ -33,7 +34,7 @@ import { treemapChartDefinitions } from '../features/chart-types/treemap'
 import { compileNativeTreemapScene, validateNativeTreemapMapping } from '../features/chart-types/treemap/compiler'
 import { compileNativeWaterfallScene } from '../features/chart-types/waterfall/compiler'
 import { compileNativeXYScene, isNativeXYKind, validateNativeXYMapping } from '../features/chart-types/xy/compiler'
-import { repeatedChartCategories } from './chartData'
+import { chartTableForConfig, repeatedChartCategories } from './chartData'
 import { isScatterChart, isPairedComparisonChart, isAreaChart, isBarChart, isNormalizedStackedChart } from './chartKinds'
 import { slopePositionKey } from './chartScale'
 import type { ChartConfig, ChartElementSelection, ChartKind, ChartPlugin, DataTable } from './types'
@@ -80,6 +81,7 @@ const capabilities = (id: ChartKind): ChartPlugin['capabilities'] => {
   if (isMapChart(id)) return { coordinateSystem: 'custom', axes: {}, guides: ['color-scale'], valueLabels: true, markers: false }
   if (id === 'sankey') return { coordinateSystem: 'custom', axes: {}, guides: [], valueLabels: true, markers: false }
   if (id === 'treemap') return { coordinateSystem: 'hierarchy', axes: {}, guides: [], valueLabels: true, markers: false }
+  if (id === 'calendar-heatmap') return { coordinateSystem: 'matrix', axes: {}, guides: ['color-scale'], valueLabels: true, markers: false }
   if (id === 'heatmap') return { coordinateSystem: 'matrix', axes: { category: { placements: ['side'] }, lane: { placements: ['side'] } }, guides: ['color-scale'], valueLabels: true, markers: false }
   if (isScatterChart(id)) return { coordinateSystem: 'cartesian', axes: { x: { scaleTypes: ['linear', 'date'] }, y: { scaleTypes: ['linear', 'log'] } }, guides: id === 'bubble' ? ['legend', 'size-scale'] : ['legend'], valueLabels: true, markers: true }
   if (isNativeDistributionKind(id)) return { coordinateSystem: 'cartesian', axes: { lane: { placements: ['side'] }, value: { scaleTypes: ['linear'] } }, guides: ['legend'], valueLabels: true, markers: true, orientation: ['horizontal', 'vertical'] }
@@ -100,7 +102,7 @@ const compile = (table: DataTable, config: ChartConfig): NativeChartScene => {
   if (isPieChart(id)) return compileNativePieScene(table, config)
   if (id === 'sankey') return compileNativeSankeyScene(table, config)
   if (id === 'treemap') return compileNativeTreemapScene(table, config)
-  if (id === 'heatmap') return compileNativeHeatmapScene(table, config)
+  if (id === 'heatmap' || id === 'calendar-heatmap') return compileNativeHeatmapScene(table, config)
   if (id === 'waterfall') return compileNativeWaterfallScene(table, config)
   if (id === 'butterfly') return compileNativeButterflyScene(table, config)
   if (isNativeComparisonStemKind(id)) return compileNativeComparisonStemScene(table, config)
@@ -167,10 +169,11 @@ const descriptors: Descriptor[] = [
   { id: 'dual-axis', label: 'Двойные оси', category: 'dual-axis', defaultConfig: { kind: 'dual-axis', valueMode: 'absolute', yAxisScaleType: 'linear', showLegend: true, showDirectLabels: false }, settings: { ...genericSettings('dual-axis', 'dual-axis'), features: { ...genericSettings('dual-axis', 'dual-axis').features, directLabels: false } } },
   ...smoothingChartDefinitions.map(([id, label]) => ({ id, label, category: 'smoothing' as const, settings: genericSettings(id, 'smoothing') })),
   ...intervalChartDefinitions.map(([id, label]) => ({ id, label, category: 'trend' as const, settings: { ...genericSettings('line', 'trend'), features: { ...genericSettings('line', 'trend').features, lineVariant: true } } })),
-  { id: 'stream-graph', label: 'Stream Graph', category: 'area', defaultConfig: { kind: 'stream-graph', aggregation: 'sum', missingMode: 'zero', streamBaseline: 'centered', areaFillOpacity: .85, showLegend: false, showDirectLabels: true, showYAxisLabels: false, showYAxisLine: false, showYTicks: false, showYAxisTitle: false, showHorizontalGrid: false, showZeroLine: false, yAxisScaleType: 'linear' }, settings: { ...genericSettings('stream-graph', 'area'), features: { ...genericSettings('stream-graph', 'area').features, lineVariant: true } } },
+  { id: 'stream-graph', label: 'Stream Graph', category: 'area', defaultConfig: { kind: 'stream-graph', aggregation: 'sum', missingMode: 'zero', streamBaseline: 'centered', areaFillOpacity: 1, showLegend: false, showDirectLabels: true, showYAxisLabels: false, showYAxisLine: false, showYTicks: false, showYAxisTitle: false, showHorizontalGrid: false, showZeroLine: false, yAxisScaleType: 'linear' }, settings: { ...genericSettings('stream-graph', 'area'), features: { ...genericSettings('stream-graph', 'area').features, lineVariant: true } } },
   ...areaChartDefinitions.map(([id, label]) => ({ id, label, category: 'area' as const, settings: genericSettings(id, 'area') })),
   ...relationshipChartDefinitions.map(([id, label]) => ({ id, label, category: 'relationship' as const, settings: relationshipSettings, ...(id === 'connected-scatter' ? { defaultConfig: { kind: id, aggregation: 'none' as const, missingMode: 'gap' as const, scatterOrderDirection: 'asc' as const } } : {}) })),
   ...distributionChartDefinitions.map(([id, label]) => ({ id, label, category: 'distribution' as const, settings: distributionSettings })),
+  { id: 'calendar-heatmap', label: 'Календарная теплокарта', category: 'heatmap', defaultConfig: { kind: 'calendar-heatmap', aggregation: 'average', valueMode: 'absolute', heatmapScaleMode: 'sequential', heatmapScalePosition: 'bottom', heatmapLowColor: '#f3e6d7', heatmapHighColor: '#a52b21', heatmapMissingLabel: 'Нет данных', showLegend: false, showDirectLabels: false, showValues: false }, settings: { ...heatmapSettings, sections: ['series', 'annotations', 'text', 'headings', 'legend-values', 'credits'] } },
   { id: heatmapChartDefinitions[0][0], label: heatmapChartDefinitions[0][1], category: 'heatmap', defaultConfig: { kind: 'heatmap', showYAxisTitle: false, showLegend: false, showDirectLabels: false, showValues: false }, settings: heatmapSettings },
   ...([['pie', 'Круговая'], ['donut', 'Кольцевая'], ['waffle', 'Вафельная']] as const).map(([id, label]) => ({ id, label, category: 'composition' as const, settings: treemapSettings, defaultConfig: { kind: id, aggregation: 'sum' as const, showValues: true, showLegend: id === 'waffle', showDirectLabels: false } })),
   { id: treemapChartDefinitions[0][0], label: treemapChartDefinitions[0][1], category: 'hierarchy', defaultConfig: { kind: 'treemap', aggregation: 'sum', showValues: true, showLegend: false, showDirectLabels: false, showXAxisTitle: false, showYAxisTitle: false }, settings: treemapSettings },
@@ -186,14 +189,27 @@ const validationFor = (id: ChartKind, base: ChartPlugin['validate']): ChartPlugi
   : id === 'slope' ? slopeValidation
   : id === 'bump' ? (table, config) => { const baseResult = base(table, config); const rankResult = validateBumpMapping(table, config); const errors = [...baseResult.errors, ...rankResult.errors]; return { ok: errors.length === 0, errors } }
   : id === 'indexed-line' ? indexedValidation
+  : id === 'calendar-heatmap' ? (table, config) => {
+    const yField = config.yFields[0] ?? config.yField
+    const result = base(table, { ...config, yFields: [yField], seriesField: '', aggregation: 'average' })
+    if (!table.rows.some((row) => calendarDay(row[config.xField], config.calendarHeatmapLayout) != null && typeof row[yField] === 'number' && Number.isFinite(row[yField]))) {
+      result.errors.push({ field: 'xField', message: config.calendarHeatmapLayout === 'month-years' ? 'Выберите столбец с датами или месяцами и числовой показатель.' : 'Выберите столбец с датами до дня и числовой показатель.' })
+    }
+    return { ok: result.errors.length === 0, errors: result.errors }
+  }
   : id === 'seasonal-line' ? seasonalValidation
   : id === 'marimekko' ? (table, config) => { const generic = base(table, config), native = validateMarimekkoMapping(table, config); return { ok: generic.ok && native.ok, errors: [...generic.errors, ...native.errors] } }
   : id === 'dual-axis' ? (table, config) => { const generic = base(table, config), dual = validateDualAxisMapping(table, config); return { ok: generic.ok && dual.ok, errors: [...generic.errors, ...dual.errors] } }
   : base
 
 export const chartRegistry: ChartPlugin[] = descriptors.map((descriptor) => {
-  const compilePlugin = (table: DataTable, config: ChartConfig) => compile(table, config)
-  return { ...descriptor, defaultConfig: descriptor.defaultConfig ?? { kind: descriptor.id }, capabilities: capabilities(descriptor.id), inferMapping: isMapChart(descriptor.id) ? (table) => ({ ...inferMapping(table), xField: inferMapRegionField(table, mapPresetForKind(descriptor.id)) }) : descriptor.id === 'sankey' ? (table) => ({ ...inferMapping(table), sankeyTargetField: table.columns.find((column) => column !== inferMapping(table).xField && column !== inferMapping(table).yField) }) : inferMapping, validate: validationFor(descriptor.id, validateMapping), compile: compilePlugin, buildOption: (table, config) => renderScene(compilePlugin(table, config)) }
+  const compilePlugin = (table: DataTable, config: ChartConfig) => compile(chartTableForConfig(table, config), config)
+  const validate = validationFor(descriptor.id, validateMapping)
+  return { ...descriptor, defaultConfig: descriptor.defaultConfig ?? { kind: descriptor.id }, capabilities: capabilities(descriptor.id), inferMapping: isMapChart(descriptor.id) ? (table) => ({ ...inferMapping(table), xField: inferMapRegionField(table, mapPresetForKind(descriptor.id)) }) : descriptor.id === 'calendar-heatmap' ? (table) => {
+    const mapping = inferMapping(table)
+    const xField = table.columns.find((field) => table.rows.some((row) => calendarDay(row[field], 'month-years') != null)) ?? mapping.xField
+    return { ...mapping, xField }
+  } : descriptor.id === 'sankey' ? (table) => ({ ...inferMapping(table), sankeyTargetField: table.columns.find((column) => column !== inferMapping(table).xField && column !== inferMapping(table).yField) }) : inferMapping, validate: (table, config) => validate(chartTableForConfig(table, config), config), compile: compilePlugin, buildOption: (table, config) => renderScene(compilePlugin(table, config)) }
 })
 
 export function getChartPlugin(id: ChartKind) {

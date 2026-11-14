@@ -62,7 +62,14 @@ export const appendStyledText = (svg: SVGSVGElement, blocks: ExportTextBlock[]) 
       while (line.length && /^\s+$/.test(line.at(-1)!.text)) line.pop()
       const size = Math.max(block.style.size, ...line.map(({ run }) => run.fontSize ?? block.style.size))
       const lineHeight = Math.round(size * block.style.lineHeight / 100)
-      const baseline = y + (lineHeight - size) / 2 + size * .8
+      // Match the browser's inline text baseline instead of estimating the ascender.
+      const reference = line.find(({ run }) => (run.fontSize ?? block.style.size) === size)?.run
+      const context = document.createElement('canvas').getContext('2d')
+      if (context) context.font = `${reference?.italic ?? block.style.italic ? 'italic ' : ''}${reference?.fontWeight ?? block.style.weight} ${size}px ${reference?.fontFamily ?? block.style.fontFamily}`
+      const metrics = context?.measureText('Mg')
+      const baseline = y + (metrics && Number.isFinite(metrics.fontBoundingBoxAscent) && Number.isFinite(metrics.fontBoundingBoxDescent)
+        ? (lineHeight - metrics.fontBoundingBoxAscent - metrics.fontBoundingBoxDescent) / 2 + metrics.fontBoundingBoxAscent
+        : (lineHeight - size) / 2 + size * .8)
       const width = line.reduce((total, part) => total + part.width, 0)
       let x = block.left + (block.style.align === 'center' ? (block.width - width) / 2 : block.style.align === 'right' ? block.width - width : 0)
       line.forEach(({ text, run, width: partWidth }) => {
@@ -118,14 +125,19 @@ const embedLocalFonts = async (svg: SVGSVGElement) => {
   const families = new Set([...fontRequests(svg)].map((request) => request.split('|')[0]))
   const faces = localFontFaces.filter(({ family }) => families.has(family))
   return (await Promise.all(faces.map((face) => {
-    if (!embeddedLocalFonts.has(face.url)) embeddedLocalFonts.set(face.url, fetch(face.url).then(async (response) => response.ok ? dataUrl(await response.arrayBuffer(), 'font/woff2') : '').catch(() => ''))
-    return embeddedLocalFonts.get(face.url)!.then((url) => url ? `@font-face{font-family:"${face.family}";src:url("${url}") format("woff2");font-weight:400 700;font-style:normal;unicode-range:${face.unicodeRange};}` : '')
+    const format = face.format ?? 'woff2'
+    if (!embeddedLocalFonts.has(face.url)) embeddedLocalFonts.set(face.url, fetch(face.url).then(async (response) => response.ok ? dataUrl(await response.arrayBuffer(), format === 'opentype' ? 'font/otf' : 'font/woff2') : '').catch(() => ''))
+    return embeddedLocalFonts.get(face.url)!.then((url) => {
+      if (!url) return ''
+      const unicode = face.unicodeRange ? `unicode-range:${face.unicodeRange};` : ''
+      return `@font-face{font-family:"${face.family}";src:url("${url}") format("${format}");font-weight:${face.weight ?? '400 700'};font-style:${face.style ?? 'normal'};${unicode}}`
+    })
   }))).join('')
 }
 
 const prepareSvg = async (svg: SVGSVGElement, config: Pick<ChartConfig, 'canvasWidth' | 'canvasHeight' | 'customFonts'>, scale = 1, textBlocks: ExportTextBlock[] = []) => {
-  const width = Math.round(svg.viewBox?.baseVal.width || Math.min(1000, config.canvasWidth ?? svg.clientWidth))
-  const height = Math.round(svg.viewBox?.baseVal.height || Math.min(1000, config.canvasHeight ?? svg.clientHeight))
+  const width = Math.round(svg.viewBox?.baseVal.width || (config.canvasWidth ?? svg.clientWidth))
+  const height = Math.round(svg.viewBox?.baseVal.height || (config.canvasHeight ?? svg.clientHeight))
   const exported = svg.cloneNode(true) as SVGSVGElement
   exported.style.fontSynthesis = 'style'
   exported.setAttribute('viewBox', svg.getAttribute('viewBox') ?? `0 0 ${width} ${height}`)

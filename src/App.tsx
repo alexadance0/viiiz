@@ -1,3 +1,8 @@
+import { canvasObjectFrame, projectCanvasObjects, reflowCanvasObjects, type ObjectLayoutFrame } from './features/editor/model/canvasObjectLayout'
+import { RichTextSelectionContext, type RichTextSelection } from './components/RichTextSelectionContext'
+import { CanvasTextControls } from './components/CanvasTextControls'
+import { defaultDecorationColor, updateChartTextStyle, updateChartTextContent } from './core/chartTextStyle'
+import { isCanvasTextSection, mergeCanvasTextChanges, type CanvasTextTarget } from './features/editor/model/canvasTextEditing'
 import { createPerthClimateDemoConfig, perthClimateDemoTable } from './features/editor/model/perthClimateDemo'
 import { DualAxisAppearanceSettings, type DualAxisTarget } from './components/DualAxisSettings'
 import { dualAxisLayerConfig, dualAxisSettings, dualAxisSide } from './features/chart-types/dual-axis/config'
@@ -22,7 +27,7 @@ import { SettingsCheckbox } from './components/SettingsCheckbox'
 import { BarSelectionControls } from './components/BarSelectionControls'
 import { BarAppearanceSettings } from './components/BarAppearanceSettings'
 import { SeriesOrderList } from './components/SeriesOrderList'
-import { ValueLabelFields, ValueLabelSelectionControls } from './components/ValueLabelSelectionControls'
+import { ElementSelectionParent, ValueLabelFields, ValueLabelSelectionControls } from './components/ValueLabelSelectionControls'
 import { TextStyleEditor } from './components/TextStyleEditor'
 import { ColorControl } from './components/PickerControls'
 import { ChartSettingsPanel } from './components/ChartSettingsPanel'
@@ -30,10 +35,9 @@ import { LineAppearanceFields, LineAppearanceSettings } from './components/LineA
 import { HeroSymbolTrail } from './components/HeroSymbolTrail'
 import './components/FileDropEffect.css'
 import { CanvasSettings } from './components/CanvasSettings'
-import { NumberFormatSettings } from './components/NumberFormatSettings'
+import { NumberAffixSettings, NumberFormatSettings } from './components/NumberFormatSettings'
 import { ScatterSettings } from './components/ScatterSettings'
 import { BubbleSizeLegendSettings } from './components/BubbleSizeLegendSettings'
-import { ColorEncodingSettings } from './components/ColorEncodingSettings'
 import { isNativeBarKind } from './features/chart-types/bar/compiler'
 import { MapSettings } from './components/MapSettings'
 import { inferMapRegionField, isMapChart, isTileMapChart, mapPresetForKind, mapChartPresets } from './features/chart-types/map/catalog'
@@ -42,7 +46,9 @@ import { TreemapSettings } from './components/TreemapSettings'
 import { LollipopSettings } from './components/LollipopSettings'
 import { DistributionSettings } from './components/DistributionSettings'
 import { LineVariantSettings } from './components/LineVariantSettings'
-import { prepareChartData } from './core/chartData'
+import { chartTableForConfig, prepareChartData } from './core/chartData'
+import { createGridFromData, type GridPlan, type GridRequest } from './features/editor/model/multiplesFromData'
+import { MultiplesFromDataDialog } from './features/editor/ui/MultiplesFromDataDialog'
 import { slopePositionKey } from './core/chartScale'
 import { convertColumn, editCell, inferTypes, profileData, renameColumn } from './core/dataProfile'
 import { mapDemoTables, sankeyDemoTable, categoricalDemoTable, demoTable, distributionDemoTable, dumbbellDemoTable, entrepreneurshipDifficultiesDemoTable } from './core/demoData'
@@ -59,8 +65,9 @@ import { useNavigate } from 'react-router-dom'
 import { EditorStepper, type EditorStep } from './features/editor/ui/EditorStepper'
 import { MultiplesControls } from './features/editor/ui/MultiplesControls'
 import { MultiplesCanvas } from './features/editor/ui/MultiplesCanvas'
-import { createPanelConfig, resizeMultiples, type Multiples } from './features/editor/model/multiples'
+import { sharedHeatmapReference, createPanelConfig, resizeMultiples, type Multiples } from './features/editor/model/multiples'
 import { createRespondentGroupsDemoConfig, respondentGroupsDemoTable } from './features/editor/model/respondentGroupsDemo'
+import { gridExamples } from './features/editor/model/gridExamples'
 import { createTimeSeriesDemoConfig, keyRateDemoTable, usInflationDemoTable } from './features/editor/model/timeSeriesDemo'
 import { createLifeExpectancyDemoConfig, lifeExpectancyDemoTable } from './features/editor/model/lifeExpectancyDemo'
 import { createZywooDemoConfig, zywooDemoTable } from './features/editor/model/zywooDemo'
@@ -71,9 +78,12 @@ import { createAiComputeScatterDemoConfig, aiComputeScatterDemoTable } from './f
 import { createF1ConstructorsDemoConfig, f1ConstructorsDemoTable } from './features/editor/model/f1ConstructorsDemo'
 import { createTrumpSankeyDemoConfig } from './features/editor/model/trumpSankeyDemo'
 import { createStreamGraphDemoConfig, streamGraphDemoTable } from './features/editor/model/streamGraphDemo'
+import { createUsMeaslesDemoConfig, usMeaslesDemoTable } from './features/editor/model/usMeaslesDemo'
 import { ChartTypePicker } from './features/editor/ui/ChartTypePicker'
 import { inferScatterOrderField, inferBubbleSizeField } from './features/chart-types/xy/inference'
-import { CircleAlert, CircleX, FileUp, History, Minus, Plus, RotateCcw, RotateCw, Sheet, SlidersHorizontal } from 'lucide-react'
+import { ArrowLeft, ArrowRight, CircleAlert, CircleX, FileUp, Grid2x2Plus, History, Minus, Plus, RotateCcw, RotateCw, Sheet, SlidersHorizontal } from 'lucide-react'
+
+import './components/SettingsPanel.css'
 
 const loadChartCanvas = () => import('./components/ChartCanvas')
 const loadChartRegistry = () => import('./core/chartRegistry')
@@ -123,7 +133,7 @@ export function resetChartPresentation(previous: ChartConfig): ChartConfig {
     'titleText', 'subtitleText', 'noteText', 'sourceText', 'showTitle', 'showSubtitle', 'showNote', 'showSource',
     'titleSubtitleGap', 'headerPlotGap', 'headerLegendGap', 'legendPlotGap', 'plotFooterGap', 'noteSourceGap',
     'palette', 'paletteName', 'paletteBaseColor', 'paletteGradientColors', 'paletteGradientSteps', 'paletteReversed', 'color', 'customFonts',
-    'xField', 'yField', 'yFields', 'seriesField', 'preferredDataSelection', 'aggregation', 'distributionGroupField',
+    'xField', 'yField', 'yFields', 'seriesField', 'preferredDataSelection', 'aggregation', 'distributionGroupField', 'facetFilters',
   ] as const
   const textColors = [
     ['axisTitleText', 'axisTitleText'], ['axisLabelText', 'axisLabelText'],
@@ -156,7 +166,12 @@ export const moveTreemapItem = (items: string[], source: string, target?: string
 const changedKeys = (before: Record<string, unknown> = {}, after: Record<string, unknown> = {}) =>
   [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((key) => before[key] !== after[key])
 
-export const designChangeKey = (before: ChartConfig, after: ChartConfig) => changedKeys(before as unknown as Record<string, unknown>, after as unknown as Record<string, unknown>).flatMap((key) => {
+export const designChangeKey = (before: ChartConfig, after: ChartConfig): string => changedKeys(before as unknown as Record<string, unknown>, after as unknown as Record<string, unknown>).flatMap((key) => {
+  if (key === 'annotationLayout') return []
+  if (key === 'multiples' && before.multiples && after.multiples && !changedKeys(before.multiples as unknown as Record<string, unknown>, after.multiples as unknown as Record<string, unknown>).some((key) => key !== 'panels') && before.multiples.panels.length === after.multiples.panels.length && before.multiples.panels.every((panel, index) => {
+    const next = after.multiples!.panels[index]
+    return panel === next || panel && next && panel.id === next.id && designChangeKey(panel.config, next.config) === ''
+  })) return []
   if (key !== 'elementStyles' && key !== 'seriesStyles' && key !== 'treemapLeafOrder') return [key]
   const previous = before[key] as Record<string, Record<string, unknown> | string[] | undefined> | undefined
   const next = after[key] as Record<string, Record<string, unknown> | string[] | undefined> | undefined
@@ -169,17 +184,29 @@ export const designChangeKey = (before: ChartConfig, after: ChartConfig) => chan
 }).sort().join('|')
 
 function App() {
-  const [step, setStep] = useState<EditorStep>('source')
+  const [step, setVisibleStep] = useState<EditorStep>('source')
+  const [projectStep, setProjectStep] = useState<Exclude<EditorStep, 'source'>>('data')
+  const setStep = (next: EditorStep) => {
+    setVisibleStep(next)
+    if (next !== 'source') setProjectStep(next)
+  }
   const [hasData, setHasData] = useState(false)
   const [table, setTable] = useState<DataTable>(demoTable)
   const [types, setTypes] = useState<Record<string, ColumnType>>(inferTypes(demoTable))
-  const [documentConfig, setDocumentConfig] = useState(createDefaultChartConfig)
+  const [documentConfig, setDocumentConfigState] = useState(createDefaultChartConfig)
+  const setDocumentConfig: Dispatch<SetStateAction<ChartConfig>> = useCallback((action) => setDocumentConfigState((current) => {
+    const next = typeof action === 'function' ? action(current) : action
+    return reflowCanvasObjects(table, current, next)
+  }), [table])
   const [wantsMultiples, setMultiplesMode] = useState(false)
+  const [showGridBuilder, setShowGridBuilder] = useState(false)
   const multiplesMode = wantsMultiples && !!documentConfig.multiples
   const [selectedPanel, setSelectedPanel] = useState<number | null>(null)
   const lastSelectedPanel = useRef<number | null>(null)
+  const [panelCanvasSize, setPanelCanvasSize] = useState<{ width: number; height: number; frame?: ObjectLayoutFrame }>({ width: 1000, height: 563 })
   const activePanel = multiplesMode && (step === 'chart' || step === 'design') && selectedPanel !== null ? documentConfig.multiples?.panels[selectedPanel] : null
-  const config = activePanel?.config ?? documentConfig
+  const config = useMemo(() => activePanel ? projectCanvasObjects(table, activePanel.config, { ...activePanel.config, canvasWidth: panelCanvasSize.width, canvasHeight: panelCanvasSize.height }, panelCanvasSize.frame) : documentConfig, [activePanel, documentConfig, table, panelCanvasSize])
+  const chartTable = chartTableForConfig(table, config)
   const plotConfigRef = useRef(config)
   if (!samePlotConfig(plotConfigRef.current, config)) plotConfigRef.current = config
   const plotConfig = plotConfigRef.current
@@ -187,9 +214,16 @@ function App() {
   const setConfig: Dispatch<SetStateAction<ChartConfig>> = useCallback((action) => setDocumentConfig((current) => {
     const panel = editingPanelIndex !== null ? current.multiples?.panels[editingPanelIndex] : null
     if (!panel || editingPanelIndex === null || !current.multiples) return typeof action === 'function' ? action(current) : action
-    const next = typeof action === 'function' ? action(panel.config) : action
+    const view = projectCanvasObjects(table, panel.config, { ...panel.config, canvasWidth: panelCanvasSize.width, canvasHeight: panelCanvasSize.height }, panelCanvasSize.frame)
+    const edited = reflowCanvasObjects(table, view, typeof action === 'function' ? action(view) : action)
+    const next = edited.annotations.length || edited.decorations?.length ? { ...edited, annotationLayout: (view.annotations.length || view.decorations?.length ? edited.annotationLayout : undefined) ?? panelCanvasSize.frame ?? canvasObjectFrame(table, edited) } : edited
     return { ...current, multiples: { ...current.multiples, panels: current.multiples.panels.map((item, index) => index === editingPanelIndex ? { ...panel, config: next } : item) } }
-  }), [editingPanelIndex])
+  }), [editingPanelIndex, setDocumentConfig, table, panelCanvasSize])
+  const rememberObjectLayouts = useCallback((frames: Record<string, ObjectLayoutFrame>) => setDocumentConfig((current) => {
+    if (!current.multiples) return current
+    const panels = current.multiples.panels.map((panel) => panel && !panel.config.annotationLayout && frames[panel.id] ? { ...panel, config: { ...panel.config, annotationLayout: frames[panel.id] } } : panel)
+    return panels.some((panel, index) => panel !== current.multiples!.panels[index]) ? { ...current, multiples: { ...current.multiples, panels } } : current
+  }), [setDocumentConfig])
   const [sheetUrl, setSheetUrl] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
@@ -212,11 +246,14 @@ function App() {
   const [pickingDecorationEndpoint, setPickingDecorationEndpoint] = useState<'start' | 'end'>('end')
   const [pickingDecorationAnchor, setPickingDecorationAnchor] = useState<'text' | 'data' | null>(null)
   const [annotationTool, setAnnotationTool] = useState<AnnotationTool | null>(null)
-  const [panelCanvasSize, setPanelCanvasSize] = useState({ width: 1000, height: 563 })
-  const updatePanelCanvasSize = useCallback((width: number, height: number) => setPanelCanvasSize((current) => current.width === width && current.height === height ? current : { width, height }), [])
-  const annotationCanvasWidth = activePanel ? panelCanvasSize.width : Math.min(1000, config.canvasWidth ?? 1000)
-  const annotationCanvasHeight = activePanel ? panelCanvasSize.height : Math.min(1000, config.canvasHeight ?? 563)
+  const updatePanelCanvasSize = useCallback((width: number, height: number, frame?: ObjectLayoutFrame) => setPanelCanvasSize((current) => current.width === width && current.height === height && JSON.stringify(current.frame) === JSON.stringify(frame) ? current : { width, height, frame }), [])
+  const annotationCanvasWidth = activePanel ? panelCanvasSize.width : (config.canvasWidth ?? 1000)
+  const annotationCanvasHeight = activePanel ? panelCanvasSize.height : (config.canvasHeight ?? 563)
   const [selectedDecoration, setSelectedDecoration] = useState<string | null>(null)
+  const [richTextSelection, setRichTextSelection] = useState<RichTextSelection | null>(null)
+  const richTextContext = useMemo(() => ({ selection: richTextSelection, setSelection: setRichTextSelection }), [richTextSelection])
+  const [selectedCanvasTextTarget, setSelectedCanvasTextTarget] = useState<CanvasTextTarget | null>(null)
+  const [canvasTextScope, setCanvasTextScope] = useState<'item' | 'group'>('item')
   const [selectedSettingsSection, setSelectedSettingsSection] = useState<ChartSettingsSection | null>(null)
   const [dualAxisTarget, setDualAxisTarget] = useState<DualAxisTarget>('common')
   const [settingsCategory, setSettingsCategory] = useState<SettingsCategory>('chart')
@@ -267,15 +304,18 @@ function App() {
       const plot = plugin.compile(table, config).plot
       if (plot.kind === 'area') return [...plot.series].reverse().map((series) => ({ name: series.name, color: series.color, data: series.points.map((point) => point.value) }))
     }
-    const series = prepareChartData(table, config).series.map((series, index) => ({ ...series, color: chartModule?.getSeriesColor(config, series.name, index) ?? config.color }))
+    const series = prepareChartData(chartTable, config).series.map((series, index) => ({ ...series, color: chartModule?.getSeriesColor(config, series.name, index) ?? config.color }))
     if (!config.seriesOrder?.length) return isStackedChart(config.kind) ? [...series].reverse() : series
     const positions = new Map(config.seriesOrder.map((name, index) => [name, index]))
     const ordered = [...series].sort((left, right) => (positions.get(left.name) ?? Number.MAX_SAFE_INTEGER) - (positions.get(right.name) ?? Number.MAX_SAFE_INTEGER))
     return isStackedChart(config.kind) ? ordered.reverse() : ordered
-  }, [step, table, plotConfig, chartModule])
+  }, [step, table, chartTable, plotConfig, chartModule])
   const selectionConfig = config.kind === 'dual-axis' ? dualAxisLayerConfig(config, dualAxisSide(config, selectedElement?.seriesName ?? selectedSeries?.name ?? '', chartSeries.map((series) => series.name))) : config
   const chartPlugin = useMemo(() => chartModule?.getChartPlugin(config.kind) ?? null, [chartModule, config.kind])
-  const valueLabels = useMemo(() => step === 'chart' || step === 'design' ? chartModule?.chartValueLabelSelections(table, plotConfig) ?? [] : [], [step, chartModule, table, plotConfig])
+  const valueLabels = useMemo(() => {
+    if (step !== 'chart' && step !== 'design' || multiplesMode && !activePanel) return []
+    return chartModule?.chartValueLabelSelections(table, plotConfig) ?? []
+  }, [step, multiplesMode, activePanel, chartModule, table, plotConfig])
   useEffect(() => { if ((isMapChart(config.kind) || config.kind === 'sankey' || config.kind === 'treemap' || isCompositionChart(config.kind)) && settingsCategory === 'axes') setSettingsCategory('chart') }, [config.kind, settingsCategory])
   useEffect(() => { if (selectedSeries || selectedElement) setSettingsCategory('chart') }, [selectedElement, selectedSeries])
   useEffect(() => { if (selectedAnnotation || selectedDecoration) setSettingsCategory('annotations') }, [selectedAnnotation, selectedDecoration])
@@ -329,8 +369,10 @@ function App() {
     if (step !== 'chart' && step !== 'design') { previousDesignConfig.current = documentConfig; return }
     const previous = previousDesignConfig.current
     if (previous === documentConfig) return
+    const contentChange = designChangeKey(previous, documentConfig)
+    if (!contentChange) { previousDesignConfig.current = documentConfig; return }
     const now = Date.now()
-    const change = designChangeKey(previous, documentConfig) + (documentConfig.multiples !== previous.multiples ? `:${selectedPanel}:${JSON.stringify([documentConfig.multiples?.columns, documentConfig.multiples?.rows, documentConfig.multiples?.gap, documentConfig.multiples?.panels.map((panel) => panel?.id)])}:${activePanel && selectedPanel !== null && previous.multiples?.panels[selectedPanel] ? designChangeKey(previous.multiples.panels[selectedPanel]!.config, activePanel.config) : ''}` : '')
+    const change = contentChange + (documentConfig.multiples !== previous.multiples ? `:${selectedPanel}:${JSON.stringify([documentConfig.multiples?.columns, documentConfig.multiples?.rows, documentConfig.multiples?.gap, documentConfig.multiples?.panels.map((panel) => panel?.id)])}:${activePanel && selectedPanel !== null && previous.multiples?.panels[selectedPanel] ? designChangeKey(previous.multiples.panels[selectedPanel]!.config, activePanel.config) : ''}` : '')
     if (change !== lastDesignChange.current || now - lastDesignCommit.current > 350) pushDesignHistory(structuredClone(previous))
     else discardDesignFuture()
     lastDesignCommit.current = now
@@ -349,28 +391,35 @@ function App() {
     setDocumentConfig(next)
   }
   const clearCanvasSelection = () => {
+    setSelectedCanvasTextTarget(null)
     setAnnotationTool(null); setPickingDecorationAnchor(null)
     setSelectedElement(null); setSelectedSeries(null); setSelectedAnnotation(null); setSelectedDecoration(null); setSelectedSettingsSection(null)
   }
+  useEffect(() => {
+    if (selectedAnnotation && !config.annotations.some((item) => item.id === selectedAnnotation)) setSelectedAnnotation(null)
+    if (selectedDecoration && !config.decorations?.some((item) => item.id === selectedDecoration)) setSelectedDecoration(null)
+    if (selectedSeries && !chartSeries.some((item) => item.name === selectedSeries.name)) setSelectedSeries(null)
+  }, [config.annotations, config.decorations, chartSeries, selectedAnnotation, selectedDecoration, selectedSeries])
+
   const [projectError, setProjectError] = useState('')
   const [projectName, setProjectName] = useState('')
   const navigate = useNavigate()
   const [projectRevision, setProjectRevision] = useState(0)
   const project = useMemo<EditorProject | null>(() => hasData ? {
     format: 'viiiz-project', version: 1, updatedAt: new Date().toISOString(), name: projectName || table.name.slice(0, 120), table, types,
-    config: documentConfig, step, multiplesMode: wantsMultiples && !!documentConfig.multiples,
-  } : null, [hasData, table, types, documentConfig, step, wantsMultiples, projectName])
+    config: documentConfig, step: projectStep, multiplesMode: wantsMultiples && !!documentConfig.multiples,
+  } : null, [hasData, table, types, documentConfig, projectStep, wantsMultiples, projectName])
   const restoreProject = (saved: EditorProject) => {
     setProjectRevision((current) => current + 1); setCanvasZoom(1)
     ++importSequence.current
-    processingController.current?.abort()
+    processingController.current?.abort(); processingController.current = null
     clearCanvasSelection(); dataHistory.clear(); designHistory.clear()
     skipDesignHistory.current = true; lastDesignCommit.current = 0; lastDesignChange.current = ''
     lastSelectedPanel.current = null
     setSelectedPanel(null); setMultiplesMode(saved.multiplesMode)
     setProjectName(saved.name ?? saved.table.name.slice(0, 120))
-    setTable(saved.table); setTypes(saved.types); setDocumentConfig(saved.config)
-    setHasData(true); setStep(saved.step); setSettingsCategory('chart')
+    setTable(saved.table); setTypes(saved.types); setDocumentConfigState(saved.config)
+    setHasData(true); setVisibleStep(saved.step); setProjectStep(saved.step === 'source' ? 'data' : saved.step); setSettingsCategory('chart')
     setExcelWorkbook(null); setLoading(false); setError(''); setProjectError('')
   }
   const resetProject = () => {
@@ -411,7 +460,7 @@ function App() {
   const openProjectFile = async (file: File) => {
     const sequence = ++importSequence.current
     processingController.current?.abort()
-    setLoading(true); setProjectError('')
+    setLoading(true); setProjectError(''); setProcessingProgress(0)
     try {
       if (file.size > MAX_PROJECT_BYTES) throw new Error('Файл проекта больше 64 МБ')
       const saved = parseProject(await file.text())
@@ -440,7 +489,10 @@ function App() {
     const grid = documentConfig.multiples!
     const panels = [...grid.panels]
     const base = { ...documentConfig, multiples: undefined }
-    panels[index] = { id: crypto.randomUUID(), config: createPanelConfig(base, `График ${index + 1}`) }
+    const mapping = !table.columns.includes(base.xField) || !base.yFields.some((field) => table.columns.includes(field))
+      ? chartModule?.getChartPlugin(base.kind).inferMapping(table)
+      : undefined
+    panels[index] = { id: crypto.randomUUID(), config: createPanelConfig({ ...base, ...mapping }, `График ${index + 1}`) }
     updateMultiples(resizeMultiples({ ...grid, panels }, grid.columns, grid.rows)); selectPanel(index)
   }
   const changeCompositionMode = (enabled: boolean) => {
@@ -448,11 +500,20 @@ function App() {
     if (!enabled) setSettingsCategory((current) => current === 'layout' || current === 'shared' ? 'chart' : current)
     if (enabled && !documentConfig.multiples) setDocumentConfig((current) => ({ ...current, multiples: { columns: 2, rows: 2, gap: 24, panels: [null, null, null, null] } }))
   }
-  const modeControls = <div className="composition-mode" role="group" aria-label="Композиция"><button aria-pressed={!multiplesMode} onClick={() => changeCompositionMode(false)}>Один график</button><button aria-pressed={multiplesMode} onClick={() => changeCompositionMode(true)}>Сетка графиков</button></div>
+  const generateGrid = (request: GridRequest, plan: GridPlan) => {
+    const next = createGridFromData(table, documentConfig, request, plan, chartModeDefaults(request.kind))
+    setDocumentConfig(next)
+    setMultiplesMode(true)
+    selectPanel(null)
+    lastSelectedPanel.current = null
+    setSettingsCategory('layout')
+    setShowGridBuilder(false)
+  }
+  const modeControls = <div className="chart-mode-actions"><div className="composition-mode" role="group" aria-label="Композиция"><button aria-pressed={!multiplesMode} onClick={() => changeCompositionMode(false)}>Один график</button><button aria-pressed={multiplesMode} onClick={() => changeCompositionMode(true)}>Сетка графиков</button></div>{multiplesMode && <button type="button" className="button multiples-create-action" onClick={() => setShowGridBuilder(true)}><Grid2x2Plus size={15} aria-hidden="true"/>Создать сетку из данных</button>}</div>
   const designScopeControls = multiplesMode && <div className="design-scope-switch"><div className="composition-mode" role="group" aria-label="Область настройки"><button aria-pressed={!!activePanel} disabled={!documentConfig.multiples?.panels.some(Boolean)} onClick={selectLastPanel}>Выбранный график</button><button aria-pressed={!activePanel} onClick={() => selectPanel(null)}>Вся композиция</button></div></div>
   const compositionCategory = ['layout', 'shared', 'text', 'canvas'].includes(settingsCategory) ? settingsCategory : 'layout'
-  const graphControls = multiplesMode && documentConfig.multiples ? <MultiplesControls config={documentConfig} selected={activePanel ? selectedPanel : null} scope={step === 'design' ? 'graphs' : 'setup'} onChange={updateMultiples} onSelect={selectPanel} onAdd={addPanel}/> : null
-  const compositionControls = (category: SettingsCategory) => multiplesMode && documentConfig.multiples ? <MultiplesControls config={documentConfig} selected={activePanel ? selectedPanel : null} scope={category === 'layout' ? 'layout' : 'shared'} onChange={updateMultiples} onSelect={selectPanel} onAdd={addPanel}/> : null
+  const graphControls = multiplesMode && documentConfig.multiples ? <MultiplesControls config={documentConfig} table={table} selected={activePanel ? selectedPanel : null} scope={step === 'design' ? 'graphs' : 'setup'} onChange={updateMultiples} onSelect={selectPanel} onAdd={addPanel}/> : null
+  const compositionControls = (category: SettingsCategory) => multiplesMode && documentConfig.multiples ? <MultiplesControls config={documentConfig} table={table} selected={activePanel ? selectedPanel : null} scope={category === 'layout' ? 'layout' : 'shared'} onChange={updateMultiples} onLegendTextChange={(legendText) => setDocumentConfig((current) => ({ ...current, legendText }))} onSelect={selectPanel} onAdd={addPanel}/> : null
   const dismissCanvasHint = () => {
     setShowCanvasHint(false)
     try { window.localStorage.setItem('viiiz-canvas-hint-seen', '1') } catch { /* Storage may be unavailable in private contexts. */ }
@@ -462,6 +523,11 @@ function App() {
   useEffect(() => {
     if (step !== 'chart' && step !== 'design') return
     const onKeyDown = (event: KeyboardEvent) => {
+      const target = event.target instanceof Element ? event.target : null
+      const editing = target?.closest('input,textarea,select,[contenteditable]:not([contenteditable="false"])')
+      if (event.defaultPrevented || target?.closest('dialog[open],[role="dialog"],[role="menu"],[role="listbox"]')) return
+      if (event.key === 'Escape' && (!editing || target?.closest('.canvas-rich-text-content'))) { clearCanvasSelection(); return }
+      if (editing) return
       if (!(event.ctrlKey || event.metaKey) || event.key.toLowerCase() !== 'z') return
       event.preventDefault()
       if (event.shiftKey) redoDesign(); else undoDesign()
@@ -474,7 +540,7 @@ function App() {
     if (!chartPlugin) return
     dismissCanvasHint()
     setSelectedAnnotation(null); setSelectedDecoration(null)
-    if (section === 'values') { setSelectedElement(null); setSelectedSeries(null) }
+    if (section !== 'series' && section !== 'element') { setSelectedElement(null); setSelectedSeries(null) }
     const sectionCapability: Partial<Record<ChartSettingsSection, ChartPlugin['settings']['sections'][number]>> = {
       title: 'headings', subtitle: 'headings', 'x-axis-title': 'axes', 'y-axis-title': 'axes', 'x-axis-labels': 'axes', 'y-axis-labels': 'axes', 'right-y-axis-title': 'axes', 'right-y-axis-labels': 'axes', grid: 'grid', legend: 'legend-values', values: 'legend-values', note: 'credits', source: 'credits', series: 'series', element: 'series',
     }
@@ -491,14 +557,13 @@ function App() {
     }
     setSelectedSettingsSection(section)
     requestAnimationFrame(() => requestAnimationFrame(() => {
-      if (section === 'series' || section === 'element') {
-        document.querySelector(`.settings-panel .${section === 'series' ? 'series-editor' : 'element-editor'}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      if (isCanvasTextSection(section)) {
+        const pane = document.querySelector<HTMLElement>('.settings-panel'), controls = pane?.querySelector<HTMLElement>('.canvas-text-sidebar')
+        if (pane && controls && window.innerWidth > 760) pane.scrollTo({ top: pane.scrollTop + controls.getBoundingClientRect().top - pane.getBoundingClientRect().top, behavior: 'smooth' })
         return
       }
-      if (config.kind === 'dual-axis' && /^(right-y|y|x)-axis/.test(section)) {
-        const pane = document.querySelector<HTMLElement>('.settings-panel .dual-axis-inspector')
-        if (section.endsWith('labels')) { const appearance = pane?.querySelector<HTMLDetailsElement>('.dual-axis-axis-appearance'); if (appearance) appearance.open = true }
-        pane?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+      if (section === 'series' || section === 'element') {
+        document.querySelector(`.settings-panel .${section === 'series' ? 'series-editor' : 'element-editor'}`)?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
         return
       }
       const targets: Record<Exclude<ChartSettingsSection, 'series' | 'element'>, { group: string; field?: string }> = {
@@ -509,7 +574,7 @@ function App() {
         grid: { group: 'Сетка' }, legend: { group: 'Легенда' }, values: { group: 'Подписи значений' },
         note: { group: 'Комментарий и источник', field: 'Комментарий' }, source: { group: 'Комментарий и источник', field: 'Источник' },
       }
-      const target = config.kind === 'dual-axis' && (section === 'y-axis-title' || section === 'y-axis-labels') ? { group: 'Левая шкала', field: section === 'y-axis-title' ? 'Текст заголовка' : 'Подписи шкалы' } : config.kind === 'dual-axis' && (section === 'x-axis-title' || section === 'x-axis-labels') ? { group: 'Общая ось X', field: section === 'x-axis-title' ? 'Текст заголовка' : 'Подписи оси X' } : targets[section]
+      const target = targets[section]
       const details = [...document.querySelectorAll<HTMLDetailsElement>('.settings-panel details')]
         .find((item) => item.querySelector(':scope > summary')?.textContent?.trim() === target.group)
       if (!details) return
@@ -583,34 +648,52 @@ function App() {
     }
   }
 
-  const applyTable = async (next: DataTable, initialKind?: ChartKind) => {
+  const applyTable = async (next: DataTable, initialKind?: ChartKind, initialConfig?: ChartConfig) => {
     if (!next.columns.length || !next.rows.length) throw new Error('В таблице нет данных')
     processingController.current?.abort()
     const controller = new AbortController()
     processingController.current = controller
     setProcessingProgress(1)
-    const normalized = await normalizeInWorker(next, navigator.language || 'ru-RU', setProcessingProgress, controller.signal)
+    const normalized = await normalizeInWorker(next, navigator.language || 'ru-RU', (value) => setProcessingProgress(Math.min(value, 99)), controller.signal)
+    controller.signal.throwIfAborted()
     const nextTypes = inferTypes(normalized)
-    const numeric = normalized.columns.find((column) => nextTypes[column] === 'number') ?? normalized.columns[1] ?? normalized.columns[0]
-    lastSelectedPanel.current = null
-    setMultiplesMode(false); setSelectedPanel(null); setTable(normalized); setTypes(nextTypes); dataHistory.clear(); designHistory.clear(); setHasData(true); setStep('data')
-    setConfig((previous) => { const value = initialKind && previous.kind !== initialKind ? resetChartPresentation(previous) : previous; const yFields = initialKind === 'bump' || initialKind === 'marimekko' ? normalized.columns.filter((column) => nextTypes[column] === 'number' && column !== normalized.columns[0]) : initialKind && isDistributionKind(initialKind) ? normalized.columns.filter((column) => nextTypes[column] === 'number') : [numeric]; return { ...value, multiples: undefined, ...(initialKind ? { kind: initialKind, ...chartModeDefaults(initialKind), ...(isDistributionKind(initialKind) ? distributionVisualDefaults(initialKind) : {}), ...(initialKind && isMapChart(initialKind) ? { heatmapScaleMode: 'sequential' as const, heatmapLowColor: '#edf2f7', heatmapHighColor: '#1923e3', aggregation: 'sum' as const, mapShowNames: isTileMapChart(initialKind), title: mapChartPresets.find((preset) => preset.kind === initialKind)?.label ?? 'Карта', subtitle: 'Сравнение территорий · условные данные', note: '', source: initialKind === 'tilemap-world' ? 'Раскладка: Jon Schwabish / Mustafa Saifee · CC BY-SA 4.0' : initialKind.startsWith('tilemap-') ? '' : 'Геометрия: Natural Earth' } : {}), ...(initialKind === 'marimekko' ? { aggregation: 'sum' as const, yAxisScaleType: 'linear' as const, xAxisLabelRotate: 0 as const, xAxisLabelOverflow: 'wrap' as const, title: 'Размер рынков и доли брендов', subtitle: 'Ширина — объём рынка · высота — доля бренда', note: '', source: 'Условные данные' } : {}), ...(initialKind === 'bump' ? { bumpMode: 'value' as const, title: 'Как менялись позиции брендов', subtitle: 'Рейтинг по продажам · условные данные', note: '', source: '' } : {}), ...(initialKind === 'sankey' ? { sankeyTargetField: normalized.columns[1], aggregation: 'sum' as const, title: 'Как распределяется поток', subtitle: '', note: '', source: '' } : {}), ...(initialKind === 'treemap' ? { treemapSubcategoryField: normalized.columns[1], aggregation: 'sum' as const, title: 'Трудности бизнеса', subtitle: 'Открытый вопрос, до 5 ответов, % от всех опрошенных', note: 'Молодые предприниматели 18–35 лет, 30 апреля — 9 мая 2025 года, n = 923', source: 'Источник: ВЦИОМ, 2025' } : {}) } : {}), preferredDataSelection: { xField: normalized.columns[0], yFields, seriesField: '' }, xField: normalized.columns[0], yField: numeric, yFields, seriesField: '', distributionGroupField: undefined, xAxisTitle: normalized.columns[0], yAxisTitle: numeric } })
+    const xField = normalized.columns[0]
+    const numericColumns = normalized.columns.filter((column) => nextTypes[column] === 'number')
+    const numeric = numericColumns[0] ?? normalized.columns[1] ?? xField
+    const yFields = initialKind === 'bump' || initialKind === 'marimekko'
+      ? numericColumns.filter((column) => column !== xField)
+      : initialKind && isDistributionKind(initialKind) ? numericColumns : [numeric]
+    const config = initialConfig ?? {
+      ...createDefaultChartConfig(),
+      ...(initialKind ? {
+        kind: initialKind, ...chartModeDefaults(initialKind), ...(isDistributionKind(initialKind) ? distributionVisualDefaults(initialKind) : {}),
+        ...(initialKind && isMapChart(initialKind) ? { heatmapScaleMode: 'sequential' as const, heatmapLowColor: '#edf2f7', heatmapHighColor: '#1923e3', aggregation: 'sum' as const, mapShowNames: isTileMapChart(initialKind), title: mapChartPresets.find((preset) => preset.kind === initialKind)?.label ?? 'Карта', subtitle: 'Сравнение территорий · условные данные', note: '', source: initialKind === 'tilemap-world' ? 'Раскладка: Jon Schwabish / Mustafa Saifee · CC BY-SA 4.0' : initialKind.startsWith('tilemap-') ? '' : 'Геометрия: Natural Earth' } : {}),
+        ...(initialKind === 'marimekko' ? { aggregation: 'sum' as const, yAxisScaleType: 'linear' as const, xAxisLabelRotate: 0 as const, xAxisLabelOverflow: 'wrap' as const, title: 'Размер рынков и доли брендов', subtitle: 'Ширина — объём рынка · высота — доля бренда', note: '', source: 'Условные данные' } : {}),
+        ...(initialKind === 'bump' ? { bumpMode: 'value' as const, title: 'Как менялись позиции брендов', subtitle: 'Рейтинг по продажам · условные данные', note: '', source: '' } : {}),
+        ...(initialKind === 'sankey' ? { sankeyTargetField: normalized.columns[1], aggregation: 'sum' as const, title: 'Как распределяется поток', subtitle: '', note: '', source: '' } : {}),
+        ...(initialKind === 'treemap' ? { treemapSubcategoryField: normalized.columns[1], aggregation: 'sum' as const, title: 'Трудности бизнеса', subtitle: 'Открытый вопрос, до 5 ответов, % от всех опрошенных', note: 'Молодые предприниматели 18–35 лет, 30 апреля — 9 мая 2025 года, n = 923', source: 'Источник: ВЦИОМ, 2025' } : {}),
+      } : {}),
+      preferredDataSelection: { xField, yFields, seriesField: '' },
+      xField, yField: numeric, yFields, seriesField: '', xAxisTitle: xField, yAxisTitle: numeric,
+    }
     setProcessingProgress(100)
+    await autosave.openProject({
+      format: 'viiiz-project', version: 1, updatedAt: new Date().toISOString(),
+      table: normalized, types: nextTypes, config, step: config.multiples ? 'design' : 'data', multiplesMode: !!config.multiples,
+    })
   }
 
-  const run = async (task: () => Promise<DataTable>, initialKind?: ChartKind, initialConfig?: ChartConfig) => {
+  const run = async (task: () => Promise<DataTable | { table: DataTable; config: ChartConfig }>, initialKind?: ChartKind, initialConfig?: ChartConfig) => {
     const sequence = ++importSequence.current
     processingController.current?.abort()
-    setLoading(true); setError('')
+    setLoading(true); setError(''); setProcessingProgress(0)
     try {
-      const next = await task()
-      if (initialConfig) await preloadChartEditor()
+      const result = await task()
+      const next = 'table' in result ? result.table : result
+      const config = 'table' in result ? result.config : initialConfig
+      if (config) await preloadChartEditor()
       if (sequence !== importSequence.current) return
-      await applyTable(next, initialKind)
-      if (initialConfig && sequence === importSequence.current) {
-        skipDesignHistory.current = true
-        clearCanvasSelection(); setDocumentConfig(initialConfig); setMultiplesMode(!!initialConfig.multiples); setSelectedPanel(null); setStep(initialConfig.multiples ? 'design' : 'data')
-      }
+      await applyTable(next, initialKind, config)
     } catch (cause) {
       if (sequence === importSequence.current && !(cause instanceof DOMException && cause.name === 'AbortError')) setError(cause instanceof Error ? cause.message : 'Ошибка импорта')
     } finally {
@@ -624,7 +707,7 @@ function App() {
     if (file.name.toLowerCase().endsWith('.xlsx')) {
       const sequence = ++importSequence.current
       processingController.current?.abort()
-      setLoading(true); setError('')
+      setLoading(true); setError(''); setProcessingProgress(0)
       try {
         const { importExcelSheets } = await import('./core/importers')
         const sheets = await importExcelSheets(file)
@@ -646,7 +729,7 @@ function App() {
   const openGoogleSheet = async () => {
     const sequence = ++importSequence.current
     processingController.current?.abort()
-    setLoading(true); setError('')
+    setLoading(true); setError(''); setProcessingProgress(0)
     try {
       const { importGoogleSheets } = await import('./core/importers')
       const sheets = await importGoogleSheets(sheetUrl)
@@ -730,20 +813,21 @@ function App() {
         const group = config.dualAxis![side]
         return [side, { ...group, ...(group.axis ? { axis: { ...group.axis, yAxisTitle: group.axis.yAxisTitle === oldName ? clean : group.axis.yAxisTitle } } : {}) }]
       })) }
-      return { ...nextConfig, multiples: config.multiples ? { ...config.multiples, panels: config.multiples.panels.map((panel) => panel ? { ...panel, config: renameConfigFields(panel.config) } : null) } : undefined }
+      return { ...nextConfig, facetFilters: config.facetFilters?.map((filter) => filter.field === oldName ? { ...filter, field: clean } : filter), multiples: config.multiples ? { ...config.multiples, panels: config.multiples.panels.map((panel) => panel ? { ...panel, config: renameConfigFields(panel.config) } : null) } : undefined }
     }
     const nextConfig = renameConfigFields(config)
     commitTable(renamed, nextTypes, `Столбец «${oldName}» переименован`, nextConfig)
   }
 
   const chooseChart = (kind: ChartKind) => {
+    const table = chartTable
     const plugin = chartModule?.getChartPlugin(kind)
     if (!plugin) return
     setConfig((previous) => {
       if (previous.kind === kind) return previous
       const value = resetChartPresentation(previous)
       const connectedXField = numericColumns.includes(value.xField) ? value.xField : numericColumns.length >= 2 ? numericColumns[0] : types[value.xField] === 'date' ? value.xField : numericColumns[0] ?? value.xField
-      const targetXField = kind === 'connected-scatter' ? connectedXField : isMapChart(kind) ? inferMapRegionField(table, mapPresetForKind(kind)) : kind === 'seasonal-line' && types[value.xField] !== 'date' ? table.columns.find((column) => types[column] === 'date') ?? value.xField : value.xField
+      const targetXField = kind === 'connected-scatter' ? connectedXField : isMapChart(kind) ? inferMapRegionField(table, mapPresetForKind(kind)) : (kind === 'seasonal-line' || kind === 'calendar-heatmap') && types[value.xField] !== 'date' ? table.columns.find((column) => types[column] === 'date') ?? value.xField : value.xField
       const distributionKind = isDistributionKind(kind)
       const measures = distributionKind ? numericColumns : numericColumns.filter((column) => column !== targetXField)
       const preferred = value.preferredDataSelection ?? { xField: value.xField, yFields: value.yFields, seriesField: value.seriesField }
@@ -757,6 +841,8 @@ function App() {
         ? { ...chartModeDefaults(kind), xField: targetXField, yFields: preferred.seriesField ? preservedMeasures.slice(0, 1) : preservedMeasures.length >= 2 ? preservedMeasures : pair, yField: preservedMeasures[0], seriesField: preferred.seriesField && table.columns.includes(preferred.seriesField) ? preferred.seriesField : '', aggregation: 'sum' as const, yAxisScaleType: 'linear' as const, xAxisLabelRotate: 0 as const, xAxisLabelOverflow: 'wrap' as const }
         : kind === 'bump'
         ? { ...chartModeDefaults(kind), yFields: preferred.seriesField ? preservedMeasures.slice(0, 1) : preservedMeasures.length >= 2 ? preservedMeasures : pair, yField: preservedMeasures[0], seriesField: preferred.seriesField && table.columns.includes(preferred.seriesField) ? preferred.seriesField : '' }
+        : kind === 'calendar-heatmap'
+        ? { xField: targetXField, yFields: preservedMeasures.slice(0, 1), yField: preservedMeasures[0], seriesField: '', showXAxisLabels: true, showYAxisLabels: true }
         : kind === 'seasonal-line'
         ? { xField: targetXField, yFields: [preservedMeasures[0]], yField: preservedMeasures[0] }
         : kind === 'connected-scatter'
@@ -818,7 +904,7 @@ function App() {
     if (!selected.length) return
     setConfig((current) => rememberDataSelection(current, { ...current, yFields: selected, yField: selected[0], yAxisTitle: current.yAxisTitle === current.yField ? selected[0] : current.yAxisTitle }))
   }
-  const canVisit = (target: EditorStep) => target === 'source' || hasData
+  const canVisit = (target: EditorStep) => !loading && (target === 'source' || hasData)
   const updateElement = (values: Partial<ChartConfig['elementStyles'][string]>) => selectedElement && setConfig((current) => ({ ...current, elementStyles: { ...current.elementStyles, [selectedElement.key]: { ...current.elementStyles[selectedElement.key], ...values } } }))
   const updateSeries = (values: Partial<ChartConfig['seriesStyles'][string]>) => selectedSeries && setConfig((current) => ({ ...current, seriesStyles: { ...current.seriesStyles, [selectedSeries.name]: { ...current.seriesStyles[selectedSeries.name], ...values } } }))
   const copyElementStyle = () => selectedElement && setCopiedStyle({ kind: 'element', style: structuredClone(config.elementStyles[selectedElement.key] ?? {}) })
@@ -850,7 +936,7 @@ function App() {
   }
   const addDecoration = (type: ChartDecoration['type'], placement: AnnotationPlacement) => {
     const id = crypto.randomUUID(), canvasWidth = annotationCanvasWidth, canvasHeight = annotationCanvasHeight
-    const common = { id, type, x: placement.x, y: placement.y, color: type === 'area' ? '#1923e3' : '#4f4b59', opacity: type === 'area' ? .16 : 1, lineWidth: type === 'area' ? 0 : 2, lineType: 'solid' as const, endArrow: type === 'arrow', arrowPlacement: type === 'arrow' ? 'end' as const : 'none' as const, arrowHead: 'filled' as const }
+    const common = { id, type, x: placement.x, y: placement.y, color: defaultDecorationColor(type, config.canvasBackground), opacity: type === 'area' ? .16 : 1, lineWidth: type === 'area' ? 0 : 2, lineType: 'solid' as const, endArrow: type === 'arrow', arrowPlacement: type === 'arrow' ? 'end' as const : 'none' as const, arrowHead: 'filled' as const }
     let decoration: ChartDecoration = type === 'area' ? { ...common, width: Math.round(canvasWidth * .3), height: Math.round(canvasHeight * .22), fitToPlot: false, fitToPlotWidth: false }
       : type === 'horizontal-line' ? { ...common, width: Math.round(canvasWidth * .42), height: 0 }
       : type === 'vertical-line' ? { ...common, width: 0, height: Math.round(canvasHeight * .38) }
@@ -878,19 +964,54 @@ function App() {
   }
   const connectAnnotation = (annotation: ChartAnnotation) => {
     const id = crypto.randomUUID()
-    const decoration: ChartDecoration = { id, type: 'curved-line', x: annotation.x + annotation.width + 1, y: annotation.y + (annotation.fontSize * 1.35 + 6) / 2, width: 80, height: 80, color: annotation.fragments[0]?.color ?? '#4f4b59', opacity: 1, lineWidth: 1.5, lineType: 'solid', arrowPlacement: 'end', arrowHead: 'filled', startAnchor: { annotationId: annotation.id, side: 'auto' }, controlPoints: { first: { x: 50, y: 0 }, second: { x: 0, y: -50 } } }
+    const decoration: ChartDecoration = { id, type: 'curved-line', x: annotation.x + annotation.width + 1, y: annotation.y + (annotation.fontSize * 1.35 + 6) / 2, width: 80, height: 80, color: annotation.backgroundColor === 'transparent' && !annotation.fragments[0]?.backgroundColor ? annotation.fragments[0]?.color ?? defaultDecorationColor('curved-line', config.canvasBackground) : defaultDecorationColor('curved-line', config.canvasBackground), opacity: 1, lineWidth: 1.5, lineType: 'solid', arrowPlacement: 'end', arrowHead: 'filled', startAnchor: { annotationId: annotation.id, side: 'auto' }, controlPoints: { first: { x: 50, y: 0 }, second: { x: 0, y: -50 } } }
     setConfig((current) => ({ ...current, decorations: [...(current.decorations ?? []), decoration] }))
     chooseAnnotation('decoration', id)
-    if (valueLabels.length && !isCompositionChart(config.kind) && config.kind !== 'treemap' && config.kind !== 'heatmap') { setPickingDecorationEndpoint('end'); setPickingDecorationAnchor('data') }
+    if (valueLabels.length && !isCompositionChart(config.kind) && config.kind !== 'treemap' && config.kind !== 'heatmap' && config.kind !== 'calendar-heatmap') { setPickingDecorationEndpoint('end'); setPickingDecorationAnchor('data') }
   }
   const pickerSwatches = config.palette?.length ? config.palette : [config.color]
   const zoomPercent = `${Math.round(canvasZoom * 100)}%`
   const selectedElementStyle = selectedElement ? config.elementStyles[selectedElement.key] : undefined
-  const selectedElementColor = selectedElementStyle?.color
-    ?? (selectedElement?.color || undefined)
-    ?? (selectedElement ? chartModule?.chartElementColor(table, config, selectedElement.key) : undefined)
-    ?? (selectedElement ? chartModule?.getSeriesColor(config, selectedElement.seriesName, Math.max(0, chartSeries.findIndex((series) => series.name === selectedElement.seriesName))) : undefined)
+  const hasIndividualAppearance = Object.entries(selectedElementStyle ?? {}).some(([field, value]) => value !== undefined && !['label', 'showLabel', 'showName', 'showValue'].includes(field))
+  const selectedElementKey = selectedElement?.key
+  const resolvedElementColor = useMemo(() => selectedElementKey
+    ? chartModule?.chartElementColor(table, plotConfig, selectedElementKey)
+    : undefined, [chartModule, table, plotConfig, selectedElementKey])
+  const selectedSeriesIndex = selectedElement ? chartSeries.findIndex((series) => series.name === selectedElement.seriesName) : -1
+  const selectedElementColor = selectedElementStyle?.color ?? resolvedElementColor ?? selectedElement?.color
+    ?? (selectedElement ? chartModule?.getSeriesColor(config, selectedElement.seriesName, Math.max(0, selectedSeriesIndex)) : undefined)
     ?? config.color
+  const parentSeries = selectedElement && config.kind !== 'treemap' && config.kind !== 'sankey' && !isMapChart(config.kind) && chartPlugin?.settings.series.length
+    ? chartSeries[selectedSeriesIndex]
+    : undefined
+  const parentCategory = config.kind === 'treemap' && selectedElement && !selectedElement.key.startsWith('treemap-group:')
+    ? valueLabels.find((item) => item.key === `treemap-group:${selectedElement.seriesName}`)
+    : undefined
+  const openParent = parentSeries || parentCategory ? () => {
+    if (parentCategory) setSelectedElement(parentCategory)
+    else if (parentSeries) {
+      setSelectedElement(null)
+      setSelectedSeries({ name: parentSeries.name, color: 'color' in parentSeries && typeof parentSeries.color === 'string' ? parentSeries.color : chartModule?.getSeriesColor(config, parentSeries.name, selectedSeriesIndex) ?? config.color })
+    }
+    requestAnimationFrame(() => {
+      const editor = document.querySelector<HTMLElement>(parentCategory ? '.settings-panel .value-label-editor' : '.settings-panel .series-editor')
+      editor?.focus({ preventScroll: true })
+      editor?.scrollIntoView({ block: 'nearest' })
+    })
+  } : undefined
+  const hasParent = Boolean(parentSeries || parentCategory)
+  const canResetElement = hasParent ? hasIndividualAppearance : Object.values(selectedElementStyle ?? {}).some((value) => value !== undefined)
+  const resetElementAppearance = selectedElement && canResetElement ? () => {
+    setConfig((current) => {
+      const elementStyles = { ...current.elementStyles }
+      const { label, showLabel, showName, showValue } = elementStyles[selectedElement.key] ?? {}
+      const labelSettings = { label, showLabel, showName, showValue }
+      if (hasParent && Object.values(labelSettings).some((value) => value !== undefined)) elementStyles[selectedElement.key] = labelSettings
+      else delete elementStyles[selectedElement.key]
+      return { ...current, elementStyles }
+    })
+  } : undefined
+  const resetElementLabel = parentSeries ? 'Вернуть стиль ряда' : parentCategory ? 'Вернуть стиль категории' : 'Сбросить настройки элемента'
   const selectedElementLabelShown = selectedElementStyle?.showLabel ?? (isMapChart(config.kind) ? Boolean((config.mapShowNames ?? isTileMapChart(config.kind)) || config.showValues) : isScatterChart(config.kind) ? config.scatterShowLabels ?? config.showValues : isDistributionKind(config.kind) ? config.distributionShowLabels ?? false : config.kind === 'slope' ? config.slopeShowValues ?? true : config.showValues)
   const selectedElementLabelPosition = selectedElementStyle?.labelPosition ?? (isScatterChart(config.kind) ? config.scatterLabelPosition ?? 'right' : isDistributionKind(config.kind) ? config.distributionLabelPosition ?? ((config.distributionOrientation ?? 'horizontal') === 'horizontal' ? 'right' : 'top') : isLineLikeChart(selectionConfig.kind) && selectionConfig.valueLabelPosition === 'bottom' ? 'bottom' : 'top')
 
@@ -898,28 +1019,32 @@ function App() {
     try {
       setError('')
       const handle = multiplesMode ? multiplesRef.current : chartRef.current
-      if (format === 'svg') await handle?.exportSvg(options); else await handle?.exportPng(options)
+      if (!handle) throw new Error('График ещё не готов к экспорту. Дождитесь завершения отрисовки.')
+      if (format === 'svg') await handle.exportSvg(options); else await handle.exportPng(options)
     } catch (cause) { setError(cause instanceof Error ? cause.message : 'Ошибка экспорта') }
   }
-  const renderCanvas = (panelConfig: ChartConfig, ref: Ref<ChartCanvasHandle>, active: boolean) => <ChartCanvas key={projectRevision} directLabelControlsHost={active ? directLabelControlsHost : null} onDirectLabelPositionsChange={active ? (directLabelPositions) => setConfig((current) => ({ ...current, directLabelPositions })) : undefined} onDecorationLayout={active ? updateDecorationLayouts : undefined} pickingDecorationText={active && pickingDecorationAnchor === 'text'} onDecorationAnchorRequest={(kind, endpoint) => { setPickingDecorationEndpoint(endpoint ?? (kind === 'text' ? 'start' : 'end')); setPickingDecorationAnchor(kind) }} onDecorationTextPick={(annotationId, position) => { const decoration = decorationLayouts.find((item) => item.id === selectedDecoration); if (decoration) updateDecoration({ ...decoration, type: decoration.type === 'horizontal-line' || decoration.type === 'vertical-line' ? 'line' : decoration.type, [pickingDecorationEndpoint === 'start' ? 'startAnchor' : 'endAnchor']: { annotationId, position, side: 'auto' } }); setPickingDecorationAnchor(null) }} pickingDecorationPoint={active && pickingDecorationAnchor === 'data'} onDecorationPointCancel={() => setPickingDecorationAnchor(null)} onDecorationPointPick={(elementKey) => { const decoration = decorationLayouts.find((item) => item.id === selectedDecoration); if (decoration) updateDecoration({ ...decoration, type: decoration.type === 'horizontal-line' || decoration.type === 'vertical-line' ? 'line' : decoration.type, [pickingDecorationEndpoint === 'start' ? 'startAnchor' : 'endAnchor']: { elementKey } }); setPickingDecorationAnchor(null) }} annotationTool={active ? annotationTool : null} onAnnotationPlace={placeAnnotation} onAnnotationCancel={() => setAnnotationTool(null)} ref={ref} table={table} config={panelConfig} disableViewGestures={multiplesMode} viewZoom={multiplesMode ? 1 : canvasZoom} selectedSettingsSection={active ? selectedSettingsSection : null} onSettingsFocus={focusSettings} onClearSettingsFocus={() => setSelectedSettingsSection(null)} onTextStyleChange={(field, style) => setConfig((current) => { const key = `${field}Text` as 'titleText' | 'subtitleText' | 'noteText' | 'sourceText'; return { ...current, [key]: { ...current[key], ...style } } })} onRichTextChange={(field, html, text) => setConfig((current) => ({ ...current, [field]: text, [`${field}Html`]: html }))} onCategoryLabelChange={(axis, category, text) => setConfig((current) => ({ ...current, categoryLabelOverrides: { ...current.categoryLabelOverrides, [axis]: { ...current.categoryLabelOverrides?.[axis], [category]: text } } }))} onTreemapMove={moveTreemapElement} selectedSeriesName={active ? selectedSeries?.name : undefined} selectedElementKey={active ? selectedElement?.key : undefined} selectedElementTarget={active ? selectedElement?.target : undefined} selectedAnnotationId={active ? selectedAnnotation : null} selectedDecorationId={active ? selectedDecoration : null} onDecorationChange={updateDecoration} onSeriesSelect={(selection) => { dismissCanvasHint(); setSettingsCategory('chart'); setSelectedSeries(selection); setSelectedElement(config.kind === 'treemap' ? { key: `treemap-group:${selection.name}`, seriesName: selection.name, category: selection.name, value: '', color: selection.color, target: 'value-label' } : null); setSelectedAnnotation(null); setSelectedDecoration(null) }} onSelect={(selection) => { dismissCanvasHint(); setSettingsCategory('chart'); const resolved = valueLabels.find((item) => item.key === selection.key); setSelectedElement({ ...resolved, ...selection, target: selection.target ?? 'element' }); setSelectedAnnotation(null); setSelectedDecoration(null) }} onAnnotationSelect={(id) => { dismissCanvasHint(); setSettingsCategory('annotations'); setSelectedAnnotation(id); setSelectedSettingsSection(null); setSelectedDecoration(null); setSelectedElement(null); setSelectedSeries(null) }} onAnnotationChange={(changed) => setConfig((current) => ({ ...current, annotations: current.annotations.map((item) => item.id === changed.id ? changed : item) }))} onAnnotationDuplicate={duplicateAnnotation} onAnnotationDelete={(id) => { setConfig((current) => ({ ...current, annotations: current.annotations.filter((item) => item.id !== id), decorations: current.decorations?.map((item) => detachDecorationText(item, id, decorationLayouts.find((layout) => layout.id === item.id))) })); setSelectedAnnotation(null) }}/>
+  const renderCanvas = (panelConfig: ChartConfig, ref: Ref<ChartCanvasHandle>, active: boolean) => <ChartCanvas onTextSelectionChange={active ? setSelectedCanvasTextTarget : undefined} textScope={canvasTextScope} onTextScopeChange={setCanvasTextScope} key={projectRevision} directLabelControlsHost={active ? directLabelControlsHost : null} onDirectLabelPositionsChange={active ? (directLabelPositions) => setConfig((current) => ({ ...current, directLabelPositions })) : undefined} onDecorationLayout={active ? updateDecorationLayouts : undefined} pickingDecorationText={active && pickingDecorationAnchor === 'text'} onDecorationAnchorRequest={(kind, endpoint) => { setPickingDecorationEndpoint(endpoint ?? (kind === 'text' ? 'start' : 'end')); setPickingDecorationAnchor(kind) }} onDecorationTextPick={(annotationId, position) => { const decoration = decorationLayouts.find((item) => item.id === selectedDecoration); if (decoration) updateDecoration({ ...decoration, type: decoration.type === 'horizontal-line' || decoration.type === 'vertical-line' ? 'line' : decoration.type, [pickingDecorationEndpoint === 'start' ? 'startAnchor' : 'endAnchor']: { annotationId, position, side: 'auto' } }); setPickingDecorationAnchor(null) }} pickingDecorationPoint={active && pickingDecorationAnchor === 'data'} onDecorationPointCancel={() => setPickingDecorationAnchor(null)} onDecorationPointPick={(elementKey) => { const decoration = decorationLayouts.find((item) => item.id === selectedDecoration); if (decoration) updateDecoration({ ...decoration, type: decoration.type === 'horizontal-line' || decoration.type === 'vertical-line' ? 'line' : decoration.type, [pickingDecorationEndpoint === 'start' ? 'startAnchor' : 'endAnchor']: { elementKey } }); setPickingDecorationAnchor(null) }} annotationTool={active ? annotationTool : null} onAnnotationPlace={placeAnnotation} onAnnotationCancel={() => setAnnotationTool(null)} ref={ref} table={table} config={panelConfig} disableViewGestures={multiplesMode} embedded={multiplesMode} viewZoom={multiplesMode ? 1 : canvasZoom} selectedSettingsSection={active ? selectedSettingsSection : null} onConfigChange={active ? (next) => setConfig((current) => mergeCanvasTextChanges(panelConfig, next, current)) : undefined} onSettingsFocus={focusSettings} onClearSettingsFocus={() => setSelectedSettingsSection(null)} onTextStyleChange={(field, style) => setConfig((current) => { const key = `${field}Text` as 'titleText' | 'subtitleText' | 'noteText' | 'sourceText'; return updateChartTextStyle(current, key, style) })} onRichTextChange={(field, html, text) => setConfig((current) => updateChartTextContent(current, field as 'title' | 'subtitle' | 'note' | 'source', text, html))} onCategoryLabelChange={(axis, category, text) => setConfig((current) => ({ ...current, categoryLabelOverrides: { ...current.categoryLabelOverrides, [axis]: { ...current.categoryLabelOverrides?.[axis], [category]: text } } }))} onTreemapMove={moveTreemapElement} selectedSeriesName={active ? selectedSeries?.name : undefined} selectedElementKey={active ? selectedElement?.key : undefined} selectedElementTarget={active ? selectedElement?.target : undefined} selectedAnnotationId={active ? selectedAnnotation : null} selectedDecorationId={active ? selectedDecoration : null} onDecorationChange={updateDecoration} onSeriesSelect={(selection) => { dismissCanvasHint(); setSelectedSettingsSection(null); setSettingsCategory('chart'); setSelectedSeries(selection); setSelectedElement(config.kind === 'treemap' ? { key: `treemap-group:${selection.name}`, seriesName: selection.name, category: selection.name, value: '', color: selection.color, target: 'value-label' } : null); setSelectedAnnotation(null); setSelectedDecoration(null) }} onSelect={(selection) => { dismissCanvasHint(); setSelectedSettingsSection(null); setSettingsCategory('chart'); const resolved = valueLabels.find((item) => item.key === selection.key); setSelectedElement({ ...resolved, ...selection, target: selection.target ?? 'element' }); setSelectedAnnotation(null); setSelectedDecoration(null) }} onAnnotationSelect={(id) => { if (!id) { clearCanvasSelection(); return } dismissCanvasHint(); setSettingsCategory('annotations'); setSelectedAnnotation(id); setSelectedSettingsSection(null); setSelectedDecoration(null); setSelectedElement(null); setSelectedSeries(null) }} onAnnotationChange={(changed) => setConfig((current) => ({ ...current, annotations: current.annotations.map((item) => item.id === changed.id ? changed : item) }))} onAnnotationDuplicate={duplicateAnnotation} onAnnotationDelete={(id) => { setConfig((current) => ({ ...current, annotations: current.annotations.filter((item) => item.id !== id), decorations: current.decorations?.map((item) => detachDecorationText(item, id, decorationLayouts.find((layout) => layout.id === item.id))) })); setSelectedAnnotation(null) }}/>
 
   const editorHeader = <EditorHeader projectName={hasData ? project?.name ?? table.name : 'Новый проект'} projectMeta={hasData ? `${table.rows.length.toLocaleString('ru-RU')} строк · ${autosave.status}` : 'не сохранён'} canSave={hasData} busy={loading || !autosave.ready} saveStatus={autosave.status} onSaveProject={saveProjectFile} onProjectLibrary={() => { void autosave.preserveCurrent().then(() => navigate('/projects')).catch(() => setProjectError('Не удалось сохранить проект. Скачайте файл проекта перед переходом.')) }} onNewProject={() => { void newProject() }} onOpenProject={(file) => { void openProjectFile(file) }} canExport={step === 'design' && (!multiplesMode || !!documentConfig.multiples?.panels.some(Boolean))} onExportSvg={(options) => { void exportCanvas('svg', options) }} onExportPng={(options) => { void exportCanvas('png', options) }}/>
   if (!autosave.ready) return <div className="app-shell">{editorHeader}<main className="source-step"><p role="status">Восстанавливаем проект…</p></main></div>
   return (
-    <div className={`app-shell${step === 'data' ? ' app-shell--data' : ''}`}>
+    <RichTextSelectionContext value={richTextContext}><div className={`app-shell${step === 'data' ? ' app-shell--data' : ''}`}>
       {editorHeader}
       {(projectError || autosave.error) && <p className="project-error" role="alert">{projectError || autosave.error}</p>}
       <EditorStepper step={step} canVisit={canVisit} onChange={(next) => { clearCanvasSelection(); setStep(next) }}/>{error && (step === 'chart' || step === 'design') && <p className="source-error" role="alert">{error}</p>}
 
       {step === 'source' && <main className={`source-step${fileDragging ? ' file-dragging' : ''}`} aria-busy={loading}>
-        <div className="step-heading"><h1>Добавьте данные</h1><p>Перетащите файл на страницу или подключите публичную таблицу Google Sheets.</p></div>
+        <div className="step-heading"><h1>Добавьте данные</h1><p>{hasData ? 'Загрузите файл или подключите Google Sheets, чтобы создать отдельный проект. Текущий проект останется в «Моих проектах».' : 'Перетащите файл на страницу или подключите публичную таблицу Google Sheets.'}</p></div>
         <div className="source-grid">
           <label className="source-card upload-card">{(fileDragging || fileDropBurst) && <div className="file-drop-effect" aria-hidden="true"><HeroSymbolTrail fileDrop initialPoint={fileDragOrigin.current}/></div>}<input type="file" accept=".csv,.xlsx,.parquet,.viiiz" disabled={loading} onChange={(event) => { const file = event.target.files?.[0]; if (file) openFile(file); event.target.value = '' }} /><span className="source-icon"><FileUp size={22}/></span><strong aria-live="polite">{loading ? 'Читаем данные…' : fileDragging ? 'Отпустите файл для загрузки' : 'Загрузить файл'}</strong><p>CSV, XLSX, Parquet или проект .viiiz</p><span className="source-card-action">{loading ? 'Подождите…' : 'Выбрать с компьютера'}</span></label>
           <div className="source-card sheet-card"><span className="source-icon sheets"><Sheet size={21}/></span><strong>Google Sheets</strong><p>Вставьте ссылку на таблицу с доступом для просмотра</p><div className="source-sheet-form"><input className="text-input" aria-label="Ссылка на Google Sheets" value={sheetUrl} disabled={loading} onChange={(event) => setSheetUrl(event.target.value)} placeholder="https://docs.google.com/spreadsheets/…"/><button className="button primary" disabled={!sheetUrl || loading} onClick={openGoogleSheet}>Подключить</button></div></div>
         </div>
         {error && <p className="source-error" role="alert"><CircleAlert size={16}/>{error}</p>}
-        {loading && <div className="processing-progress"><div><span>Обработка данных</span><b>{processingProgress}%</b></div><progress max="100" value={processingProgress}/><button onClick={() => processingController.current?.abort()}>Отменить</button></div>}
-        <div className="source-examples"><span>Примеры</span><div className="demo-links"><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(aiComputeScatterDemoTable), 'scatter', createAiComputeScatterDemoConfig())}>{aiComputeScatterDemoTable.name}</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(zywooDemoTable), 'marimekko', createZywooDemoConfig())}>Арсенал ZywOo</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(keyRateDemoTable), 'step-line', createTimeSeriesDemoConfig('step-line'))}>Ключевая ставка Банка России</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(usInflationDemoTable), 'line', createTimeSeriesDemoConfig('line'))}>Инфляция в США</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(perthClimateDemoTable), 'dual-axis', createPerthClimateDemoConfig())}>{perthClimateDemoTable.name}</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(demoTable))}>Временной ряд</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(categoricalDemoTable))}>Топ стран</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(dumbbellDemoTable))}>До → после</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(distributionDemoTable), 'boxplot')}>Распределения</button>{mapChartPresets.filter((preset) => preset.kind !== 'tilemap-world').map((preset) => <button key={preset.kind} className="demo-link" disabled={loading} onClick={() => preset.kind === 'map-russia' ? run(() => Promise.resolve(russiaTurnoutDemoTable), preset.kind, createRussiaTurnoutDemoConfig()) : preset.kind === 'map-usa' ? run(() => Promise.resolve(usBornInSameStateDemoTable), preset.kind, createUsBornInSameStateDemoConfig()) : preset.kind === 'map-europe' ? run(() => Promise.resolve(putinVisitsEuropeDemoTable), preset.kind, createPutinVisitsEuropeDemoConfig()) : preset.kind === 'map-world' ? run(() => Promise.resolve(lifeExpectancyDemoTable), preset.kind, createLifeExpectancyDemoConfig(preset.kind)) : run(() => Promise.resolve(mapDemoTables[preset.id]), preset.kind)}>{preset.kind === 'map-russia' ? russiaTurnoutDemoTable.name : preset.kind === 'map-usa' ? usBornInSameStateDemoTable.name : preset.kind === 'map-europe' ? putinVisitsEuropeDemoTable.name : preset.kind === 'map-world' ? 'Продолжительность жизни' : preset.label}</button>)}<button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(f1ConstructorsDemoTable), 'bump', createF1ConstructorsDemoConfig())}>{f1ConstructorsDemoTable.name}</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(sankeyDemoTable), 'sankey', createTrumpSankeyDemoConfig())}>Трамп · Санкей</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(streamGraphDemoTable), 'stream-graph', createStreamGraphDemoConfig())}>{streamGraphDemoTable.name}</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(entrepreneurshipDifficultiesDemoTable), 'treemap')}>Трудности бизнеса</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(respondentGroupsDemoTable), undefined, createRespondentGroupsDemoConfig())}>Группы респондентов</button></div></div>
+        {loading && <div className="processing-progress"><div><span>{processingProgress === 100 ? 'Создаём проект' : 'Обработка данных'}</span><b>{processingProgress}%</b></div><progress max="100" value={processingProgress}/><button disabled={processingProgress === 0 || processingProgress === 100} onClick={() => processingController.current?.abort()}>Отменить</button></div>}
+        <div className="source-examples"><span>Примеры</span><div className="demo-links"><button className="demo-link" disabled={loading} onClick={() => run(async () => (await import('./features/editor/model/era5RidgelineDemo')).createEra5RidgelineDemo(), 'ridgeline')}>Температура Земли по дням</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(usMeaslesDemoTable), 'heatmap', createUsMeaslesDemoConfig())}>{usMeaslesDemoTable.name}</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(aiComputeScatterDemoTable), 'scatter', createAiComputeScatterDemoConfig())}>{aiComputeScatterDemoTable.name}</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(zywooDemoTable), 'marimekko', createZywooDemoConfig())}>Арсенал ZywOo</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(keyRateDemoTable), 'step-line', createTimeSeriesDemoConfig('step-line'))}>Ключевая ставка Банка России</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(usInflationDemoTable), 'line', createTimeSeriesDemoConfig('line'))}>Инфляция в США</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(perthClimateDemoTable), 'dual-axis', createPerthClimateDemoConfig())}>{perthClimateDemoTable.name}</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(demoTable))}>Временной ряд</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(categoricalDemoTable))}>Топ стран</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(dumbbellDemoTable))}>До → после</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(distributionDemoTable), 'boxplot')}>Распределения</button>{mapChartPresets.filter((preset) => preset.kind !== 'tilemap-world').map((preset) => <button key={preset.kind} className="demo-link" disabled={loading} onClick={() => preset.kind === 'map-russia' ? run(() => Promise.resolve(russiaTurnoutDemoTable), preset.kind, createRussiaTurnoutDemoConfig()) : preset.kind === 'map-usa' ? run(() => Promise.resolve(usBornInSameStateDemoTable), preset.kind, createUsBornInSameStateDemoConfig()) : preset.kind === 'map-europe' ? run(() => Promise.resolve(putinVisitsEuropeDemoTable), preset.kind, createPutinVisitsEuropeDemoConfig()) : preset.kind === 'map-world' ? run(() => Promise.resolve(lifeExpectancyDemoTable), preset.kind, createLifeExpectancyDemoConfig(preset.kind)) : run(() => Promise.resolve(mapDemoTables[preset.id]), preset.kind)}>{preset.kind === 'map-russia' ? russiaTurnoutDemoTable.name : preset.kind === 'map-usa' ? usBornInSameStateDemoTable.name : preset.kind === 'map-europe' ? putinVisitsEuropeDemoTable.name : preset.kind === 'map-world' ? 'Продолжительность жизни' : preset.label}</button>)}<button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(f1ConstructorsDemoTable), 'bump', createF1ConstructorsDemoConfig())}>{f1ConstructorsDemoTable.name}</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(sankeyDemoTable), 'sankey', createTrumpSankeyDemoConfig())}>Трамп · Санкей</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(streamGraphDemoTable), 'stream-graph', createStreamGraphDemoConfig())}>{streamGraphDemoTable.name}</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(entrepreneurshipDifficultiesDemoTable), 'treemap')}>Трудности бизнеса</button><button className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(respondentGroupsDemoTable), undefined, createRespondentGroupsDemoConfig())}>Группы респондентов</button></div></div>
+        <div className="source-examples"><span>Примеры сеток</span><div className="demo-links">
+          {gridExamples.map(({ table, createConfig }) => <button key={table.name} className="demo-link" disabled={loading} onClick={() => run(() => Promise.resolve(table), undefined, createConfig())}>{table.name}</button>)}
+        </div></div>
       </main>}
 
       {step === 'data' && <main className="data-step">
@@ -928,51 +1053,55 @@ function App() {
         <div className="history-toolbar"><div><button aria-label="Отменить" disabled={!past.length} onClick={undo} title="Отменить"><RotateCcw size={15}/></button><button aria-label="Повторить" disabled={!future.length} onClick={redo} title="Повторить"><RotateCw size={15}/></button></div><button className="transform-open" onClick={() => setShowTransformDialog({})}><SlidersHorizontal size={14}/>Преобразовать данные</button><details><summary><History size={14}/>История <b>{past.length}</b></summary><div>{past.length ? [...past].reverse().map((entry, index) => <div className="history-entry" key={`${entry.time}-${index}`}><span>{entry.label}</span><time>{new Date(entry.time).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</time></div>) : <p>Изменений пока нет</p>}</div></details>{past.length > 0 && <span className="history-current">{past.at(-1)?.label}</span>}</div>
         <DataReview onTransform={(column, operation) => setShowTransformDialog({ column, operation })} table={table} types={types} issues={issues} onRename={changeName} onType={changeType} onConfigureDate={setDateFormatColumn} onEditCell={(row, column, value) => commitTable(editCell(table, row, column, value, types[column]), types, `Изменена ячейка ${column}, строка ${row + 1}`)} onRemoveDuplicates={() => commitTable(removeDuplicateRows(table), types, 'Удалены точные дубликаты')} onDeleteRows={(indices) => commitTable(removeRows(table, indices), types, `Удалено строк: ${indices.length}`)} onDeleteColumns={(columns) => { const next = removeColumns(table, columns); const nextTypes = Object.fromEntries(Object.entries(types).filter(([column]) => next.columns.includes(column))); commitTable(next, nextTypes, `Удалено столбцов: ${columns.length}`, reconcileChartConfig(next, nextTypes)) }} onTranspose={() => { const next = transposeTable(table); const nextTypes = inferTypes(next); commitTable(next, nextTypes, 'Таблица транспонирована', reconcileChartConfig(next, nextTypes)) }}/>
         </div>
-        <div className="step-footer"><button className="button" onClick={() => setStep('source')}>← Другой источник</button><button className="button primary" onPointerEnter={() => { void preloadChartEditor() }} onFocus={() => { void preloadChartEditor() }} onClick={() => setStep('chart')}>Выбрать график →</button></div>
+        <div className="step-footer"><button className="button" onClick={() => setStep('source')}><ArrowLeft size={15} aria-hidden="true"/>Другой источник</button><button className="button primary" onPointerEnter={() => { void preloadChartEditor() }} onFocus={() => { void preloadChartEditor() }} onClick={() => setStep('chart')}>Выбрать график<ArrowRight size={15} aria-hidden="true"/></button></div>
       </main>}
       <Suspense fallback={<div className="dialog-backdrop" aria-busy="true" aria-label="Подготовка окна"><div className="dialog-skeleton"><span/><span/><span/><span/></div></div>}>
+        {showGridBuilder && <MultiplesFromDataDialog table={table} types={types} config={documentConfig} onCreate={generateGrid} onClose={() => setShowGridBuilder(false)}/>}
         {dateFormatColumn && <DateFormatDialog table={table} column={dateFormatColumn} onClose={() => setDateFormatColumn(null)} onApply={(next) => { commitTable(next, { ...types, [dateFormatColumn]: 'date' }, `Настроен формат «${dateFormatColumn}»`); setDateFormatColumn(null) }}/>}
         {excelWorkbook && <ExcelSheetDialog fileName={excelWorkbook.fileName} sheets={excelWorkbook.sheets} source={excelWorkbook.source} onClose={() => setExcelWorkbook(null)} onSelect={(selected) => { setExcelWorkbook(null); run(() => Promise.resolve(selected)) }}/>}
         {showTransformDialog && <DataTransformDialog initialColumn={showTransformDialog.column} initialOperation={showTransformDialog.operation} table={table} types={types} onClose={() => setShowTransformDialog(null)} onApply={(next, label) => { const inferred = inferTypes(next); const nextTypes = Object.fromEntries(next.columns.map((column) => [column, types[column] ?? inferred[column]])); commitTable(next, nextTypes, label, reconcileChartConfig(next, nextTypes)); setShowTransformDialog(null) }}/>}
       </Suspense>
 
-      {(step === 'chart' || step === 'design') && !chartPlugin && <main className={`chart-workspace step-${step} editor-workspace-skeleton`} aria-busy="true" aria-label="Подготовка редактора графика"><aside><span/><span/><span/><span/><span/></aside><section className="stage"><div className="paper"><div className="chart-canvas chart-skeleton"><span/><span/><span/><span/></div></div></section></main>}
+      {(step === 'chart' || step === 'design') && !chartPlugin && <main className={`chart-workspace step-${step} editor-workspace-skeleton`} aria-busy="true" aria-label="Подготовка редактора графика"><aside><span/><span/><span/><span/><span/></aside><section className="stage" onClick={(event) => {
+          if (!event.defaultPrevented && event.target instanceof Element && event.target.matches('.stage,.paper-frame,.canvas-paper')) { if (multiplesMode) selectPanel(null); else clearCanvasSelection() }
+        }}><div className="paper"><div className="chart-canvas chart-skeleton"><span/><span/><span/><span/></div></div></section></main>}
       {(step === 'chart' || step === 'design') && chartPlugin && <main className={`chart-workspace step-${step}${multiplesMode ? ' has-multiples' : ''}`}>
-        {step === 'chart' && (multiplesMode ? <div className="multiples-picker-shell">{modeControls}{graphControls}{activePanel ? <ChartTypePicker table={table} numericColumns={numericColumns} config={config} onChange={(action) => setConfig((current) => rememberDataSelection(current, typeof action === 'function' ? action(current) : action))} onToggleField={toggleYField} onChooseChart={chooseChart}/> : <div className="multiples-instructions"><h2>Соберите композицию</h2><p>Нажмите на свободную ячейку или добавьте график из списка. Для каждого графика можно назначить свои данные и тип.</p><small>Все графики используют загруженную таблицу. Расположение и общие шкалы настраиваются на этапе оформления.</small></div>}</div> : <ChartTypePicker header={modeControls} table={table} numericColumns={numericColumns} config={config} onChange={(action) => setConfig((current) => rememberDataSelection(current, typeof action === 'function' ? action(current) : action))} onToggleField={toggleYField} onChooseChart={chooseChart}/>)}
+        {step === 'chart' && (multiplesMode ? <div className="multiples-picker-shell">{modeControls}{graphControls}{activePanel ? <ChartTypePicker table={chartTable} numericColumns={numericColumns} config={config} onChange={(action) => setConfig((current) => rememberDataSelection(current, typeof action === 'function' ? action(current) : action))} onToggleField={toggleYField} onChooseChart={chooseChart}/> : <div className="multiples-instructions"><h2>Соберите композицию</h2><p>Нажмите на свободную ячейку или добавьте график из списка. Для каждого графика можно назначить свои данные и тип.</p><small>Все графики используют загруженную таблицу. Расположение и общие шкалы настраиваются на этапе оформления.</small></div>}</div> : <ChartTypePicker header={modeControls} table={chartTable} numericColumns={numericColumns} config={config} onChange={(action) => setConfig((current) => rememberDataSelection(current, typeof action === 'function' ? action(current) : action))} onToggleField={toggleYField} onChooseChart={chooseChart}/>)}
 
-        <section className="stage"><div className="stage-toolbar"><span>{step === 'chart' ? 'Предпросмотр графика' : `${config.canvasWidth ?? 1000} × ${config.canvasHeight ?? 563} px`}</span></div><div className="canvas-floating-menu" aria-label="Управление холстом"><button type="button" disabled={canvasZoom <= .5} onClick={() => changeCanvasZoom(canvasZoom - .1)} title="Уменьшить масштаб" aria-label="Уменьшить масштаб" data-tip="Уменьшить"><Minus size={14}/></button><span className="canvas-zoom-value">{zoomPercent}</span><button type="button" disabled={canvasZoom >= 2} onClick={() => changeCanvasZoom(canvasZoom + .1)} title="Увеличить масштаб" aria-label="Увеличить масштаб" data-tip="Увеличить"><Plus size={14}/></button><span className="canvas-action-divider"/><button type="button" disabled={!designPast.length} onClick={undoDesign} title="Отменить (Ctrl/⌘ Z)" aria-label="Отменить" data-tip="Отменить"><RotateCcw size={13}/></button><button type="button" disabled={!designFuture.length} onClick={redoDesign} title="Повторить (Ctrl/⌘ Shift Z)" aria-label="Повторить"><RotateCw size={13}/></button><button type="button" className="clear-selection-button" disabled={!selectedElement && !selectedSeries && !selectedAnnotation && !selectedDecoration && !selectedSettingsSection} onClick={clearCanvasSelection} title="Снять выделение" aria-label="Снять выделение" data-tip="Снять выделение"><CircleX size={13}/></button></div><div className="paper-frame"><div className="paper canvas-paper"><Suspense fallback={<div className="chart-canvas chart-skeleton" aria-busy="true" aria-label="Подготовка графика"><span/><span/><span/><span/></div>}>{multiplesMode && documentConfig.multiples ? <MultiplesCanvas onResize={step === 'design' ? (values) => updateMultiples((current) => ({ ...current, ...values })) : undefined} selectedText={!activePanel && (selectedSettingsSection === 'title' || selectedSettingsSection === 'subtitle' || selectedSettingsSection === 'note' || selectedSettingsSection === 'source') ? selectedSettingsSection : null} onTextSelect={(field) => { selectPanel(null); setSettingsCategory('text'); setSelectedSettingsSection(field) }} onTextChange={(values) => setDocumentConfig((current) => ({ ...current, ...values }))} onPanelSizeChange={updatePanelCanvasSize} ref={multiplesRef} table={table} config={documentConfig} selected={activePanel ? selectedPanel : null} zoom={canvasZoom} onSelect={selectPanel} onAdd={addPanel} renderPanel={renderCanvas}/> : renderCanvas(config, chartRef, true)}</Suspense></div></div>{step === 'design' && !multiplesMode && showCanvasHint && <p className="stage-hint"><span>{config.kind === 'treemap' ? 'Один клик выбирает категорию · повторный — блок' : 'Нажмите на элемент графика, чтобы настроить его отдельно'}</span><button type="button" onClick={dismissCanvasHint} aria-label="Больше не показывать подсказку">×</button></p>}{step === 'chart' && <div className="chart-preview-actions"><div><small>Выбранный тип</small><strong>{multiplesMode ? `${documentConfig.multiples?.panels.filter(Boolean).length ?? 0} графиков в композиции` : chartPlugin.label}</strong></div><button type="button" className="button primary" disabled={multiplesMode && !documentConfig.multiples?.panels.some(Boolean)} onClick={openDesign}>Настроить оформление →</button></div>}</section>
+        <section className="stage" onClick={(event) => {
+          if (!event.defaultPrevented && event.target instanceof Element && event.target.matches('.stage,.paper-frame,.canvas-paper')) { if (multiplesMode) selectPanel(null); else clearCanvasSelection() }
+        }}><div className="stage-toolbar"><span>{step === 'chart' ? 'Предпросмотр графика' : `${config.canvasWidth ?? 1000} × ${config.canvasHeight ?? 563} px`}</span></div><div className="canvas-floating-menu" aria-label="Управление холстом"><button type="button" disabled={canvasZoom <= .5} onClick={() => changeCanvasZoom(canvasZoom - .1)} title="Уменьшить масштаб" aria-label="Уменьшить масштаб" data-tip="Уменьшить"><Minus size={14}/></button><span className="canvas-zoom-value">{zoomPercent}</span><button type="button" disabled={canvasZoom >= 2} onClick={() => changeCanvasZoom(canvasZoom + .1)} title="Увеличить масштаб" aria-label="Увеличить масштаб" data-tip="Увеличить"><Plus size={14}/></button><span className="canvas-action-divider"/><button type="button" disabled={!designPast.length} onClick={undoDesign} title="Отменить (Ctrl/⌘ Z)" aria-label="Отменить" data-tip="Отменить"><RotateCcw size={13}/></button><button type="button" disabled={!designFuture.length} onClick={redoDesign} title="Повторить (Ctrl/⌘ Shift Z)" aria-label="Повторить"><RotateCw size={13}/></button><button type="button" className="clear-selection-button" disabled={!selectedElement && !selectedSeries && !selectedAnnotation && !selectedDecoration && !selectedSettingsSection} onClick={clearCanvasSelection} title="Снять выделение" aria-label="Снять выделение" data-tip="Снять выделение"><CircleX size={13}/></button></div><div className="paper-frame"><div className="paper canvas-paper"><Suspense fallback={<div className="chart-canvas chart-skeleton" aria-busy="true" aria-label="Подготовка графика"><span/><span/><span/><span/></div>}>{multiplesMode && documentConfig.multiples ? <MultiplesCanvas onResize={step === 'design' ? (values) => updateMultiples((current) => ({ ...current, ...values })) : undefined} selectedText={!activePanel && (selectedSettingsSection === 'title' || selectedSettingsSection === 'subtitle' || selectedSettingsSection === 'note' || selectedSettingsSection === 'source') ? selectedSettingsSection : null} onTextSelect={(field) => { selectPanel(null); setSettingsCategory('text'); setSelectedSettingsSection(field) }} onTextChange={(values) => setDocumentConfig((current) => ({ ...current, ...values }))} onPanelSizeChange={updatePanelCanvasSize} onObjectLayoutsReady={rememberObjectLayouts} ref={multiplesRef} table={table} config={documentConfig} selected={activePanel ? selectedPanel : null} zoom={canvasZoom} onSelect={selectPanel} onAdd={addPanel} renderPanel={renderCanvas}/> : renderCanvas(config, chartRef, true)}</Suspense></div></div>{step === 'design' && !multiplesMode && <p className="stage-hint" aria-hidden={!showCanvasHint} style={{ visibility: showCanvasHint ? undefined : 'hidden' }}><span>{config.kind === 'treemap' ? 'Один клик выбирает категорию · повторный — блок' : 'Нажмите на элемент графика, чтобы настроить его отдельно'}</span><button type="button" onClick={dismissCanvasHint} aria-label="Больше не показывать подсказку">×</button></p>}{step === 'chart' && <div className="chart-preview-actions"><div><small>Выбранный тип</small><strong>{multiplesMode ? `${documentConfig.multiples?.panels.filter(Boolean).length ?? 0} графиков в композиции` : chartPlugin.label}</strong></div><button type="button" className="button primary" disabled={multiplesMode && !documentConfig.multiples?.panels.some(Boolean)} onClick={openDesign}>Настроить оформление<ArrowRight size={15} aria-hidden="true"/></button></div>}</section>
 
-        {step === 'design' && <aside className="settings-panel">{designScopeControls}<div className="panel-title"><h2>Оформление</h2><p>{multiplesMode ? activePanel ? `График ${(selectedPanel ?? 0) + 1} · ${config.title}` : 'Вся композиция' : 'Настройте график и выбранные элементы'}</p><ChartTemplates config={config} table={table} seriesNames={chartSeries.map((series) => series.name)} documentConfig={multiplesMode ? documentConfig : undefined} selectedPanel={activePanel ? selectedPanel : null} onApplyDocument={(next) => { clearCanvasSelection(); setDocumentConfig(next) }} onApply={(next) => { clearCanvasSelection(); setConfig(next) }}/></div>{graphControls}{multiplesMode && activePanel && (documentConfig.multiples?.sharedValueScale || documentConfig.multiples?.sharedXScale) && <p className="multiples-inherited-note">Общие шкалы имеют приоритет над индивидуальными границами. Индивидуальные значения сохраняются и снова действуют после отключения общих шкал.<button type="button" onClick={() => { selectPanel(null); setSettingsCategory('shared') }}>Настроить общие шкалы</button></p>}{multiplesMode && !activePanel ? <SettingsCategoryTabs key="composition" composition value={compositionCategory} chartLabel="Композиция" showAxes={false} onChange={setSettingsCategory} onNavigate={clearCanvasSelection}>{(category) => <section className="form-section visual-settings">{(category === 'layout' || category === 'shared') && compositionControls(category)}{category === 'canvas' && <CanvasSettings config={documentConfig} onChange={setDocumentConfig}/>} {category === 'text' && <ChartSettingsPanel category="text" config={documentConfig} plugin={chartPlugin} seriesNames={[]} valueLabels={[]} xKind="other" onChange={setDocumentConfig}/>}</section>}</SettingsCategoryTabs> : <SettingsCategoryTabs key="chart" value={settingsCategory} chartLabel={chartPlugin.label} showAxes={!isMapChart(config.kind) && config.kind !== 'sankey' && config.kind !== 'treemap' && !isCompositionChart(config.kind)} onChange={setSettingsCategory} onNavigate={clearCanvasSelection}>{(category, searching) => { const chartSelectionActive = category === 'chart' && Boolean(selectedElement || selectedSeries); return <section className="form-section visual-settings" onToggle={(event) => { const opened = event.target as HTMLDetailsElement; if (opened.tagName !== 'DETAILS' || !opened.open || opened.parentElement !== event.currentTarget) return; event.currentTarget.querySelectorAll<HTMLDetailsElement>(':scope > details[open]').forEach((details) => { if (details !== opened) details.open = false }) }}>
-          {category === 'canvas' && <CanvasSettings config={config} onChange={setConfig} sizeLocked={multiplesMode}/>}
-          {category === 'axes' && config.kind !== 'dual-axis' && <NumberFormatSettings config={config} onChange={setConfig}/>}
+        {step === 'design' && <aside className="settings-panel">{graphControls}<div className="panel-title"><h2>Оформление</h2>{multiplesMode && <p>{activePanel ? `График ${(selectedPanel ?? 0) + 1} · ${config.title}` : 'Вся композиция'}</p>}<ChartTemplates config={config} table={table} seriesNames={chartSeries.map((series) => series.name)} documentConfig={multiplesMode ? documentConfig : undefined} selectedPanel={activePanel ? selectedPanel : null} onApplyDocument={(next) => { clearCanvasSelection(); setDocumentConfig(next) }} onApply={(next) => { clearCanvasSelection(); setConfig(next) }}/></div>{selectedCanvasTextTarget && <section className="canvas-text-sidebar" aria-label="Выбранная подпись"><h3>Выбранная подпись</h3><CanvasTextControls target={selectedCanvasTextTarget} config={config} scope={canvasTextScope} onScopeChange={setCanvasTextScope} onChange={setConfig}/></section>}{multiplesMode && activePanel && (documentConfig.multiples?.sharedValueScale || documentConfig.multiples?.sharedXScale) && <p className="multiples-inherited-note">Общие шкалы имеют приоритет над индивидуальными границами. Индивидуальные значения сохраняются и снова действуют после отключения общих шкал.<button type="button" onClick={() => { selectPanel(null); setSettingsCategory('shared') }}>Настроить общие шкалы</button></p>}{multiplesMode && !activePanel ? <SettingsCategoryTabs key="composition" scopeControls={designScopeControls} composition value={compositionCategory} chartLabel="Композиция" showAxes={false} onChange={setSettingsCategory} onNavigate={clearCanvasSelection}>{(category) => <section className="form-section visual-settings">{(category === 'layout' || category === 'shared') && compositionControls(category)}{category === 'canvas' && <CanvasSettings config={documentConfig} onChange={setDocumentConfig}/>} {category === 'text' && <ChartSettingsPanel category="text" config={documentConfig} plugin={chartPlugin} seriesNames={[]} valueLabels={[]} xKind="other" onChange={setDocumentConfig}/>}</section>}</SettingsCategoryTabs> : <SettingsCategoryTabs key="chart" scopeControls={designScopeControls} value={settingsCategory} chartLabel={chartPlugin.label} showAxes={!isMapChart(config.kind) && config.kind !== 'sankey' && config.kind !== 'treemap' && config.kind !== 'calendar-heatmap' && !isCompositionChart(config.kind)} onChange={setSettingsCategory} onNavigate={clearCanvasSelection}>{(category, searching) => { const chartSelectionActive = category === 'chart' && Boolean(selectedElement || selectedSeries); return <section className="form-section visual-settings" onToggle={(event) => { const opened = event.target as HTMLDetailsElement; if (opened.tagName !== 'DETAILS' || !opened.open || opened.parentElement !== event.currentTarget) return; event.currentTarget.querySelectorAll<HTMLDetailsElement>(':scope > details[open]').forEach((details) => { if (details !== opened) details.open = false }) }}>
+          {category === 'canvas' && <CanvasSettings config={config} onChange={setConfig} sizeLocked={multiplesMode} hideMargins={multiplesMode && !documentConfig.multiples?.usePanelMargins} hideLocalLegend={multiplesMode && documentConfig.multiples?.sharedLegend}/>}
+          {category === 'axes' && config.kind !== 'dual-axis' && <><NumberFormatSettings config={config} onChange={setConfig}/><NumberAffixSettings config={config} onChange={setConfig}/></>}
           {category === 'chart' && chartPlugin.settings.sections.includes('series') && <>
-          {selectedElement && config.kind === 'treemap' && <ValueLabelSelectionControls config={config} element={selectedElement} color={isMapChart(config.kind) || config.kind === 'treemap' || config.kind === 'sankey' ? selectedElementColor : undefined} swatches={pickerSwatches} canPaste={copiedStyle?.kind === 'element'} onCopy={copyElementStyle} onPaste={pasteElementStyle} onChange={updateElement} onClose={() => setSelectedElement(null)} onReset={config.kind === 'treemap' ? () => setConfig((current) => { const elementStyles = { ...current.elementStyles }; delete elementStyles[selectedElement.key]; return { ...current, elementStyles } }) : undefined}/>}
-          {selectedElement && config.kind !== 'treemap' && <section className="element-editor"><header><div><span>Выбран элемент</span><strong>{selectedElement.label || selectedElement.category}</strong><small>{selectedElement.seriesName} · {selectedElement.value}</small></div><button type="button" aria-label="Снять выделение элемента" onClick={() => setSelectedElement(null)}>×</button></header><div>{isBarChart(selectionConfig.kind) && !isLollipopChart(selectionConfig.kind) ? <BarSelectionControls config={selectionConfig} element={selectedElement} series={selectedSeries} color={selectedElementColor} onElementChange={updateElement} onSeriesChange={updateSeries}/> : <label>Цвет элемента<ColorControl value={selectedElementColor} swatches={pickerSwatches} onChange={(color) => updateElement({ color })}/></label>}{(isAreaChart(selectionConfig.kind) || selectionConfig.kind === 'spline') && <div className="element-note">Цвет элемента применяется к маркеру выбранного значения.</div>}{(selectionConfig.kind === 'line' || selectionConfig.kind === 'step-line') && <><div className="element-note">Настройки применяются к участку линии, ведущему к выбранной точке.</div><label>Толщина участка, px<NumberInput min="0.5" max="12" step="0.5" value={selectedElementStyle?.lineWidth ?? config.seriesStyles[selectedElement.seriesName]?.lineWidth ?? 3} onValueChange={(value) => updateElement({ lineWidth: value })}/></label><label>Тип участка<select value={selectedElementStyle?.lineType ?? config.seriesStyles[selectedElement.seriesName]?.lineType ?? 'solid'} onChange={(event) => updateElement({ lineType: event.target.value as 'solid' | 'dashed' | 'dotted' })}><option value="solid">Сплошной</option><option value="dashed">Пунктирный</option><option value="dotted">Точечный</option></select></label></>}{(isLineLikeChart(selectionConfig.kind) || isScatterChart(config.kind) || isLollipopChart(selectionConfig.kind) || isPairedComparisonChart(config.kind) || isDistributionKind(config.kind) && ['boxplot', 'violinplot', 'raincloud', 'beeswarm', 'strip-plot', 'jitter-plot', 'counts-plot'].includes(config.kind) && !selectedElement.key.includes('string:group:')) && <MarkerSettings individual value={{ ...config.seriesStyles[selectedElement.seriesName], ...selectedElementStyle }} lineColor={selectedElementColor} onChange={updateElement} defaultSize={config.seriesStyles[selectedElement.seriesName]?.markerSize ?? (isScatterChart(config.kind) ? config.scatterPointSize ?? 10 : isDistributionKind(config.kind) ? config.distributionPointSize ?? 9 : isLollipopChart(selectionConfig.kind) || isPairedComparisonChart(config.kind) ? 12 : config.kind === 'slope' ? 11 : 8)} defaultVisible={config.seriesStyles[selectedElement.seriesName]?.showMarker ?? config.kind === 'bump'} alwaysVisible={isScatterChart(config.kind) || isDistributionKind(config.kind) || isLollipopChart(selectionConfig.kind) || isPairedComparisonChart(config.kind) || config.kind === 'slope' || config.kind === 'moving-average-scatter'}/>}{config.kind === 'sankey' && selectedElement.key.startsWith('sankey-link:') && <label>Непрозрачность потока, %<NumberInput min="0" max="100" value={Math.round((selectedElementStyle?.fillOpacity ?? config.sankeyLinkOpacity ?? .45) * 100)} onValueChange={(value) => updateElement({ fillOpacity: value / 100 })}/></label>}{!(config.kind === 'sankey' && selectedElement.key.startsWith('sankey-link:')) && <fieldset><legend>Подпись выбранного элемента</legend>{isMapChart(config.kind) || isBarChart(selectionConfig.kind) ? <ValueLabelFields config={selectionConfig} element={selectedElement} onChange={updateElement}/> : <><SettingsCheckbox isSelected={selectedElementLabelShown} onChange={(showLabel) => updateElement({ showLabel })}>Показывать подпись</SettingsCheckbox><label>Текст подписи{isMapChart(config.kind) || config.kind === 'waffle' || config.kind === 'sankey' ? <textarea rows={3} value={selectedElementStyle?.label ?? ''} onChange={(event) => updateElement({ label: event.target.value || undefined, showLabel: true })} placeholder={selectedElement.label ?? selectedElement.value}/> : <input className="text-input" value={selectedElementStyle?.label ?? ''} onChange={(event) => updateElement({ label: event.target.value, showLabel: true })} placeholder={selectedElement.label ?? selectedElement.value}/>}</label>{(isScatterChart(config.kind) || isDistributionKind(config.kind) || isLineLikeChart(selectionConfig.kind) || isPairedComparisonChart(config.kind)) && <label>Положение<select value={selectedElementLabelPosition} onChange={(event) => updateElement({ labelPosition: event.target.value as NonNullable<ChartConfig['elementStyles'][string]['labelPosition']>, showLabel: true })}><option value="top">Сверху</option><option value="right">Справа</option><option value="bottom">Снизу</option><option value="left">Слева</option></select></label>}<TextStyleEditor label="Стиль этой подписи" value={selectedElementStyle?.valueText ?? config.valueText} customFonts={config.customFonts} onChange={(valueText) => updateElement({ valueText, showLabel: true })} align={!(isScatterChart(config.kind) || isDistributionKind(config.kind))}/></>}</fieldset>}<StyleTransferActions canPaste={copiedStyle?.kind === "element"} onCopy={copyElementStyle} onPaste={pasteElementStyle}/><button className="reset-element" onClick={() => setConfig((current) => { const elementStyles = { ...current.elementStyles }; delete elementStyles[selectedElement.key]; return { ...current, elementStyles } })}>Сбросить настройки элемента</button></div></section>}
+          {selectedElement && config.kind === 'treemap' && <ValueLabelSelectionControls config={config} element={selectedElement} color={selectedElementColor} swatches={pickerSwatches} canPaste={copiedStyle?.kind === 'element'} onCopy={copyElementStyle} onPaste={pasteElementStyle} onChange={updateElement} onClose={() => setSelectedElement(null)} onOpenParent={openParent} onReset={resetElementAppearance} resetLabel={resetElementLabel}/>}
+          {selectedElement && config.kind !== 'treemap' && <section className="element-editor"><header><div><span>Выбран элемент</span><strong>{selectedElement.category || selectedElement.label || selectedElement.value}</strong><ElementSelectionParent element={selectedElement} onOpen={openParent}/></div><button type="button" aria-label="Снять выделение элемента" onClick={() => setSelectedElement(null)}>×</button></header><div>{isBarChart(selectionConfig.kind) && !isLollipopChart(selectionConfig.kind) ? <BarSelectionControls config={selectionConfig} element={selectedElement} series={selectedSeries} color={selectedElementColor} onElementChange={updateElement} onSeriesChange={updateSeries}/> : <label>Цвет элемента<ColorControl value={selectedElementColor} swatches={pickerSwatches} onChange={(color) => updateElement({ color })}/></label>}{(isAreaChart(selectionConfig.kind) || selectionConfig.kind === 'spline') && <div className="element-note">Цвет элемента применяется к маркеру выбранного значения.</div>}{(selectionConfig.kind === 'line' || selectionConfig.kind === 'step-line') && <><div className="element-note">Настройки применяются к участку линии, ведущему к выбранной точке.</div><label>Толщина участка, px<NumberInput min="0.5" max="12" step="0.5" value={selectedElementStyle?.lineWidth ?? config.seriesStyles[selectedElement.seriesName]?.lineWidth ?? 3} onValueChange={(value) => updateElement({ lineWidth: value })}/></label><label>Тип участка<select value={selectedElementStyle?.lineType ?? config.seriesStyles[selectedElement.seriesName]?.lineType ?? 'solid'} onChange={(event) => updateElement({ lineType: event.target.value as 'solid' | 'dashed' | 'dotted' })}><option value="solid">Сплошной</option><option value="dashed">Пунктирный</option><option value="dotted">Точечный</option></select></label></>}{(isLineLikeChart(selectionConfig.kind) || isScatterChart(config.kind) || isLollipopChart(selectionConfig.kind) || isPairedComparisonChart(config.kind) || isDistributionKind(config.kind) && ['boxplot', 'violinplot', 'raincloud', 'beeswarm', 'strip-plot', 'jitter-plot', 'counts-plot'].includes(config.kind) && !selectedElement.key.includes('string:group:')) && <MarkerSettings individual value={{ ...config.seriesStyles[selectedElement.seriesName], ...selectedElementStyle }} lineColor={selectedElementColor} onChange={updateElement} defaultSize={config.seriesStyles[selectedElement.seriesName]?.markerSize ?? (isScatterChart(config.kind) ? config.scatterPointSize ?? 10 : isDistributionKind(config.kind) ? config.distributionPointSize ?? 9 : isLollipopChart(selectionConfig.kind) || isPairedComparisonChart(config.kind) ? 12 : config.kind === 'slope' ? 11 : 8)} defaultVisible={config.seriesStyles[selectedElement.seriesName]?.showMarker ?? config.kind === 'bump'} alwaysVisible={isScatterChart(config.kind) || isDistributionKind(config.kind) || isLollipopChart(selectionConfig.kind) || isPairedComparisonChart(config.kind) || config.kind === 'slope' || config.kind === 'moving-average-scatter'}/>}{config.kind === 'sankey' && selectedElement.key.startsWith('sankey-link:') && <label>Непрозрачность потока, %<NumberInput min="0" max="100" value={Math.round((selectedElementStyle?.fillOpacity ?? config.sankeyLinkOpacity ?? .45) * 100)} onValueChange={(value) => updateElement({ fillOpacity: value / 100 })}/></label>}{!(config.kind === 'sankey' && selectedElement.key.startsWith('sankey-link:')) && <fieldset><legend>Подпись выбранного элемента</legend>{isMapChart(config.kind) || isBarChart(selectionConfig.kind) ? <ValueLabelFields config={selectionConfig} element={selectedElement} onChange={updateElement}/> : <><SettingsCheckbox isSelected={selectedElementLabelShown} onChange={(showLabel) => updateElement({ showLabel })}>Показывать подпись</SettingsCheckbox><label>Текст подписи{isMapChart(config.kind) || config.kind === 'waffle' || config.kind === 'sankey' ? <textarea rows={3} value={selectedElementStyle?.label ?? ''} onChange={(event) => updateElement({ label: event.target.value || undefined, showLabel: true })} placeholder={selectedElement.label ?? selectedElement.value}/> : <input className="text-input" value={selectedElementStyle?.label ?? ''} onChange={(event) => updateElement({ label: event.target.value, showLabel: true })} placeholder={selectedElement.label ?? selectedElement.value}/>}</label>{(isScatterChart(config.kind) || isDistributionKind(config.kind) || isLineLikeChart(selectionConfig.kind) || isPairedComparisonChart(config.kind)) && <label>Положение<select value={selectedElementLabelPosition} onChange={(event) => updateElement({ labelPosition: event.target.value as NonNullable<ChartConfig['elementStyles'][string]['labelPosition']>, showLabel: true })}><option value="top">Сверху</option><option value="right">Справа</option><option value="bottom">Снизу</option><option value="left">Слева</option></select></label>}<TextStyleEditor label="Стиль этой подписи" value={selectedElementStyle?.valueText ?? config.valueText} customFonts={config.customFonts} onChange={(valueText) => updateElement({ valueText, showLabel: true })} align={!(isScatterChart(config.kind) || isDistributionKind(config.kind))}/></>}</fieldset>}<StyleTransferActions canPaste={copiedStyle?.kind === "element"} onCopy={copyElementStyle} onPaste={pasteElementStyle}/>{resetElementAppearance && <button type="button" className="reset-element" onClick={resetElementAppearance}>{resetElementLabel}</button>}</div></section>}
           {config.kind !== 'dual-axis' && (!chartSelectionActive || searching) && chartSeries.length > 1 && <details className="settings-group series-settings" open><summary>Ряды данных</summary><div><p className="series-order-hint">Выберите ряд для оформления. Стрелки и перетаскивание меняют порядок.</p><SeriesOrderList series={chartSeries.map((series, index) => ({ name: series.name, color: 'color' in series && typeof series.color === 'string' ? series.color : chartModule?.getSeriesColor(config, series.name, index) ?? config.color }))} selected={selectedSeries?.name} onSelect={(series) => { setSelectedSeries(series); setSelectedElement(null); setSelectedAnnotation(null) }} onMove={moveSeries}/></div></details>}
 
-          {config.kind !== 'dual-axis' && selectedSeries && !selectedElement && <section className="element-editor series-editor"><header><div><span>Выбран ряд</span><strong>{selectedSeries.name}</strong><small>Нажмите на элемент этого ряда, чтобы настроить его отдельно</small></div><button type="button" aria-label="Снять выделение ряда" onClick={() => setSelectedSeries(null)}>×</button></header><div>{isBarChart(selectionConfig.kind) && !isLollipopChart(selectionConfig.kind) ? <BarSelectionControls config={selectionConfig} element={null} series={selectedSeries} color={selectedSeries.color} onElementChange={updateElement} onSeriesChange={updateSeries}/> : <label>Цвет всего ряда<ColorControl value={config.seriesStyles[selectedSeries.name]?.color ?? selectedSeries.color} swatches={pickerSwatches} onChange={(color) => updateSeries({ color })}/></label>}{isDistributionKind(config.kind) && <><label>{config.distributionSummaryStatistic === 'mean' ? 'Цвет линии среднего' : 'Цвет линии медианы'}<ColorControl value={config.seriesStyles[selectedSeries.name]?.distributionSummaryColor ?? config.seriesStyles[selectedSeries.name]?.color ?? selectedSeries.color} swatches={pickerSwatches} onChange={(distributionSummaryColor) => updateSeries({ distributionSummaryColor })}/></label><div className="settings-pair"><label>Толщина, px<NumberInput min="0.5" max="12" step="0.5" value={config.seriesStyles[selectedSeries.name]?.distributionSummaryWidth ?? config.distributionSummaryWidth ?? 3} onValueChange={(distributionSummaryWidth) => updateSeries({ distributionSummaryWidth })}/></label><label>Длина, %<NumberInput min="20" max="200" step="5" value={config.seriesStyles[selectedSeries.name]?.distributionSummaryLength ?? config.distributionSummaryLength ?? 100} onValueChange={(distributionSummaryLength) => updateSeries({ distributionSummaryLength })}/></label></div></>}{config.kind !== 'stream-graph' && (isLineLikeChart(selectionConfig.kind) || config.kind === 'connected-scatter') && <LineAppearanceFields config={selectionConfig} name={selectedSeries.name} color={selectedSeries.color} onChange={updateSeries}/>}{isScatterChart(config.kind) && config.kind !== 'connected-scatter' && <MarkerSettings alwaysVisible showSize={config.kind !== 'bubble'} value={{ markerBorderWidth: config.scatterBorderWidth ?? 1, fillOpacity: config.scatterOpacity ?? .78, ...config.seriesStyles[selectedSeries.name], ...(config.scatterHollow && !config.seriesStyles[selectedSeries.name]?.markerFill ? { markerFill: 'transparent' } : {}) }} lineColor={config.seriesStyles[selectedSeries.name]?.color ?? selectedSeries.color} defaultSize={config.scatterPointSize ?? 10} onChange={updateSeries}/>}<StyleTransferActions canPaste={copiedStyle?.kind === "series"} onCopy={() => copySeriesStyle()} onPaste={() => pasteSeriesStyle()}/><button className="reset-element" onClick={() => { setConfig((current) => { const seriesStyles = { ...current.seriesStyles }; if (current.kind === 'dual-axis') seriesStyles[selectedSeries.name] = { dualAxisSide: dualAxisSide(current, selectedSeries.name, chartSeries.map((series) => series.name)) }; else delete seriesStyles[selectedSeries.name]; return { ...current, seriesStyles } }); setSelectedSeries(null) }}>Вернуть настройки палитры</button></div></section>}
+          {config.kind !== 'dual-axis' && selectedSeries && !selectedElement && <section className="element-editor series-editor" tabIndex={-1}><header><div><span>Выбран ряд</span><strong>{selectedSeries.name}</strong><small>Нажмите на элемент этого ряда, чтобы настроить его отдельно</small></div><button type="button" aria-label="Снять выделение ряда" onClick={() => setSelectedSeries(null)}>×</button></header><div>{isBarChart(selectionConfig.kind) && !isLollipopChart(selectionConfig.kind) ? <BarSelectionControls config={selectionConfig} element={null} series={selectedSeries} color={selectedSeries.color} onElementChange={updateElement} onSeriesChange={updateSeries}/> : <label>Цвет всего ряда<ColorControl value={config.seriesStyles[selectedSeries.name]?.color ?? selectedSeries.color} swatches={pickerSwatches} onChange={(color) => updateSeries({ color })}/></label>}{isDistributionKind(config.kind) && <><label>{config.distributionSummaryStatistic === 'mean' ? 'Цвет линии среднего' : 'Цвет линии медианы'}<ColorControl value={config.seriesStyles[selectedSeries.name]?.distributionSummaryColor ?? config.seriesStyles[selectedSeries.name]?.color ?? selectedSeries.color} swatches={pickerSwatches} onChange={(distributionSummaryColor) => updateSeries({ distributionSummaryColor })}/></label><div className="settings-pair"><label>Толщина, px<NumberInput min="0.5" max="12" step="0.5" value={config.seriesStyles[selectedSeries.name]?.distributionSummaryWidth ?? config.distributionSummaryWidth ?? 3} onValueChange={(distributionSummaryWidth) => updateSeries({ distributionSummaryWidth })}/></label><label>Длина, %<NumberInput min="20" max="200" step="5" value={config.seriesStyles[selectedSeries.name]?.distributionSummaryLength ?? config.distributionSummaryLength ?? 100} onValueChange={(distributionSummaryLength) => updateSeries({ distributionSummaryLength })}/></label></div></>}{config.kind !== 'stream-graph' && (isLineLikeChart(selectionConfig.kind) || config.kind === 'connected-scatter') && <LineAppearanceFields config={selectionConfig} name={selectedSeries.name} color={selectedSeries.color} onChange={updateSeries}/>}{isScatterChart(config.kind) && config.kind !== 'connected-scatter' && <MarkerSettings alwaysVisible showSize={config.kind !== 'bubble'} value={{ markerBorderWidth: config.scatterBorderWidth ?? 1, fillOpacity: config.scatterOpacity ?? .78, ...config.seriesStyles[selectedSeries.name], ...(config.scatterHollow && !config.seriesStyles[selectedSeries.name]?.markerFill ? { markerFill: 'transparent' } : {}) }} lineColor={config.seriesStyles[selectedSeries.name]?.color ?? selectedSeries.color} defaultSize={config.scatterPointSize ?? 10} onChange={updateSeries}/>}<StyleTransferActions canPaste={copiedStyle?.kind === "series"} onCopy={() => copySeriesStyle()} onPaste={() => pasteSeriesStyle()}/><button className="reset-element" onClick={() => { setConfig((current) => { const seriesStyles = { ...current.seriesStyles }; if (current.kind === 'dual-axis') seriesStyles[selectedSeries.name] = { dualAxisSide: dualAxisSide(current, selectedSeries.name, chartSeries.map((series) => series.name)) }; else delete seriesStyles[selectedSeries.name]; return { ...current, seriesStyles } }); setSelectedSeries(null) }}>Вернуть настройки палитры</button></div></section>}
 
           </>}
-          {category === 'annotations' && chartPlugin.settings.sections.includes('annotations') && <AnnotationSettings resolvedDecorations={decorationLayouts} pointLabels={isMapChart(config.kind) || config.kind === 'sankey' || isCompositionChart(config.kind) || config.kind === 'treemap' || config.kind === 'heatmap' ? [] : valueLabels} pickingAnchor={pickingDecorationAnchor} onPickAnchor={(kind) => { setPickingDecorationEndpoint(kind === 'text' ? 'start' : 'end'); setPickingDecorationAnchor((current) => current === kind ? null : kind) }} onConnectText={connectAnnotation} canvasWidth={annotationCanvasWidth} canvasHeight={annotationCanvasHeight} config={config} selectedAnnotation={selectedAnnotation} selectedDecoration={selectedDecoration} tool={annotationTool} onTool={(tool) => { clearCanvasSelection(); setAnnotationTool(tool) }} onPlace={placeAnnotation} onSelect={chooseAnnotation} onChange={setConfig}/>}
+          {category === 'annotations' && chartPlugin.settings.sections.includes('annotations') && <AnnotationSettings resolvedDecorations={decorationLayouts} pointLabels={isMapChart(config.kind) || config.kind === 'sankey' || isCompositionChart(config.kind) || config.kind === 'treemap' || config.kind === 'heatmap' || config.kind === 'calendar-heatmap' ? [] : valueLabels} pickingAnchor={pickingDecorationAnchor} onPickAnchor={(kind) => { setPickingDecorationEndpoint(kind === 'text' ? 'start' : 'end'); setPickingDecorationAnchor((current) => current === kind ? null : kind) }} onConnectText={connectAnnotation} canvasWidth={annotationCanvasWidth} canvasHeight={annotationCanvasHeight} config={config} selectedAnnotation={selectedAnnotation} selectedDecoration={selectedDecoration} tool={annotationTool} onTool={(tool) => { clearCanvasSelection(); setAnnotationTool(tool) }} onPlace={placeAnnotation} onSelect={chooseAnnotation} onChange={setConfig}/>}
           {category === 'chart' && config.kind === 'dual-axis' && <DualAxisAppearanceSettings config={config} series={chartSeries.map((series, index) => ({ name: series.name, color: 'color' in series && typeof series.color === 'string' ? series.color : chartModule?.getSeriesColor(config, series.name, index) ?? config.color }))} selected={selectedElement ? undefined : selectedSeries?.name} xKind={types[config.xField] === 'date' ? 'date' : types[config.xField] === 'number' ? 'number' : 'other'} onChange={setConfig} onSelect={(series) => { setSelectedSeries(series); setSelectedElement(null); setSelectedAnnotation(null) }} onClear={clearCanvasSelection} onMove={moveSeries} actions={(name) => <StyleTransferActions canPaste={copiedStyle?.kind === 'series'} onCopy={() => copySeriesStyle(name)} onPaste={() => pasteSeriesStyle(name)}/>}/>}
           {(!chartSelectionActive || searching) && category === 'chart' && isBarChart(config.kind) && !isLollipopChart(config.kind) && <BarAppearanceSettings config={config} onChange={setConfig}/>}
           {(!chartSelectionActive || searching) && category === 'chart' && config.kind !== 'stream-graph' && isLineLikeChart(config.kind) && <LineAppearanceSettings config={config} names={chartSeries.map((series) => series.name)} onChange={setConfig}/>}
-          {(!chartSelectionActive || searching) && category === 'chart' && chartPlugin.settings.features.scatterLayout && <ScatterSettings config={config} columns={table.columns} numericColumns={numericColumns} table={table} onChange={setConfig}/>}
+          {(!chartSelectionActive || searching) && category === 'chart' && chartPlugin.settings.features.scatterLayout && <ScatterSettings config={config} columns={table.columns} numericColumns={numericColumns} table={chartTable} onChange={setConfig}/>}
           {(!chartSelectionActive || searching) && category === 'chart' && config.kind === 'bubble' && <BubbleSizeLegendSettings config={config} onChange={setConfig}/>}
-          {(!chartSelectionActive || searching) && category === 'chart' && (isMapChart(config.kind) || isNativeBarKind(config.kind)) && <ColorEncodingSettings table={table} config={config} onChange={setConfig}/>}
           {(!chartSelectionActive || searching) && category === 'chart' && isMapChart(config.kind) && <MapSettings config={config} onChange={setConfig}/>}
-          {(!chartSelectionActive || searching) && category === 'chart' && config.kind === 'heatmap' && <HeatmapSettings config={config} onChange={setConfig}/>}
+          {(!chartSelectionActive || searching) && category === 'chart' && (config.kind === 'heatmap' || config.kind === 'calendar-heatmap') && <HeatmapSettings config={config} onChange={setConfig} shared={Boolean(activePanel && documentConfig.multiples?.sharedLegend && sharedHeatmapReference(table, documentConfig.multiples))}/>}
           {(!chartSelectionActive || searching) && category === 'chart' && config.kind === 'waffle' && <WaffleSettings config={config} valueLabels={valueLabels} onChange={setConfig}/>}
           {(!chartSelectionActive || searching) && category === 'chart' && (config.kind === 'pie' || config.kind === 'donut') && <PieSettings config={config} onChange={setConfig}/>}
           {(!chartSelectionActive || searching) && category === 'chart' && config.kind === 'sankey' && <SankeySettings config={config} onChange={setConfig}/>}
           {(!chartSelectionActive || searching) && category === 'chart' && config.kind === 'treemap' && <TreemapSettings config={config} onChange={setConfig}/>}
-          {(!chartSelectionActive || searching) && category === 'chart' && chartPlugin.settings.features.distributionLayout && <DistributionSettings config={config} table={table} onChange={setConfig}/>}
+          {(!chartSelectionActive || searching) && category === 'chart' && chartPlugin.settings.features.distributionLayout && <DistributionSettings config={config} table={chartTable} onChange={setConfig}/>}
           {(!chartSelectionActive || searching) && category === 'chart' && isLollipopChart(config.kind) && <LollipopSettings config={config} seriesNames={chartSeries.map((series) => series.name)} xKind={types[config.xField] === 'date' ? 'date' : types[config.xField] === 'number' ? 'number' : 'other'} onChange={setConfig}/>}
-          {(!chartSelectionActive || searching) && category === 'chart' && chartPlugin.settings.features.lineVariant && <LineVariantSettings config={config} numericColumns={numericColumns} table={table} onChange={setConfig}/>}
-          {(!chartSelectionActive || searching) && <ChartSettingsPanel dualAxisTarget={dualAxisTarget} onDualAxisTargetChange={(target) => { setDualAxisTarget(target); setSelectedSettingsSection(null) }} columns={table.columns} directLabelControlsRef={setDirectLabelControlsHost} isPanel={Boolean(activePanel)} category={category} config={config} plugin={chartPlugin} seriesColors={Object.fromEntries(chartSeries.map((series, index) => [series.name, 'color' in series && typeof series.color === 'string' ? series.color : chartModule?.getSeriesColor(config, series.name, index) ?? config.color]))} seriesNames={config.kind === 'sankey' ? valueLabels.filter((item) => item.key.startsWith('sankey-node:')).map((item) => item.seriesName) : chartSeries.map((series) => series.name)} valueLabels={valueLabels} xKind={types[config.xField] === 'date' ? 'date' : types[config.xField] === 'number' ? 'number' : 'other'} frequency={table.timeProfiles?.[config.xField]?.frequency} onChange={setConfig}/>}
+          {(!chartSelectionActive || searching) && category === 'chart' && chartPlugin.settings.features.lineVariant && <LineVariantSettings config={config} numericColumns={numericColumns} table={chartTable} onChange={setConfig}/>}
+          {(!chartSelectionActive || searching) && <ChartSettingsPanel table={chartTable} dualAxisTarget={dualAxisTarget} onDualAxisTargetChange={(target) => { setDualAxisTarget(target); setSelectedSettingsSection(null) }} columns={table.columns} directLabelControlsRef={setDirectLabelControlsHost} isPanel={Boolean(activePanel)} category={category} config={config} plugin={chartPlugin} seriesColors={Object.fromEntries(chartSeries.map((series, index) => [series.name, 'color' in series && typeof series.color === 'string' ? series.color : chartModule?.getSeriesColor(config, series.name, index) ?? config.color]))} seriesNames={config.kind === 'sankey' ? valueLabels.filter((item) => item.key.startsWith('sankey-node:')).map((item) => item.seriesName) : chartSeries.map((series) => series.name)} valueLabels={valueLabels} xKind={types[config.xField] === 'date' ? 'date' : types[config.xField] === 'number' ? 'number' : 'other'} frequency={table.timeProfiles?.[config.xField]?.frequency} onChange={setConfig}/>}
         </section> }}</SettingsCategoryTabs>}</aside>}
       </main>}
-    </div>
+    </div></RichTextSelectionContext>
   )
 }
 

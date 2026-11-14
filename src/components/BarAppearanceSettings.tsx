@@ -1,3 +1,4 @@
+import { PercentControl } from './PercentControl'
 import type { ChartConfig } from '../core/types'
 import { ColorControl } from './PickerControls'
 import { NumberInput } from './NumberInput'
@@ -13,7 +14,7 @@ export function BarBorderFields({ width, color, inherited, onWidth, onColor }: {
 export function BarAppearanceSettings({ config, onChange, label = 'Заливка и рамка' }: { config: ChartConfig; onChange(config: ChartConfig): void; label?: string }) {
   const patch = (values: Partial<ChartConfig>) => onChange({ ...config, ...values })
   return <details className="settings-group bar-appearance-settings"><summary>{label}</summary><div>
-    <label>Прозрачность заливки, %<NumberInput min="0" max="100" value={Math.round((config.barFillOpacity ?? 1) * 100)} onValueChange={(value) => patch({ barFillOpacity: value / 100 })}/></label>
+    <PercentControl label="Непрозрачность заливки, %" min={0} max={100} value={Math.round((config.barFillOpacity ?? 1) * 1000) / 10} onValueChange={(value) => patch({ barFillOpacity: value / 100 })}/>
     <BarBorderFields width={config.barBorderWidth ?? 0} color={config.barBorderColor ?? config.color} inherited={!config.barBorderColor} onWidth={(barBorderWidth) => patch({ barBorderWidth })} onColor={(barBorderColor) => patch({ barBorderColor })}/>
     {config.barBorderColor && <button type="button" className="reset-element" onClick={() => patch({ barBorderColor: undefined })}>Цвет рамки как у заливки</button>}
     <small className="settings-note">Индивидуальные настройки рядов и столбцов имеют приоритет.</small>

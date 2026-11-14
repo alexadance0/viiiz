@@ -29,6 +29,7 @@ describe('data color encoding', () => {
 
   it('uses explicit numeric intervals with inclusive lower bounds, keeps zero and separates missing values', () => {
     const bins = createColorEncoding(table, { ...config, colorEncoding: { mode: 'bins', field: 'ratio', thresholds: [0, 2], binColors: ['#1923e3', '#168a72', '#e56b45'], missingPattern: 'diagonal' } })
+    expect(bins.bins.map((bin) => bin.label)).toEqual(['Менее 0', 'От 0 до 2', '2 и более'])
     expect(bins.resolve([table.rows[0]], 20)).toMatchObject({ color: '#168a72', missing: false })
     expect(bins.resolve([table.rows[1]], 30)).toMatchObject({ color: '#e56b45', missing: false })
     expect(bins.resolve([table.rows[2]], 40)).toMatchObject({ missing: true, pattern: 'diagonal' })

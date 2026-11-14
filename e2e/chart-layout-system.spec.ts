@@ -83,6 +83,39 @@ test('all point-category dynamics keep Y labels on the document margin', async (
   await page.locator('#chart-audit-host .chart-canvas-shell').screenshot({ path: `${output}/categorical-dynamics.png` })
 })
 
+test('the highlighted zero line reaches the grid edges under scale labels', async ({ page }) => {
+  await mount(page)
+  const chart = page.locator('#chart-audit-host .chart-canvas-shell')
+  for (const kind of ['step-line', 'dual-axis', 'scatter'] as const) {
+    await page.evaluate(async (kind) => {
+      const { renderConfig } = await import('/src/test-fixtures/chartAudit.browser.tsx')
+      const columns = ['year', 'value', 'second']
+      const rows = [{ year: 2024, value: 3, second: 8 }, { year: 2025, value: 8, second: 19 }]
+      renderConfig(kind, {
+        xField: 'year', yField: 'value', yFields: kind === 'scatter' ? ['value'] : ['value', 'second'],
+        yAxisMin: 0, yAxisMax: 10, yAxisStep: 2, showYAxisLabels: true, valueAxisLabelPlacement: 'above-grid', showZeroLine: true,
+        showHorizontalGrid: true, gridColor: '#667788', zeroLineColor: '#aa3377', zeroLineType: 'dashed', zeroLineWidth: 3,
+        dualAxis: kind === 'dual-axis' ? {
+          left: { type: 'bar', stacking: 'none', interpolation: 'linear' },
+          right: { type: 'line', stacking: 'none', interpolation: 'linear' },
+          tickAlignment: 'aligned', gridSide: 'left', matchColors: false, legendSideLabels: false,
+        } : undefined,
+      }, { name: 'Grid', columns, rows })
+    }, kind)
+    await settled(page)
+    await expect.poll(() => chart.evaluate((element) => {
+      const zeros = element.querySelectorAll('svg path[stroke="#aa3377"]')
+      const zero = zeros[0]
+      const line = zero?.getBoundingClientRect()
+      const grid = [...element.querySelectorAll('svg path[stroke="#667788"]')]
+        .map((path) => path.getBoundingClientRect()).filter((rect) => rect.width > 10 && rect.height < 1)
+      return Boolean(zeros.length === 1 && line && zero.hasAttribute('stroke-dasharray') && grid.length && line.width > 100
+        && Math.abs(line.left - Math.min(...grid.map((rect) => rect.left))) < 1
+        && Math.abs(line.right - Math.max(...grid.map((rect) => rect.right))) < 1)
+    }), { message: kind }).toBe(true)
+  }
+})
+
 test('rotated edge categories fit both X sides without moving Y labels', async ({ page }) => {
   await mount(page)
   for (const rotation of [0, 45, 90]) for (const side of ['top', 'bottom']) {

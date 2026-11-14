@@ -19,7 +19,7 @@ export function collectSettingsSearchIndex(root: HTMLElement) {
     const category = panel.dataset.settingsSearchCategory!, categoryLabel = panel.dataset.settingsSearchLabel!
     panel.querySelectorAll<HTMLElement>('summary,label,button,[role="tab"],h4,h5,legend,.palette-custom-heading > strong').forEach((element) => {
       const hidden = element.closest('[aria-hidden="true"]')
-      if ((hidden && panel.contains(hidden)) || element.matches('[tabindex="-1"]:not([role="tab"])') || element.closest('.custom-palette,.text-align-buttons')) return
+      if ((hidden && panel.contains(hidden) && !hidden.matches('[data-settings-search-reveal]')) || element.matches('[tabindex="-1"]:not([role="tab"])') || element.closest('.custom-palette,.text-align-buttons,.setting-hint')) return
       if (element.tagName === 'LABEL' && element.querySelector('label')) return
       if (element.tagName === 'BUTTON' && labelText(element.closest('label'))) return
       const kind = element.getAttribute('role') === 'tab' ? 'tab' : element.matches('summary,h4,h5,legend,.palette-custom-heading > strong') ? 'group' : 'control'

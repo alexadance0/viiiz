@@ -107,7 +107,7 @@ export function compilePreparedPointScene(table: DataTable, config: ChartConfig,
         label: { visible: override?.showLabel ?? config.showValues, text: override?.label || formatChartNumber(value, config), style: override?.valueText ?? config.valueText, position: override?.labelPosition ?? config.valueLabelPosition ?? 'auto' },
       }
     })
-    if (area) return { id, name: source.name, color, visible: true, interpolation: 'linear', missing: config.missingMode, stroke, marker, points, fill: { color, opacity: style?.fillOpacity ?? config.areaFillOpacity ?? .32 }, presentation: policy.presentation?.(source, seriesIndex) }
+    if (area) return { id, name: source.name, color, visible: true, interpolation: 'linear', missing: config.missingMode, stroke, marker, points, fill: { color, opacity: style?.fillOpacity ?? config.areaFillOpacity ?? 1 }, presentation: policy.presentation?.(source, seriesIndex) }
     const valid = points.flatMap((point, index) => point.value == null ? [] : [index])
     const customSegments = kind !== 'spline' && points.some((point) => { const style = config.elementStyles[point.legacyKey]; return style && (style.color != null || style.lineWidth != null || style.lineType != null) })
     const segments: LineSegmentScene[] = valid.slice(1).flatMap((right, pairIndex) => {
@@ -139,7 +139,7 @@ export function compilePreparedPointScene(table: DataTable, config: ChartConfig,
     : { min: configuredMin ?? automatic.min, max: configuredMax ?? automatic.max, step: config.yAxisStep ?? automatic.step }
   const categoryStyle = config.xAxisLabelText ?? config.axisLabelText, valueStyle = config.yAxisLabelText ?? config.axisLabelText
   const categoryAxis = axis({ id: 'category', channel: 'category', orientation: 'horizontal', placement: { kind: 'side', side: config.xAxisPosition }, line: { visible: config.showXAxisLine }, ticks: { visible: config.showXTicks, length: config.tickLength }, labels: { visible: config.showXAxisLabels ?? true, size: 0, gap: config.xAxisLabelGap ?? 8, rotation: planned.rotation, style: { ...categoryStyle, size: planned.fontSize } }, title: { visible: config.showXAxisTitle, text: config.xAxisTitle, size: 0, gap: config.xAxisTitleGap, style: config.xAxisTitleText ?? config.axisTitleText } })
-  const valueAxis = axis({ id: 'value', channel: 'value', orientation: 'vertical', placement: { kind: 'side', side: config.yAxisPosition }, line: { visible: config.showYAxisLine }, ticks: { visible: config.showYTicks, length: config.tickLength }, labels: { visible: config.showYAxisLabels ?? true, size: 0, gap: config.yAxisLabelGap ?? 8, style: valueStyle }, title: { visible: config.showYAxisTitle, text: config.yAxisTitle, size: 0, gap: config.yAxisTitleGap, style: config.yAxisTitleText ?? config.axisTitleText } })
+  const valueAxis = axis({ id: 'value', channel: 'value', orientation: 'vertical', placement: { kind: 'side', side: config.yAxisPosition }, line: { visible: config.showYAxisLine }, ticks: { visible: config.showYTicks, length: config.tickLength }, labels: { visible: config.showYAxisLabels ?? true, size: 0, gap: config.yAxisLabelGap ?? 8, placement: config.valueAxisLabelPlacement, style: valueStyle }, title: { visible: config.showYAxisTitle, text: config.yAxisTitle, size: 0, gap: config.yAxisTitleGap, style: config.yAxisTitleText ?? config.axisTitleText } })
   const directRequested = policy.directRequested ?? Boolean(config.showDirectLabels)
   const directItems = series.map((item, index) => {
     const style = config.seriesStyles[item.name]

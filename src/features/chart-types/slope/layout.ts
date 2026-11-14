@@ -75,6 +75,9 @@ export function resolveNativeSlopeScene(scene: NativeSlopeChartScene): ResolvedS
   const valueStyle = scene.plot.valueAxis.labels.style
   const scaleWidth = scene.plot.guides.internalValueLabels ? Math.ceil(Math.max(0, ...slopeGuideValues(scene).map((value) => measureTextWidth(formatYAxisNumber(value, scene.compatibilityConfig, tickPosition(value, scene.plot.valueDomain.min, scene.plot.valueDomain.max)), valueStyle.size, valueStyle.fontFamily, valueStyle.weight)))) : 0
   if (scaleWidth) reservations.push({ id: 'slope:value-scale-labels', side: 'left', size: scaleWidth, gap: scene.plot.valueAxis.labels.gap, mode: 'outside', priority: 60 })
+  if (scaleWidth && valueAxis.labels.placement === 'above-grid') {
+    reservations.push({ id: 'slope:value-edge-top', side: 'top', size: lineHeight(valueStyle) + 3, gap: 0, mode: 'outside', priority: 55 })
+  }
   if (leftWidth) reservations.push({ id: 'slope:endpoint-left', side: 'left', size: leftWidth, gap: scene.plot.endpointLabels.distance, mode: 'outside', priority: 61 })
   if (rightWidth) reservations.push({ id: 'slope:endpoint-right', side: 'right', size: rightWidth, gap: scene.plot.endpointLabels.distance, mode: 'outside', priority: 61 })
 

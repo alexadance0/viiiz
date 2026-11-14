@@ -1,3 +1,5 @@
+import { axisAffixHalo } from './axisAffixHalo'
+import { renderExtendedZeroLine, zeroLineGutters } from './renderZeroLine'
 import { seriesTooltip } from './chartTooltip'
 import { legendLabelText } from '../../chart-layout/legendLayout'
 import { renderTimeAxis } from './renderTimeAxis'
@@ -10,7 +12,7 @@ import type { AreaSeriesScene, CartesianAreaPlotScene, CartesianLinePlotScene, L
 import type { ResolvedReservation } from '../../chart-layout/reservations'
 import { rotatedSize, type Rect } from '../../chart-layout/geometry'
 import type { CategoricalLegendItem } from '../../chart-layout/guides/types'
-import { horizontalCategoryLabelPlacement, verticalAxisLabelPlacement, reservedAxisLabelGap } from '../../chart-layout/axisLabelPlacement'
+import { horizontalCategoryLabelPlacement, gridLabelTicks, labelsAboveGrid, verticalAxisLabelPlacement, reservedAxisLabelGap } from '../../chart-layout/axisLabelPlacement'
 
 type PointPlot = CartesianLinePlotScene | CartesianAreaPlotScene
 export type ResolvedPointScene = NativeChartScene & { plot: PointPlot; geometry: ResolvedSceneGeometry; resolvedReservations: ResolvedReservation[] }
@@ -125,13 +127,13 @@ function valueAxis(scene: ResolvedCartesianPointRenderModel) {
     inverse: scene.plot.valueAxisInverse,
     type: config.yAxisScaleType === 'log' ? 'log' : 'value', logBase: config.yAxisScaleType === 'log' ? 10 : undefined, position: side, min: scene.plot.valueDomain.min, max: scene.plot.valueDomain.max, interval: config.yAxisScaleType === 'log' ? undefined : scene.plot.valueDomain.step,
     name: '', nameLocation: 'middle', nameGap, nameTextStyle: axis.title ? textStyle(axis.title.style) : undefined, triggerEvent: true,
-    axisLine: { show: axis.line.visible, onZero: false, lineStyle }, axisTick: { show: axis.ticks.visible, inside: false, length: axis.ticks.length, lineStyle },
-    axisLabel: { show: axis.labels.visible, inside: false, formatter: (value: number) => { const position = Math.abs(value - scene.plot.valueDomain.min) < 1e-9 ? 'first' : Math.abs(value - scene.plot.valueDomain.max) < 1e-9 ? 'last' : 'middle'; return usesYAxisEdgeOverlay(config) && axisAffixApplies(config.yAxisAffixScope, position) ? '' : formatYAxisNumber(value, config, position) }, ...textStyle(axis.labels.style), ...verticalAxisLabelPlacement(side as 'left' | 'right' | undefined, axis.labels.size, reservedAxisLabelGap(axis, scene.geometry.plot, scene.geometry.axes.value), axis.ticks.visible ? axis.ticks.length : 0, 'outer') },
+    axisLine: { show: axis.line.visible, onZero: false, lineStyle }, axisTick: gridLabelTicks(axis, config, lineStyle),
+    axisLabel: { show: axis.labels.visible, inside: false, formatter: (value: number) => { const position = Math.abs(value - scene.plot.valueDomain.min) < 1e-9 ? 'first' : Math.abs(value - scene.plot.valueDomain.max) < 1e-9 ? 'last' : 'middle'; return usesYAxisEdgeOverlay(config) && axisAffixApplies(config.yAxisAffixScope, position) ? '' : formatYAxisNumber(value, config, position) }, ...textStyle(axis.labels.style), ...verticalAxisLabelPlacement(side as 'left' | 'right' | undefined, axis.labels.size, reservedAxisLabelGap(axis, scene.geometry.plot, scene.geometry.axes.value), axis.ticks.visible ? axis.ticks.length : 0, 'outer'), ...labelsAboveGrid(axis) },
     splitLine: { show: config.showHorizontalGrid, lineStyle: { color: config.gridColor, width: config.gridWidth, type: config.gridType } }, normalized,
   }
 }
 
-const usesYAxisEdgeOverlay = (config: ResolvedCartesianPointRenderModel['compatibilityConfig']) => (config.showYAxisLabels ?? true) && config.yAxisAffixScope != null && config.yAxisAffixScope !== 'all' && Boolean(config.numberPrefix || config.numberSuffix)
+const usesYAxisEdgeOverlay = (config: ResolvedCartesianPointRenderModel['compatibilityConfig']) => config.valueAxisLabelPlacement !== 'above-grid' && (config.showYAxisLabels ?? true) && config.yAxisAffixScope != null && config.yAxisAffixScope !== 'all' && Boolean(config.numberPrefix || config.numberSuffix)
 const usesXAxisEdgeOverlay = (config: ResolvedCartesianPointRenderModel['compatibilityConfig']) => (config.showXAxisLabels ?? true) && config.xAxisAffixScope != null && config.xAxisAffixScope !== 'all' && Boolean(config.xAxisNumberPrefix || config.xAxisNumberSuffix)
 
 function axisAffixSeries(scene: ResolvedCartesianPointRenderModel) {
@@ -139,7 +141,7 @@ function axisAffixSeries(scene: ResolvedCartesianPointRenderModel) {
   const yStyle = config.yAxisLabelText ?? config.axisLabelText
   const yPositions = config.yAxisAffixScope === 'first' ? [['first', scene.plot.valueDomain.min] as const] : config.yAxisAffixScope === 'last' ? [['last', scene.plot.valueDomain.max] as const] : [['first', scene.plot.valueDomain.min] as const, ['last', scene.plot.valueDomain.max] as const]
   const ySeries = usesYAxisEdgeOverlay(config) ? [{
-    name: '__y-axis-edge-affixes', type: 'custom', coordinateSystem: 'cartesian2d', silent: true, tooltip: { show: false }, clip: false, z: 100,
+    name: '__y-axis-edge-affixes', type: 'custom', coordinateSystem: 'cartesian2d', silent: false, tooltip: { show: false }, clip: false, z: 100,
     data: yPositions.map(([position, value]) => [0, value, position === 'first' ? 0 : 1]),
     renderItem: (params: { coordSys: { x: number; width: number } }, api: { value(index: number): number; coord(value: [number, number]): [number, number] }) => {
       const value = Number(api.value(1)), position = api.value(2) === 0 ? 'first' : 'last'
@@ -149,18 +151,18 @@ function axisAffixSeries(scene: ResolvedCartesianPointRenderModel) {
       const bareWidth = measureTextWidth(bare, yStyle.size, yStyle.fontFamily, yStyle.weight) + measureTextWidth(prefix, yStyle.size, yStyle.fontFamily, yStyle.weight)
       const left = config.yAxisPosition === 'left'
       const edge = left ? params.coordSys.x - (config.yAxisLabelGap ?? 8) : params.coordSys.x + params.coordSys.width + (config.yAxisLabelGap ?? 8)
-      return { type: 'text', style: { x: left ? edge - bareWidth : edge + bareWidth, y: api.coord([0, value])[1], text: label, ...graphicTextStyle(yStyle), align: left ? 'left' : 'right', verticalAlign: 'middle', backgroundColor: config.canvasBackground ?? '#ffffff', padding: left ? [1, 3, 1, 0] : [1, 0, 1, 3] } }
+      return axisAffixHalo({ x: left ? edge - bareWidth : edge + bareWidth, y: api.coord([0, value])[1], text: label, ...graphicTextStyle(yStyle), align: left ? 'left' : 'right', verticalAlign: 'middle' }, config.canvasBackground)
     },
   }] : []
   const numeric = scene.plot.categories.flatMap((category) => typeof category.value === 'number' ? [category] : [])
   const edges = numeric.length ? [{ category: numeric[0], position: 'first' as const }, { category: numeric.at(-1)!, position: 'last' as const }] : []
   const xStyle = config.xAxisLabelText ?? config.axisLabelText
   const xSeries = usesXAxisEdgeOverlay(config) && edges.length ? [{
-    name: '__x-axis-edge-affixes', type: 'custom', coordinateSystem: 'cartesian2d', silent: true, tooltip: { show: false }, clip: false, z: 100,
+    name: '__x-axis-edge-affixes', type: 'custom', coordinateSystem: 'cartesian2d', silent: false, tooltip: { show: false }, clip: false, z: 100,
     data: edges.filter((edge) => axisAffixApplies(config.xAxisAffixScope, edge.position)).map((edge) => [edge.category.coordinate, scene.plot.valueDomain.min, edge.category.value, edge.position === 'first' ? 0 : 1]),
     renderItem: (params: { coordSys: { y: number; height: number } }, api: { value(index: number): unknown; coord(value: unknown[]): [number, number] }) => {
       const value = Number(api.value(2)), first = api.value(3) === 0, top = config.xAxisPosition === 'top'
-      return { type: 'text', style: { x: api.coord([api.value(0), api.value(1)])[0], y: top ? params.coordSys.y - (config.xAxisLabelGap ?? 8) : params.coordSys.y + params.coordSys.height + (config.xAxisLabelGap ?? 8), text: formatXAxisNumber(value, config, first ? 'first' : 'last'), ...graphicTextStyle(xStyle), align: first ? 'left' : 'right', verticalAlign: top ? 'bottom' : 'top', backgroundColor: config.canvasBackground ?? '#ffffff', padding: top ? [0, 2, 2, 2] : [2, 2, 0, 2] } }
+      return axisAffixHalo({ x: api.coord([api.value(0), api.value(1)])[0], y: top ? params.coordSys.y - (config.xAxisLabelGap ?? 8) : params.coordSys.y + params.coordSys.height + (config.xAxisLabelGap ?? 8), text: formatXAxisNumber(value, config, first ? 'first' : 'last'), ...graphicTextStyle(xStyle), align: first ? 'left' : 'right', verticalAlign: top ? 'bottom' : 'top' }, config.canvasBackground)
     },
   }] : []
   return [...ySeries, ...xSeries]
@@ -176,6 +178,7 @@ function segmentSeries(scene: ResolvedCartesianPointRenderModel) {
 }
 
 export function renderCartesianPointBase(scene: ResolvedCartesianPointRenderModel): Record<string, unknown> {
+  const zeroLine = renderExtendedZeroLine(scene.compatibilityConfig, scene.plot.valueDomain, zeroLineGutters(scene.plot.valueAxis))
   const config = scene.compatibilityConfig
   const legendGuide = scene.guides.find((guide) => guide.kind === 'categorical-legend')
   const directGuide = scene.guides.find((guide) => guide.kind === 'direct-series')
@@ -220,7 +223,7 @@ export function renderCartesianPointBase(scene: ResolvedCartesianPointRenderMode
       areaStyle: scene.plot.mode === 'area' && 'fill' in scene.plot.series[seriesIndex] ? scene.plot.series[seriesIndex].fill : undefined, emphasis: { scale: false, ...(endLabel ? { endLabel } : {}) },
       select: endLabel ? { endLabel } : undefined,
       label: { show: config.showValues, position: config.valueLabelPosition === 'auto' || config.valueLabelPosition == null ? 'top' : config.valueLabelPosition, formatter: (params: { dataIndex?: number }) => params.dataIndex == null ? '' : item.points[params.dataIndex]?.label.text ?? '', ...textStyle(config.valueText), ...valueLabelAlignment(config.valueLabelPosition === 'auto' || config.valueLabelPosition == null ? 'top' : config.valueLabelPosition) },
-      markLine: seriesIndex === 0 && config.showZeroLine && config.yAxisScaleType !== 'log' ? { silent: true, symbol: 'none', data: [{ yAxis: 0 }], lineStyle: { color: config.zeroLineColor, width: config.zeroLineWidth, type: config.zeroLineType }, label: { show: false } } : undefined,
+      markLine: !zeroLine && seriesIndex === 0 && config.showZeroLine && config.yAxisScaleType !== 'log' ? { silent: true, symbol: 'none', data: [{ yAxis: 0 }], lineStyle: { color: config.zeroLineColor, width: config.zeroLineWidth, type: config.zeroLineType }, label: { show: false } } : null,
       // ECharts clips the entering end label against point 0. A leading gap has
       // no y coordinate, so anchor this label to the last valid datum instead.
       endLabel,
@@ -262,10 +265,10 @@ export function renderCartesianPointBase(scene: ResolvedCartesianPointRenderMode
     title: { text: title?.text ?? '', subtext: subtitle?.text ?? '', left: scene.geometry.content.x, top: Math.max(0, scene.geometry.content.y - 8), textStyle: title ? textStyle(title.style) : undefined, subtextStyle: subtitle ? textStyle(subtitle.style) : undefined, itemGap: scene.document.composition.titleSubtitle, triggerEvent: true },
     tooltip: { trigger: 'axis', formatter: (input: unknown) => seriesTooltip(input, config, scene.plot.series, (index) => scene.plot.series[0]?.points[index]?.displayCategory ?? '') },
     legend: { show: Boolean(legendGuide?.visible && legendItems.length), data: legendItems.map((item) => ({ name: item.rendererName, icon: item.marker?.kind === 'point' ? 'circle' : config.legendMarker === 'circle' ? 'circle' : config.legendMarker === 'diamond' ? 'diamond' : config.legendMarker === 'triangle' ? 'triangle' : config.legendMarker === 'square' ? 'rect' : 'path://M0 4H24V7H0Z', itemStyle: { color: item.color, opacity: item.marker?.opacity ?? 1, borderWidth: 0 } })), formatter: (name: string) => legendLabelText(legendLabels.get(name) ?? name, config.legendText, legendRail, config.legendPosition), orient: legendGuide?.kind === 'categorical-legend' && (legendGuide.position === 'left' || legendGuide.position === 'right') ? 'vertical' : 'horizontal', left: legendRail?.x ?? scene.geometry.content.x, top: legendRail?.y, right: legendGuide?.kind === 'categorical-legend' && legendGuide.position === 'right' ? canvas.width - (legendRail?.x ?? 0) - (legendRail?.width ?? 0) : undefined, itemWidth: 24, itemHeight: 10, itemGap: 18, textStyle: textStyle(config.legendText) },
-    grid: { left: plot.x, top: plot.y, right: canvas.width - plot.x - plot.width, bottom: canvas.height - plot.y - plot.height, containLabel: false, outerBoundsMode: scene.plot.categories.every((category) => typeof category.value === 'string') ? 'none' : 'auto' },
+    grid: { left: plot.x, top: plot.y, right: canvas.width - plot.x - plot.width, bottom: canvas.height - plot.y - plot.height, containLabel: false, outerBoundsMode: (scene.plot.categoryAxis.timeScale && !scene.plot.categoryLabelPlan.rotation) || scene.plot.categories.every((category) => typeof category.value === 'string') ? 'none' : 'auto' },
     nativeSelectionHits: edgeLabels.map(({ rect, info }) => ({ rect, info })),
     nativeCategoryLayouts: edgeLabels.map((item) => item.layout),
-    xAxis: categoryAxis(scene), yAxis: valueAxis(scene), series: [...series, ...pointGuides, ...segmentSeries(scene), ...hits, ...axisAffixSeries(scene)], graphic: [...verticalTitle, ...legendGroups, ...footer, ...edgeLabels.map((item) => item.graphic)],
+    xAxis: categoryAxis(scene), yAxis: valueAxis(scene), series: [...series, ...pointGuides, ...segmentSeries(scene), ...hits, ...axisAffixSeries(scene), ...(zeroLine ? [zeroLine] : [])], graphic: [...verticalTitle, ...legendGroups, ...footer, ...edgeLabels.map((item) => item.graphic)],
   }
 }
 

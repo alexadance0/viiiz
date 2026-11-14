@@ -1,3 +1,5 @@
+import { SettingLabel } from './SettingHelp'
+import { PercentControl } from './PercentControl'
 import { isPairedComparisonChart } from '../core/chartKinds'
 import type { ChartConfig, DataTable } from '../core/types'
 import { NumberInput } from './NumberInput'
@@ -11,14 +13,14 @@ interface Props { config: ChartConfig; numericColumns?: string[]; table: DataTab
 export function LineVariantSettings({ config, numericColumns = config.yFields, table, onChange }: Props) {
   const patch = (values: Partial<ChartConfig>) => onChange({ ...config, ...values })
   if (config.kind === 'stream-graph') return <details className="settings-group line-variant-settings" open><summary>Компоновка потоков</summary><div>
-    <label>Базовая линия<select value={config.streamBaseline ?? 'centered'} onChange={(event) => patch({ streamBaseline: event.target.value as ChartConfig['streamBaseline'] })}><option value="centered">Симметрично относительно центра</option><option value="wiggle">Минимум колебаний</option></select></label>
-    <label>Порядок потоков<select value={config.streamOrder ?? 'inside-out'} onChange={(event) => patch({ streamOrder: event.target.value as ChartConfig['streamOrder'], ...(event.target.value === 'inside-out' ? { seriesOrder: [] } : {}) })}><option value="inside-out">От центра к краям</option><option value="data">Как в данных</option></select></label>
+    <label><SettingLabel clip="stream-baseline" text="Центрированный режим делит общую толщину лент пополам. «Минимум колебаний» смещает ленты, чтобы их границы меньше изгибались.">Базовая линия</SettingLabel><select aria-label="Базовая линия" value={config.streamBaseline ?? 'centered'} onChange={(event) => patch({ streamBaseline: event.target.value as ChartConfig['streamBaseline'] })}><option value="centered">Симметрично относительно центра</option><option value="wiggle">Минимум колебаний</option></select></label>
+    <label><SettingLabel clip="stream-order" text="Режим «Как в данных» использует порядок рядов. «От центра к краям» автоматически распределяет потоки вокруг середины.">Порядок потоков</SettingLabel><select aria-label="Порядок потоков" value={config.streamOrder ?? 'inside-out'} onChange={(event) => patch({ streamOrder: event.target.value as ChartConfig['streamOrder'], ...(event.target.value === 'inside-out' ? { seriesOrder: [] } : {}) })}><option value="inside-out">От центра к краям</option><option value="data">Как в данных</option></select></label>
     <SettingsCheckbox isSelected={config.streamSmooth ?? true} onChange={(streamSmooth) => patch({ streamSmooth })}>Плавные границы потоков</SettingsCheckbox>
     <small>Толщина ленты показывает значение. Положение по вертикали задаёт компоновка. Используйте неотрицательные значения.</small>
   </div></details>
   if (config.kind === 'moving-average-line' || config.kind === 'moving-average-scatter') return <details className="settings-group line-variant-settings"><summary>Скользящее среднее</summary><div>
-    <label>Период сглаживания<NumberInput min="2" max="365" value={config.movingAverageWindow ?? 12} onValueChange={(movingAverageWindow) => patch({ movingAverageWindow: normalizeMovingAverageWindow(movingAverageWindow) })}/></label>
-    <label>Прозрачность исходных данных, %<NumberInput min="5" max="80" value={Math.round((config.movingAverageRawOpacity ?? .22) * 100)} onValueChange={(value) => patch({ movingAverageRawOpacity: value / 100 })}/></label>
+    <label><SettingLabel clip="moving-average" text="Среднее берётся по последним N наблюдениям. Длинное окно сглаживает краткие скачки, но медленнее реагирует на новые изменения.">Период сглаживания</SettingLabel><NumberInput aria-label="Период сглаживания" min="2" max="365" value={config.movingAverageWindow ?? 12} onValueChange={(movingAverageWindow) => patch({ movingAverageWindow: normalizeMovingAverageWindow(movingAverageWindow) })}/></label>
+    <PercentControl label="Непрозрачность исходных данных, %" min={5} max={80} value={Math.round((config.movingAverageRawOpacity ?? .22) * 1000) / 10} onValueChange={(value) => patch({ movingAverageRawOpacity: value / 100 })}/>
     <small className="settings-note">Среднее рассчитывается отдельно для каждого выбранного ряда по предыдущим N наблюдениям.</small>
   </div></details>
   if (config.kind === 'bump') return <details className="settings-group line-variant-settings" open><summary>Динамика рейтинга</summary><div>
@@ -43,7 +45,7 @@ export function LineVariantSettings({ config, numericColumns = config.yFields, t
       <strong>Цветовые акценты</strong>
       {years.map((year) => <SettingsCheckbox key={year} isSelected={accents.includes(year)} onChange={() => toggleYear(year)}>{year}</SettingsCheckbox>)}
       <label>Цвет остальных лет<ColorControl value={config.seasonalMutedColor ?? '#d9d7df'} onChange={(seasonalMutedColor) => patch({ seasonalMutedColor })}/></label>
-      <label>Прозрачность остальных лет, %<NumberInput min="10" max="100" value={Math.round((config.seasonalMutedOpacity ?? .45) * 100)} onValueChange={(value) => patch({ seasonalMutedOpacity: value / 100 })}/></label>
+      <PercentControl label="Непрозрачность остальных лет, %" min={10} max={100} value={Math.round((config.seasonalMutedOpacity ?? .45) * 1000) / 10} onValueChange={(value) => patch({ seasonalMutedOpacity: value / 100 })}/>
       <small className="settings-note">Цвет акцентных лет задаётся основной палитрой или индивидуально после выбора линии.</small>
     </div></details>
   }
@@ -81,7 +83,7 @@ export function LineVariantSettings({ config, numericColumns = config.yFields, t
     {(config.dumbbellSort ?? 'none') !== 'none' && <label>Направление<select value={config.dumbbellSortDirection ?? 'desc'} onChange={(event) => patch({ dumbbellSortDirection: event.target.value as ChartConfig['dumbbellSortDirection'] })}><option value="desc">По убыванию</option><option value="asc">По возрастанию</option></select></label>}
     <strong>Соединитель</strong>
     <label>Цвет<ColorControl value={config.dumbbellConnectorColor ?? config.gridColor} onChange={(dumbbellConnectorColor) => patch({ dumbbellConnectorColor })}/></label>
-    <div className="fred-grid"><label>Толщина, px<NumberInput min="0.5" max="12" step="0.5" value={config.dumbbellConnectorWidth ?? 3} onValueChange={(dumbbellConnectorWidth) => patch({ dumbbellConnectorWidth })}/></label><label>Прозрачность, %<NumberInput min="5" max="100" value={Math.round((config.dumbbellConnectorOpacity ?? 1) * 100)} onValueChange={(value) => patch({ dumbbellConnectorOpacity: value / 100 })}/></label></div>
+    <div className="fred-grid"><label>Толщина, px<NumberInput min="0.5" max="12" step="0.5" value={config.dumbbellConnectorWidth ?? 3} onValueChange={(dumbbellConnectorWidth) => patch({ dumbbellConnectorWidth })}/></label><PercentControl label="Непрозрачность, %" min={5} max={100} value={Math.round((config.dumbbellConnectorOpacity ?? 1) * 1000) / 10} onValueChange={(value) => patch({ dumbbellConnectorOpacity: value / 100 })}/></div>
     <label>Тип линии<select value={config.dumbbellConnectorType ?? 'solid'} onChange={(event) => patch({ dumbbellConnectorType: event.target.value as ChartConfig['dumbbellConnectorType'] })}><option value="solid">Сплошная</option><option value="dashed">Пунктирная</option><option value="dotted">Точечная</option></select></label>
     <SettingsCheckbox isSelected={config.dumbbellColorByChange ?? false} onChange={(dumbbellColorByChange) => patch({ dumbbellColorByChange })}>Цвет по направлению изменения</SettingsCheckbox>
     {(config.dumbbellColorByChange ?? false) && <><label>Рост<ColorControl value={config.dumbbellIncreaseColor ?? '#168a72'} onChange={(dumbbellIncreaseColor) => patch({ dumbbellIncreaseColor })}/></label><label>Падение<ColorControl value={config.dumbbellDecreaseColor ?? '#db5a5a'} onChange={(dumbbellDecreaseColor) => patch({ dumbbellDecreaseColor })}/></label><label>Без изменения<ColorControl value={config.dumbbellNeutralColor ?? '#777580'} onChange={(dumbbellNeutralColor) => patch({ dumbbellNeutralColor })}/></label></>}
@@ -127,7 +129,7 @@ export function LineVariantSettings({ config, numericColumns = config.yFields, t
       {stepped && <label>Переход между значениями<select value={config.stepPosition ?? 'end'} onChange={(event) => patch({ stepPosition: event.target.value as ChartConfig['stepPosition'] })}><option value="end">После значения</option><option value="start">До значения</option></select></label>}
       <label>Цвет заливки<select value={config.intervalFillMode ?? 'by-bound'} onChange={(event) => patch({ intervalFillMode: event.target.value as NonNullable<ChartConfig['intervalFillMode']> })}><option value="by-bound">По линии сверху</option><option value="custom">Один выбранный цвет</option></select></label>
       {(config.intervalFillMode ?? 'by-bound') === 'custom' && <label>Свой цвет заливки<ColorControl value={config.intervalFillColor ?? config.color} title="Цвет заливки интервала" onChange={(intervalFillColor) => patch({ intervalFillColor })}/></label>}
-      <label>Прозрачность заливки, %<NumberInput min="0" max="80" value={Math.round((config.intervalFillOpacity ?? .18) * 100)} onValueChange={(value) => patch({ intervalFillOpacity: value / 100 })}/></label>
+      <PercentControl label="Непрозрачность заливки, %" min={0} max={100} value={Math.round((config.intervalFillOpacity ?? .18) * 1000) / 10} onValueChange={(value) => patch({ intervalFillOpacity: value / 100 })}/>
     </div></details>
   }
   return null

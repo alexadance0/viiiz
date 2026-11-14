@@ -36,11 +36,10 @@ function waffleUnitCaption(scene: NativeWaffleChartScene) {
   return `= ${formatted}${config.waffleUnitLabel?.trim() ? ` ${config.waffleUnitLabel.trim()}` : ''}`
 }
 
-export function renderWaffleScene(scene: ResolvedScene & NativeWaffleChartScene): Record<string, unknown> {
-  const option = renderNativeBarScene({ ...pieFrameScene(scene), geometry: scene.geometry, resolvedReservations: scene.resolvedReservations })
+export function waffleGridMetrics(scene: ResolvedScene & NativeWaffleChartScene) {
   const config = scene.compatibilityConfig
   const placement = config.waffleLabelPosition ?? 'right'
-  const { columns, rows, slices, counts } = scene.plot, plot = scene.geometry.plot
+  const { columns, rows, slices } = scene.plot, plot = scene.geometry.plot
   const labels = placement === 'legend' ? [] : slices.filter((slice) => slice.label.visible && slice.label.text)
   const naturalLabelWidth = Math.max(0, ...labels.map((slice) => {
     const descriptionStyle = config.waffleDescriptionText ?? { ...slice.label.style, size: Math.max(6, Math.round(slice.label.style.size * .85)), weight: 400 }
@@ -50,9 +49,20 @@ export function renderWaffleScene(scene: ResolvedScene & NativeWaffleChartScene)
   const labelWidth = labels.length && placement === 'right' ? Math.min(plot.width * .35, naturalLabelWidth + 8) : 0
   const availableWidth = Math.max(1, plot.width - labelWidth - (labelWidth ? 24 : 0))
   const pitch = Math.max(.001, Math.min(availableWidth / columns, plot.height / rows))
-  const gap = Math.min(scene.plot.gap, pitch * .6), size = pitch - gap
-  const x = plot.x + (plot.width - pitch * columns - labelWidth - (labelWidth ? 24 : 0)) / 2
-  const y = plot.y + (plot.height - pitch * rows) / 2
+  return { labels, labelWidth, availableWidth, pitch }
+}
+
+export function renderWaffleScene(scene: ResolvedScene & NativeWaffleChartScene): Record<string, unknown> {
+  const option = renderNativeBarScene({ ...pieFrameScene(scene), geometry: scene.geometry, resolvedReservations: scene.resolvedReservations })
+  const config = scene.compatibilityConfig
+  const placement = config.waffleLabelPosition ?? 'right'
+  const { columns, rows, slices, counts } = scene.plot, plot = scene.geometry.plot
+  const { labels, labelWidth, availableWidth, pitch: naturalPitch } = waffleGridMetrics(scene)
+  const shared = config.waffleCellLayout
+  const pitch = shared?.pitch ?? naturalPitch
+  const gap = Math.min(shared?.gap ?? scene.plot.gap, pitch * .6), size = pitch - gap
+  const x = plot.x + (availableWidth - pitch * columns) / 2
+  const y = shared?.top ?? plot.y + (plot.height - pitch * rows) / 2
   const cells = slices.flatMap((slice, index) => Array.from({ length: counts[index] }, () => slice))
   const coordinates = waffleCellCoordinates(columns, rows, config.waffleFillDirection, config.waffleCorner, counts)
   const bounds = (index: number) => ({ x: x + coordinates[index][0] * pitch + gap / 2, y: y + coordinates[index][1] * pitch + gap / 2, width: size, height: size })

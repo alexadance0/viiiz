@@ -47,7 +47,7 @@ export function createColorEncoding(table: DataTable, config: ChartConfig) {
   let dataMin = Infinity, dataMax = -Infinity
   const used = new Set<string>()
   const missingResult = (ambiguous = false): EncodedColor => { if (ambiguous) conflict = true; else missing = true; return { color: missingColor, label: ambiguous ? 'Несколько категорий' : missingLabel, pattern, missing: !ambiguous, conflict: ambiguous } }
-  const binLabel = (index: number) => encoding?.binLabels?.[index]?.trim() || (index === 0 ? `Менее ${formatYAxisNumber(thresholds[0], config)}` : index === thresholds.length ? `${formatYAxisNumber(thresholds[index - 1], config)} и более` : `${formatYAxisNumber(thresholds[index - 1], config)} – < ${formatYAxisNumber(thresholds[index], config)}`)
+  const binLabel = (index: number) => encoding?.binLabels?.[index]?.trim() || (index === 0 ? `Менее ${formatYAxisNumber(thresholds[0], config)}` : index === thresholds.length ? `${formatYAxisNumber(thresholds[index - 1], config)} и более` : `От ${formatYAxisNumber(thresholds[index - 1], config)} до ${formatYAxisNumber(thresholds[index], config)}`)
   const bins = Array.from({ length: thresholds.length + 1 }, (_, index) => ({ id: `bin:${index}`, label: binLabel(index), color: encoding?.binColors?.[index] ?? binPalette[index] }))
   return {
     categories, thresholds, bins,

@@ -73,7 +73,7 @@ test('line element editor changes its marker and label and keeps them in SVG exp
   await page.locator('.upload-card input').setInputFiles({ name: 'points.csv', mimeType: 'text/csv', buffer: Buffer.from('Год,А,Б\n2020,10,15\n2021,20,10\n2022,15,25') })
   await page.getByRole('button', { name: /Выбрать график/ }).click()
   await page.getByRole('button', { name: 'Линия', exact: true }).click()
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
   const canvas = page.locator('.chart-canvas-shell')
   await expect(canvas).toHaveAttribute('data-render-status', 'settled')
   const point = await canvas.locator('svg path').evaluateAll((elements) => {

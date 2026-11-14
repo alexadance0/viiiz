@@ -59,3 +59,23 @@ test('each chart font preserves SVG and PNG export', async ({ page, context }) =
     writeFileSync(`${directory}/results.json`, JSON.stringify(results, null, 2))
   }
 })
+
+test('HSE Sans loads in the editor and is embedded in SVG export', async ({ page }) => {
+  await page.goto('/editor')
+  await page.locator('.upload-card input').setInputFiles({ name: 'font.csv', mimeType: 'text/csv', buffer: Buffer.from('category,value\nАльфа,20\nБета,40') })
+  await page.getByRole('button', { name: /Выбрать график/ }).click()
+  await page.getByRole('button', { name: /Настроить оформление/ }).click()
+  await page.getByRole('tab', { name: 'Текст', exact: true }).click()
+  await page.getByText('Общий стиль текста', { exact: true }).click()
+  await page.getByRole('combobox', { name: 'Шрифт всех надписей', exact: true }).selectOption('HSE Sans, sans-serif')
+  await expect.poll(() => page.evaluate(() => Array.from(document.fonts)
+    .filter((face) => face.family.replaceAll('"', '') === 'HSE Sans' && face.status === 'loaded')
+    .map((face) => `${face.weight} ${face.style}`).sort())).toEqual(['100 normal', '400 italic', '400 normal', '600 normal', '700 normal', '900 normal'])
+  await page.locator('.export-menu > summary').click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Скачать SVG', exact: true }).click()
+  const svg = readFileSync((await (await download).path())!, 'utf8')
+  expect(svg).toContain('@font-face{font-family:"HSE Sans";src:url("data:font/otf;base64,')
+  expect(svg).toContain('font-weight:700;font-style:normal')
+  expect(svg).toContain('Альфа')
+})

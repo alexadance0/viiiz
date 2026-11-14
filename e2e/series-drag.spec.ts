@@ -18,7 +18,7 @@ test('a series follows the pointer across several rows and commits only on relea
   await expect(canvas).toHaveAttribute('data-render-status', 'settled')
   const revision = await canvas.getAttribute('data-render-revision')
   const row = list.locator('[data-series-name="A"]')
-  const start = (await row.locator('.series-drag').boundingBox())!
+  const start = (await row.locator('.series-name-button').boundingBox())!
   const end = (await list.locator('[data-series-name="G"]').boundingBox())!
   const x = start.x + start.width / 2, y = start.y + start.height / 2, targetY = end.y + end.height * .8
   await page.mouse.move(x, y)
@@ -42,8 +42,8 @@ test('a series follows the pointer across several rows and commits only on relea
   await page.getByRole('button', { name: 'Отменить', exact: true }).click()
   await expect(names).toHaveText(['A', 'B', 'C', 'D', 'E', 'F', 'G'])
   await page.setViewportSize({ width: 1440, height: 600 })
-  await row.locator('.series-drag').scrollIntoViewIfNeeded()
-  const handle = (await row.locator('.series-drag').boundingBox())!
+  await row.locator('.series-name-button').scrollIntoViewIfNeeded()
+  const handle = (await row.locator('.series-name-button').boundingBox())!
   const inspector = page.locator('.settings-panel')
   const panel = (await inspector.boundingBox())!
   const beforeScroll = await inspector.evaluate(el => el.scrollTop)

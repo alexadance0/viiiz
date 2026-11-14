@@ -10,7 +10,7 @@ test('US birthplace example: review, map preview and SVG export', async ({ page 
   await expect(page.locator('.review-table')).toContainText('Алабама')
   await page.getByRole('button', { name: /Выбрать график/ }).click()
   await expect(page.getByRole('combobox', { name: 'Штат', exact: true })).toHaveValue('Штат')
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
   const canvas = page.locator('.chart-canvas-shell')
   await expect(canvas).toHaveAttribute('data-render-status', 'settled')
   await expect(page.locator('.chart-error')).toHaveCount(0)

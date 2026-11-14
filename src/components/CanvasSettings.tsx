@@ -1,3 +1,4 @@
+import { SettingLabel } from './SettingHelp'
 import type { ChartConfig, ChartTextStyle } from '../core/types'
 import { applyCanvasTheme, canvasThemeColors } from '../core/chartTextStyle'
 import { contrastText } from '../core/color'
@@ -8,7 +9,7 @@ import { SettingsCheckbox } from './SettingsCheckbox'
 import './CanvasSettings.css'
 import { DEFAULT_COMPOSITION_SPACING } from '../entities/chart/model/defaults'
 
-interface Props { config: ChartConfig; onChange(config: ChartConfig): void; sizeLocked?: boolean }
+interface Props { config: ChartConfig; onChange(config: ChartConfig): void; sizeLocked?: boolean; hideMargins?: boolean; hideLocalLegend?: boolean }
 const formats = [
   { id: 'presentation-standard', label: '4:3', hint: 'Классический слайд', width: 1000, height: 750 },
   { id: 'presentation-wide', label: '16:9', hint: 'Широкий слайд', width: 1000, height: 563 },
@@ -21,11 +22,13 @@ const typeScales = {
   presentation: { label: 'Для слайдов', sizes: [42, 25, 20, 18, 19, 17, 17, 15] },
 } as const
 const textKeys = ['titleText', 'subtitleText', 'axisTitleText', 'axisLabelText', 'legendText', 'valueText', 'noteText', 'sourceText'] as const
-const spacingDefaults = {
+const marginDefaults = {
   canvasMarginTop: DEFAULT_COMPOSITION_SPACING.canvasInsets.top,
   canvasMarginRight: DEFAULT_COMPOSITION_SPACING.canvasInsets.right,
   canvasMarginBottom: DEFAULT_COMPOSITION_SPACING.canvasInsets.bottom,
   canvasMarginLeft: DEFAULT_COMPOSITION_SPACING.canvasInsets.left,
+}
+const gapDefaults = {
   titleSubtitleGap: DEFAULT_COMPOSITION_SPACING.titleSubtitle,
   headerPlotGap: DEFAULT_COMPOSITION_SPACING.headerPlot,
   headerLegendGap: DEFAULT_COMPOSITION_SPACING.headerLegend,
@@ -37,6 +40,7 @@ const spacingDefaults = {
   xAxisLabelGap: DEFAULT_COMPOSITION_SPACING.axisTickLabel,
   yAxisLabelGap: DEFAULT_COMPOSITION_SPACING.axisTickLabel,
 } satisfies Partial<ChartConfig>
+const spacingDefaults = { ...marginDefaults, ...gapDefaults }
 type SpacingKey = keyof typeof spacingDefaults
 type FlowItem = { type: 'block'; id: string; label: string; tone?: 'plot' | 'axis' | 'meta' } | { type: 'gap'; key: SpacingKey; label: string; value: number }
 
@@ -48,17 +52,10 @@ function SpacingControl({ label, value, shortLabel, compact = false, min = 0, ma
   </label>
 }
 
-export function CanvasSettings({ config, onChange, sizeLocked = false }: Props) {
+export function CanvasSettings({ config, onChange, sizeLocked = false, hideMargins = false, hideLocalLegend = false }: Props) {
   const composition = Boolean(config.multiples)
   const theme = config.canvasTheme ?? (contrastText(config.canvasBackground ?? '#ffffff') === '#ffffff' ? 'dark' : 'light')
   const patch = (values: Partial<ChartConfig>) => onChange({ ...config, ...values })
-  const scaledObjects = (width: number, height: number): Partial<ChartConfig> => {
-    const scaleX = width / Math.max(1, config.canvasWidth ?? 1000), scaleY = height / Math.max(1, config.canvasHeight ?? 563)
-    return {
-      annotations: config.annotations.map((annotation) => ({ ...annotation, x: annotation.x * scaleX, y: annotation.y * scaleY, width: Math.max(80, annotation.width * scaleX), height: undefined })),
-      decorations: config.decorations?.map((decoration) => ({ ...decoration, x: decoration.x * scaleX, y: decoration.y * scaleY, width: decoration.width * scaleX, height: decoration.height * scaleY })),
-    }
-  }
   const typographyPatch = (preset: keyof typeof typeScales, factor = 1) => {
     const values = typeScales[preset].sizes
     const size = (value: number) => Math.max(8, Math.round(value * factor))
@@ -69,20 +66,20 @@ export function CanvasSettings({ config, onChange, sizeLocked = false }: Props) 
   const applyFormat = (format: typeof formats[number]) => {
     const typography = format.id === 'presentation-wide' || format.id === 'presentation-standard' ? 'presentation' : 'social'
     const fontFactor = format.id === 'portrait' ? .9 : format.id === 'presentation-wide' ? .9 : 1
-    patch({ canvasPreset: format.id, canvasWidth: format.width, canvasHeight: format.height, xAxisTitleGap: DEFAULT_COMPOSITION_SPACING.xAxisLabelTitle, yAxisTitleGap: DEFAULT_COMPOSITION_SPACING.yAxisLabelTitle, tickLength: DEFAULT_COMPOSITION_SPACING.tickLength, directLabelGap: DEFAULT_COMPOSITION_SPACING.directLabelPlot, ...scaledObjects(format.width, format.height), ...typographyPatch(typography, fontFactor) })
+    patch({ canvasPreset: format.id, canvasWidth: format.width, canvasHeight: format.height, xAxisTitleGap: DEFAULT_COMPOSITION_SPACING.xAxisLabelTitle, yAxisTitleGap: DEFAULT_COMPOSITION_SPACING.yAxisLabelTitle, tickLength: DEFAULT_COMPOSITION_SPACING.tickLength, directLabelGap: DEFAULT_COMPOSITION_SPACING.directLabelPlot, ...typographyPatch(typography, fontFactor) })
   }
   const applyCustomSize = (width: number, height: number) => {
     const portrait = height > width * 1.15
     const preset = portrait ? 'social' : 'presentation'
     const factor = Math.max(.65, Math.min(1, Math.min(width / 800, height / 560)))
-    patch({ canvasPreset: 'custom', canvasWidth: width, canvasHeight: height, xAxisTitleGap: Math.max(8, Math.round(DEFAULT_COMPOSITION_SPACING.xAxisLabelTitle * factor)), yAxisTitleGap: Math.max(8, Math.round(DEFAULT_COMPOSITION_SPACING.yAxisLabelTitle * factor)), tickLength: Math.max(3, Math.round(DEFAULT_COMPOSITION_SPACING.tickLength * factor)), directLabelGap: Math.max(8, Math.round(DEFAULT_COMPOSITION_SPACING.directLabelPlot * factor)), ...scaledObjects(width, height), ...typographyPatch(preset, factor) })
+    patch({ canvasPreset: 'custom', canvasWidth: width, canvasHeight: height, xAxisTitleGap: Math.max(8, Math.round(DEFAULT_COMPOSITION_SPACING.xAxisLabelTitle * factor)), yAxisTitleGap: Math.max(8, Math.round(DEFAULT_COMPOSITION_SPACING.yAxisLabelTitle * factor)), tickLength: Math.max(3, Math.round(DEFAULT_COMPOSITION_SPACING.tickLength * factor)), directLabelGap: Math.max(8, Math.round(DEFAULT_COMPOSITION_SPACING.directLabelPlot * factor)), ...typographyPatch(preset, factor) })
   }
   const showTitle = (config.showTitle ?? true) && Boolean(config.title)
   const showSubtitle = (config.showSubtitle ?? true) && Boolean(config.subtitle)
   const showNote = (config.showNote ?? true) && Boolean(config.note)
   const showSource = (config.showSource ?? true) && Boolean(config.source)
-  const standardLegend = !composition && (config.kind === 'waffle' ? config.showValues && config.waffleLabelPosition === 'legend' : config.showLegend && !config.showDirectLabels)
-  const legendPosition = config.kind === 'waffle' ? 'top' : config.legendPosition ?? 'top'
+  const standardLegend = composition ? Boolean(config.multiples?.sharedLegend) : !hideLocalLegend && (config.kind === 'waffle' ? config.showValues && config.waffleLabelPosition === 'legend' : config.showLegend && !config.showDirectLabels)
+  const legendPosition = composition ? config.multiples?.sharedLegendPosition ?? 'top' : config.kind === 'waffle' ? 'top' : config.legendPosition ?? 'top'
   const horizontal = usesHorizontalAxes(config)
   const physicalXAxis = horizontal ? 'Y' : 'X'
   const physicalYAxis = horizontal ? 'X' : 'Y'
@@ -133,19 +130,19 @@ export function CanvasSettings({ config, onChange, sizeLocked = false }: Props) 
   return <><details className="settings-group canvas-settings"><summary>{sizeLocked ? 'Фон графика' : 'Размер и фон'}</summary><div>
     {sizeLocked ? <small>Размер ячейки определяется сеткой. Размер всей композиции задаётся в разделе «Вся композиция».</small> : <><div className="canvas-presets">{formats.map((format) => <button type="button" className={config.canvasPreset === format.id ? 'active' : ''} key={format.id} onClick={() => applyFormat(format)}><strong>{format.label}</strong><small>{format.hint}<br/>{format.width} × {format.height}</small></button>)}</div>
     <button type="button" className={`canvas-custom-toggle ${config.canvasPreset === 'custom' ? 'active' : ''}`} onClick={() => patch({ canvasPreset: 'custom' })}>Свой размер</button>
-    {config.canvasPreset === 'custom' && <div className="canvas-size-grid"><label>Ширина, px<NumberInput min="320" max="1000" step="10" value={Math.min(1000, config.canvasWidth ?? 1000)} onValueChange={(canvasWidth) => applyCustomSize(canvasWidth, config.canvasHeight ?? 563)}/></label><span>×</span><label>Высота, px<NumberInput min="320" max="1000" step="10" value={Math.min(1000, config.canvasHeight ?? 563)} onValueChange={(canvasHeight) => applyCustomSize(config.canvasWidth ?? 1000, canvasHeight)}/></label></div>}
+    {config.canvasPreset === 'custom' && <div className="canvas-size-grid"><label>Ширина, px<NumberInput min="320" max={Math.max(1000, config.canvasWidth ?? 1000)} step="10" value={config.canvasWidth ?? 1000} onValueChange={(canvasWidth) => applyCustomSize(canvasWidth, config.canvasHeight ?? 563)}/></label><span>×</span><label>Высота, px<NumberInput min="320" max={Math.max(1000, config.canvasHeight ?? 563)} step="10" value={config.canvasHeight ?? 563} onValueChange={(canvasHeight) => applyCustomSize(config.canvasWidth ?? 1000, canvasHeight)}/></label></div>}
     <small>Масштаб предпросмотра подстраивается под рабочую область. Экспортный размер не меняется.</small>
-    </>}<SettingsCheckbox isSelected={theme === 'dark'} onChange={(dark) => onChange(applyCanvasTheme(config, dark ? 'dark' : 'light'))}>Тёмная тема холста</SettingsCheckbox>
+    </>}<SettingsCheckbox ariaLabel="Тёмная тема холста" isSelected={theme === 'dark'} onChange={(dark) => onChange(applyCanvasTheme(config, dark ? 'dark' : 'light'))}><SettingLabel clip="canvas-theme" text="Меняет фон холста, цвет текста, осей и сетки. Оформление панелей редактора сохраняется.">Тёмная тема холста</SettingLabel></SettingsCheckbox>
     <small>Фон, надписи, оси и сетка меняются вместе. Цвета можно настроить вручную.</small>
     <label>{sizeLocked ? 'Фон графика' : 'Фон холста'}<div className="canvas-background-control"><ColorControl value={config.canvasBackground ?? '#ffffff'} onChange={(canvasBackground) => patch({ canvasBackground })}/><button type="button" className="canvas-background-reset" onClick={() => patch({ canvasBackground: canvasThemeColors[theme].background })}>Сбросить</button></div></label>
   </div></details><details className="settings-group spacing-settings"><summary>{sizeLocked ? 'Внутренние отступы' : 'Отступы и расстояния'}</summary><div>
     <div className="spacing-map" aria-label="Схема расстояний на холсте">
-      <div className="spacing-margin-panel"><strong>Поля холста</strong><div>
+      {!hideMargins && <div className="spacing-margin-panel"><strong>Поля холста</strong><div>
         <SpacingControl compact shortLabel="сверху" label="Поле холста сверху" value={config.canvasMarginTop ?? 24} max={160} onChange={setSpacing('canvasMarginTop')}/>
         <SpacingControl compact shortLabel="справа" label="Поле холста справа" value={config.canvasMarginRight ?? 24} max={160} onChange={setSpacing('canvasMarginRight')}/>
         <SpacingControl compact shortLabel="снизу" label="Поле холста снизу" value={config.canvasMarginBottom ?? 24} max={160} onChange={setSpacing('canvasMarginBottom')}/>
         <SpacingControl compact shortLabel="слева" label="Поле холста слева" value={config.canvasMarginLeft ?? 32} max={160} onChange={setSpacing('canvasMarginLeft')}/>
-      </div></div>
+      </div></div>}
       <div className="spacing-flow">{flow.map((item, index) => item.type === 'block'
         ? item.tone === 'plot' ? <div className="spacing-plot-row" key={item.id}>
             {standardLegend && legendPosition === 'left' && <><div className="spacing-block side-legend">Легенда</div><SpacingControl compact label="Легенда → график" value={config.legendPlotGap ?? 24} onChange={setSpacing('legendPlotGap')}/></>}
@@ -158,6 +155,6 @@ export function CanvasSettings({ config, onChange, sizeLocked = false }: Props) 
         : <SpacingControl key={`${item.key}-${index}`} label={item.label} value={item.value} max={item.key.endsWith('LabelGap') ? 80 : item.key.endsWith('TitleGap') ? 120 : 200} onChange={setSpacing(item.key)}/>)}</div>
     </div>
     <small className="spacing-map-hint">Все значения меняются прямо на схеме.</small>
-    <button type="button" className="reset-element" onClick={() => patch(spacingDefaults)}>Сбросить расстояния</button>
+    <button type="button" className="reset-element" onClick={() => patch(hideMargins ? gapDefaults : spacingDefaults)}>Сбросить расстояния</button>
   </div></details></>
 }

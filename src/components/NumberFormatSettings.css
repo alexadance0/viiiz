@@ -1,1 +1,10 @@
-.number-affix-field{display:flex;min-width:0;flex-direction:column;gap:6px}
+.number-affix-field { display: flex; min-width: 0; flex-direction: column; gap: 6px; }
+.number-affix-group { display: grid; min-width: 0; gap: 9px; }
+.number-affix-group + .number-affix-group { border-top: 1px solid var(--line); padding-top: 12px; }
+.number-affix-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.settings-panel :is(.number-affix-group,.number-format-card) h4 { margin: 0; }
+.number-affix-preview { color: var(--chart-axis); overflow-wrap: anywhere; font-size: 12px; font-variant-numeric: tabular-nums; }
+.number-affix-reset { padding: 3px 0; border: 0; background: none; color: var(--chart-axis); font: inherit; font-size: 11px; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
+.number-affix-reset:hover { color: var(--ink); }
+.settings-panel .number-format-settings .number-format-card:first-child { padding-top: 0; }
+.settings-panel .number-format-settings .number-format-card + .number-format-card { border-top: 1px solid var(--line); }

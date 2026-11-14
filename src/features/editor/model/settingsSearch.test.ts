@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { searchSettings, type SettingsSearchEntry } from './settingsSearch'
 const entry = (id: string, title: string, path: string[] = [], categoryLabel = 'График', keywords = ''): SettingsSearchEntry => ({ id, title, path, category: id, categoryLabel, keywords, kind: 'control' })
-const entries = [entry('color', 'Цвет'), entry('palette', 'Палитра'), entry('font', 'Шрифт', ['Заголовок'], 'Текст'), entry('size', 'Размер', ['Заголовок'], 'Текст', 'шрифт буквы'), entry('bg', 'Цвет фона', [], 'Холст'), entry('opacity', 'Прозрачность области'), entry('min', 'Минимум', ['Правая шкала'], 'Оси и шкалы'), entry('max', 'Максимум', ['Левая шкала'], 'Оси и шкалы')]
+const entries = [entry('color', 'Цвет'), entry('palette', 'Палитра'), entry('font', 'Шрифт', ['Заголовок'], 'Текст'), entry('size', 'Размер', ['Заголовок'], 'Текст', 'шрифт буквы'), entry('bg', 'Цвет фона', [], 'Холст'), entry('opacity', 'Непрозрачность области'), entry('min', 'Минимум', ['Правая шкала'], 'Оси и шкалы'), entry('max', 'Максимум', ['Левая шкала'], 'Оси и шкалы')]
 describe('settings search', () => {
   it.each([['палтира', 'palette'], ['шрфит', 'font'], ['wdtn', 'color'], ['background', 'bg'], ['прозрачнее', 'opacity'], ['кегль заголовка', 'size'], ['минимум правой оси', 'min']])('finds %s', (query, id) => {
     expect(searchSettings(entries, query)[0]?.id).toBe(id)

@@ -5,7 +5,7 @@ import { repeatedChartCategories } from '../core/chartData'
 import { isMapChart, mapPresetForKind, matchMapRows } from '../features/chart-types/map/catalog'
 import { isScatterChart, isPairedComparisonChart, isPointComparisonChart, isDistributionChart, isCompositionChart } from '../core/chartKinds'
 import { SettingsCheckbox } from './SettingsCheckbox'
-import { colorCategories, defaultColorThresholds } from '../core/colorEncoding'
+import { CalendarLayoutSelect } from './HeatmapSettings'
 
 interface Props {
   table: DataTable
@@ -24,7 +24,8 @@ const slopePositions = (table: DataTable, field: string) => [...new Map(table.ro
 export function ChartDataMapping({ table, numericColumns, config, onChange, onToggleField }: Props) {
   const options = numericColumns.length ? numericColumns : table.columns
   const patch = (values: Partial<ChartConfig>) => onChange({ ...config, ...values })
-  const repeatedCategories = repeatedChartCategories(table, config)
+  const calendar = config.kind === 'calendar-heatmap'
+  const repeatedCategories = calendar ? [] : repeatedChartCategories(table, config)
   const categoryColumns = table.columns.filter((column) => column !== config.xField && !config.yFields.includes(column) && column !== config.scatterSizeField)
   const treemapCategories = config.kind === 'treemap' ? [...new Set(table.rows.map((row) => String(row[config.xField] ?? 'Без категории')))] : []
   const hiddenTreemapCategories = new Set(config.treemapHiddenCategories ?? [])
@@ -49,18 +50,6 @@ export function ChartDataMapping({ table, numericColumns, config, onChange, onTo
     return <section className="chart-data-section">
       <div><strong>Данные карты</strong><small>Одна строка — одна территория. Поддерживаются русские и английские названия и коды.</small></div>
       <label>{preset === 'russia' ? 'Регион' : preset === 'usa' ? 'Штат' : 'Страна'}<select value={config.xField} onChange={(event) => patch({ xField: event.target.value })}>{table.columns.map((column) => <option key={column}>{column}</option>)}</select></label>
-      <label>Окраска карты<select value={config.colorEncoding?.mode ?? ''} onChange={(event) => {
-        const mode = event.target.value as NonNullable<ChartConfig['colorEncoding']>['mode'] | ''
-        if (!mode) { patch({ colorEncoding: undefined }); return }
-        const field = mode === 'categories' ? table.columns.find((column) => column !== config.xField && !numericColumns.includes(column)) ?? table.columns.find((column) => column !== config.xField) : undefined
-        const next: ChartConfig = { ...config, showLegend: mode !== 'single', colorEncoding: { mode, field, missingPattern: 'diagonal', ...(mode === 'bins' ? { thresholds: defaultColorThresholds(table, config.yField) } : {}) } }
-        if (mode === 'categories') next.colorEncoding!.categories = colorCategories(table, next)
-        onChange(next)
-      }}><option value="">Числовой градиент</option><option value="single">Один цвет</option><option value="categories">По категориям</option><option value="bins">Числовые интервалы</option></select></label>
-      {config.colorEncoding?.mode === 'categories' && <label>Категория цвета<select value={config.colorEncoding.field ?? ''} onChange={(event) => {
-        const next: ChartConfig = { ...config, colorEncoding: { ...config.colorEncoding!, field: event.target.value, categories: undefined } }
-        next.colorEncoding!.categories = colorCategories(table, next); onChange(next)
-      }}><option value="">Выберите столбец</option>{table.columns.map((column) => <option key={column}>{column}</option>)}</select></label>}
       {select('Показатель для окраски', config.yField, (yField) => patch({ yField, yFields: [yField], seriesField: '' }))}
       <label>Повторяющиеся территории<select value={config.aggregation} onChange={(event) => patch({ aggregation: event.target.value as ChartConfig['aggregation'] })}><option value="none">Без агрегации</option><option value="sum">Сумма</option><option value="average">Среднее</option><option value="min">Минимум</option><option value="max">Максимум</option><option value="count">Количество строк</option></select></label>
       <small>{preset === 'russia' ? 'Например: г. Москва, Свердловская обл., ХМАО — Югра, RU-MOW или код ОКАТО 45000000000.' : preset === 'usa' ? 'Census и BEA: California, CA, US-CA, FIPS 06, GEO_ID 0400000US06 или GeoFIPS 06000.' : 'Our World in Data и World Bank: Germany, DE, DEU, Iran, Islamic Rep. или OWID_KOS для Косово.'}</small>
@@ -181,6 +170,16 @@ export function ChartDataMapping({ table, numericColumns, config, onChange, onTo
       <label>Как объединять одинаковые ветви<select value={config.aggregation === 'none' ? 'sum' : config.aggregation} onChange={(event) => patch({ aggregation: event.target.value as ChartConfig['aggregation'] })}><option value="sum">Сумма</option><option value="average">Среднее</option><option value="min">Минимум</option><option value="max">Максимум</option><option value="count">Количество строк</option></select></label>
       <label>Подписи значений<select value={config.treemapValueFormat ?? 'absolute'} onChange={(event) => patch({ treemapValueFormat: event.target.value as NonNullable<ChartConfig['treemapValueFormat']> })}><option value="absolute">Абсолютные значения</option><option value="percent">Доля от суммы, %</option></select></label>
     </div>
+  } else if (calendar) {
+    const layout = config.calendarHeatmapLayout ?? 'weeks'
+    measures = <div className="chart-role-fields">
+      {select('Показатель', config.yFields[0] ?? config.yField, (yField) => patch({ yField, yFields: [yField], seriesField: '' }))}
+      <CalendarLayoutSelect layout={layout} onChange={(calendarHeatmapLayout) => patch({ calendarHeatmapLayout })}/>
+      <label>{layout === 'weeks' ? 'Если за день несколько значений' : 'Как объединять значения в ячейке'}<select value={config.aggregation === 'none' ? 'average' : config.aggregation} onChange={(event) => patch({ aggregation: event.target.value as ChartConfig['aggregation'] })}><option value="average">Среднее</option><option value="sum">Сумма</option><option value="min">Минимум</option><option value="max">Максимум</option><option value="count">Количество значений</option></select></label>
+      <small>{layout === 'month-days' ? 'Для каждого года строится своя сетка. Несуществующие даты остаются пустыми.'
+        : layout === 'month-years' ? 'Строки идут от новых лет к старым. Подойдут даты с точностью до дня или месяца, например 2024-02.'
+        : 'Каждая ячейка — день. Неделя начинается в понедельник. Дни без значений получают отдельный цвет.'}</small>
+    </div>
   } else if (config.kind === 'heatmap') {
     measures = <div className="chart-role-fields">
       <div><strong>Ряды тепловой карты</strong><small>Каждый выбранный числовой столбец станет отдельной горизонтальной строкой.</small></div>
@@ -205,7 +204,7 @@ export function ChartDataMapping({ table, numericColumns, config, onChange, onTo
 
   return <section className="chart-data-section">
     {config.kind !== 'dual-axis' && <div><strong>Данные графика</strong><small>Назначьте столбцам понятные роли</small></div>}
-    {!isDistributionChart(config.kind) && <label>{config.kind === 'treemap' || isCompositionChart(config.kind) ? 'Категория' : config.kind === 'marimekko' ? 'Группы / размер полос' : isPointComparisonChart(config.kind) ? 'Категории' : isScatterChart(config.kind) ? 'X / горизонтальная ось' : 'Период / ось X'}<select value={config.xField} onChange={(event) => { const xField = event.target.value; const positions = slopePositions(table, xField); patch({ xField, ...(config.kind === 'treemap' ? { treemapHiddenCategories: [] } : {}), ...(config.kind === 'slope' ? { slopeXValues: positions.length > 1 ? [positions[0][0], positions.at(-1)![0]] : positions.map(([key]) => key) } : {}), ...(config.kind === 'indexed-line' ? { indexBaseXValue: positions[0]?.[0] } : {}), xAxisTitle: config.xAxisTitle === config.xField ? xField : config.xAxisTitle }) }}>{table.columns.map((column) => <option key={column}>{column}</option>)}</select></label>}
+    {!isDistributionChart(config.kind) && <label>{calendar ? 'Дата' : config.kind === 'treemap' || isCompositionChart(config.kind) ? 'Категория' : config.kind === 'marimekko' ? 'Группы / размер полос' : isPointComparisonChart(config.kind) ? 'Категории' : isScatterChart(config.kind) ? 'X / горизонтальная ось' : 'Период / ось X'}<select value={config.xField} onChange={(event) => { const xField = event.target.value; const positions = slopePositions(table, xField); patch({ xField, ...(config.kind === 'treemap' ? { treemapHiddenCategories: [] } : {}), ...(config.kind === 'slope' ? { slopeXValues: positions.length > 1 ? [positions[0][0], positions.at(-1)![0]] : positions.map(([key]) => key) } : {}), ...(config.kind === 'indexed-line' ? { indexBaseXValue: positions[0]?.[0] } : {}), xAxisTitle: config.xAxisTitle === config.xField ? xField : config.xAxisTitle }) }}>{table.columns.map((column) => <option key={column}>{column}</option>)}</select></label>}
     {config.kind === 'treemap' && !!treemapCategories.length && <div className="chart-data-field" role="group" aria-label="Категории Treemap">
       <span className="chart-data-field-label">Какие категории показывать · {visibleTreemapCategories.length} из {treemapCategories.length}</span>
       <div className="y-field-list">{treemapCategories.map((category) => {

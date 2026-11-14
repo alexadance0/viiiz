@@ -14,7 +14,7 @@ export interface AxisSpec {
   placement: AxisPlacement
   line: { visible: boolean }
   ticks: { visible: boolean; length: number }
-  labels: { visible: boolean; size: number; gap: number; rotation?: number; style: ChartTextStyle }
+  labels: { visible: boolean; size: number; gap: number; rotation?: number; placement?: ChartConfig['valueAxisLabelPlacement']; style: ChartTextStyle }
   title?: { visible: boolean; text: string; size: number; gap: number; style: ChartTextStyle }
 }
 
@@ -34,12 +34,19 @@ export function resolveLogicalAxes(orientation: 'vertical' | 'horizontal', categ
   } as const
 }
 
-export function axisReservation(axis: AxisSpec, priority = 50): LayoutReservation | undefined {
-  if (axis.placement.kind === 'internal') return undefined
+export function axisLabelRailSize(axis: AxisSpec) {
+  if (axis.labels.placement === 'above-grid' && axis.labels.visible) {
+    return Math.max(axis.labels.size + 2 * axis.labels.gap, axis.ticks.visible ? axis.ticks.length : 0)
+  }
   const label = axis.labels.visible ? axis.labels.size + axis.labels.gap : 0
   const ticks = axis.ticks.visible ? Math.max(0, axis.ticks.length - (axis.labels.visible ? axis.labels.gap : 0)) : 0
+  return label + ticks
+}
+
+export function axisReservation(axis: AxisSpec, priority = 50): LayoutReservation | undefined {
+  if (axis.placement.kind === 'internal') return undefined
   const title = axis.title?.visible && axis.title.text ? axis.title.size + axis.title.gap : 0
-  const size = label + ticks + title
+  const size = axisLabelRailSize(axis) + title
   return size ? { id: `axis:${axis.id}`, side: axis.placement.side, size, gap: 0, mode: 'outside', priority } : undefined
 }
 

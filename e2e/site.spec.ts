@@ -87,13 +87,28 @@ test('gallery page exposes examples and animated navigation states', async ({ pa
   await expect(page.locator('.route-loading')).toHaveCount(0)
 
   await expect(page.getByRole('heading', { name: 'Галерея', level: 1 })).toBeVisible()
-  await expect(page.locator('.gallery-grid .chart-gallery-card')).toHaveCount(15)
-  for (const title of ['ИИ и закон Мура', 'География выручки ASML']) {
-    const link = page.getByRole('link', { name: `Открыть график «${title}» в полном размере` })
-    await link.scrollIntoViewIfNeeded()
-    await expect(link).toHaveAttribute('target', '_blank')
-    await expect.poll(() => link.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
-    await expect(link.locator('img')).toHaveCSS('object-fit', 'contain')
+  await expect(page.locator('.gallery-grid .chart-gallery-card')).toHaveCount(17)
+  const cards = page.locator('.gallery-grid')
+  await expect(cards.getByRole('button', { name: /в полном размере/ })).toHaveCount(4)
+  await expect(cards.getByRole('link')).toHaveCount(0)
+  await expect(cards.locator('.chart-gallery-art > svg')).toHaveCount(13)
+  const titles = ['ИИ и закон Мура', 'География выручки ASML', 'Рыночная капитализация ASML и Novo Nordisk', 'Гонка моделей ИИ']
+  for (const title of titles) {
+    const trigger = cards.getByRole('button', { name: `Открыть график «${title}» в полном размере` })
+    await trigger.scrollIntoViewIfNeeded()
+    await expect.poll(() => trigger.locator('img').evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0)).toBe(true)
+    const scrollBefore = await page.evaluate(() => scrollY)
+    await trigger.click()
+    const dialog = page.getByRole('dialog', { name: title })
+    const image = dialog.getByRole('img', { name: title })
+    await expect(image).toBeInViewport()
+    await expect(image).toHaveAttribute('src', (await trigger.locator('img').getAttribute('src'))!)
+    if (title === titles[0]) await page.keyboard.press('Escape')
+    else if (title === titles[1]) await dialog.getByRole('button', { name: 'Закрыть график' }).click()
+    else await page.mouse.click(3, 3)
+    await expect(dialog).toBeHidden()
+    await expect(trigger).toBeFocused()
+    expect(await page.evaluate(() => scrollY)).toBe(scrollBefore)
   }
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
   await expect(navigation.getByRole('link')).toHaveCount(3)
@@ -120,7 +135,7 @@ test('blog keeps the editorial card grid responsive and projects remain accessib
   await page.evaluate(() => document.fonts.ready)
   expect(await page.evaluate(() => Array.from(document.fonts, (font) => `${font.family.replaceAll('"', '')}:${font.status}`))).toContain('Wix Madefor Text:loaded')
   expect(await page.evaluate(() => Array.from(document.fonts, (font) => `${font.family.replaceAll('"', '')}:${font.status}`))).toContain('Wix Madefor Display:loaded')
-  await expect(page.getByRole('navigation').getByRole('link', { name: 'Блог' })).toHaveClass(/active/)
+  await expect(page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Блог' })).toHaveClass(/active/)
   const cards = page.locator('.blog-card')
   await expect(cards).toHaveCount(8)
   await expect.poll(() => cards.first().evaluate((element) => getComputedStyle(element, '::before').borderColor)).toBe('rgb(32, 32, 39)')
@@ -158,4 +173,49 @@ test('blog keeps the editorial card grid responsive and projects remain accessib
   await page.getByRole('navigation', { name: 'Основная навигация' }).getByRole('link', { name: 'Мои проекты', exact: true }).click()
   await expect(page).toHaveURL('/projects')
   await expect(page.getByRole('heading', { name: 'Мои проекты', exact: true })).toBeVisible()
+})
+
+test('site section headings align and footers start below the first screen', async ({ page }) => {
+  for (const viewport of [{ width: 1440, height: 2400 }, { width: 390, height: 844 }]) {
+    await page.setViewportSize(viewport)
+    await page.goto('/projects')
+    await expect(page.getByText('Здесь будут ваши графики')).toBeVisible()
+    const checkFooter = async () => {
+      const footer = page.getByRole('contentinfo')
+      await expect(footer).toBeAttached()
+      expect((await footer.boundingBox())!.y).toBeGreaterThanOrEqual(viewport.height)
+      await footer.scrollIntoViewIfNeeded()
+      await expect(footer).toBeInViewport()
+      await footer.getByRole('link', { name: 'Наверх' }).click()
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0)
+    }
+
+    const readHeading = async () => {
+      const heading = page.getByRole('heading', { level: 1 })
+      await expect(heading).toBeVisible()
+      return heading.evaluate((element) => {
+        const description = element.nextElementSibling!
+        const title = element.getBoundingClientRect()
+        const subtitle = description.getBoundingClientRect()
+        return {
+          left: title.left,
+          top: title.top,
+          titleSize: getComputedStyle(element).fontSize,
+          subtitleLeft: subtitle.left,
+          subtitleTop: subtitle.top,
+          subtitleSize: getComputedStyle(description).fontSize,
+        }
+      })
+    }
+
+    await checkFooter()
+    const projectsHeading = await readHeading()
+    for (const path of ['/gallery', '/blog']) {
+      await page.goto(path)
+      expect(await readHeading()).toEqual(projectsHeading)
+      await checkFooter()
+    }
+    await page.goto('/blog/kak-vybrat-grafik')
+    await checkFooter()
+  }
 })

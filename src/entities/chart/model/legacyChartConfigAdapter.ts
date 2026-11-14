@@ -15,14 +15,14 @@ export function chartSpecFromLegacy(config: ChartConfig): ChartSpec {
   if (config.kind === 'butterfly') return { family: 'butterfly', kind: config.kind, categoryPlacement: config.butterflyCategoryPosition ?? 'center' }
   if (config.kind === 'lollipop' || config.kind === 'horizontal-lollipop') return { family: 'lollipop', kind: config.kind, orientation: config.kind === 'horizontal-lollipop' ? 'horizontal' : 'vertical' }
   if (isPointComparisonChart(config.kind)) return { family: config.kind as 'dumbbell' | 'dot-plot' | 'arrow-plot', kind: config.kind, orientation: config.dumbbellOrientation ?? 'horizontal', startField: config.dumbbellStartField, endField: config.dumbbellEndField }
-  if (config.kind === 'heatmap') return { family: 'heatmap', kind: config.kind, scale: config.heatmapScaleMode ?? 'diverging', scalePosition: config.heatmapScalePosition ?? 'right' }
+  if (config.kind === 'heatmap' || config.kind === 'calendar-heatmap') return { family: 'heatmap', kind: config.kind, scale: config.heatmapScaleMode ?? 'diverging', scalePosition: config.heatmapScalePosition ?? 'right' }
   if (isMapChart(config.kind)) return { family: 'map', kind: config.kind, preset: mapPresetForKind(config.kind), showNames: config.mapShowNames ?? isTileMapChart(config.kind) }
   if (config.kind === 'sankey') return { family: 'sankey', kind: config.kind, targetField: config.sankeyTargetField, nodeWidth: config.sankeyNodeWidth ?? 10, nodeGap: config.sankeyNodeGap ?? 24, linkOpacity: config.sankeyLinkOpacity ?? .45, curvature: config.sankeyCurvature ?? .5 }
   if (config.kind === 'treemap') return { family: 'treemap', kind: config.kind, subcategoryField: config.treemapSubcategoryField, groupGap: config.treemapGroupGap ?? 5, leafGap: config.treemapGap ?? 2 }
   if (isDistributionChart(config.kind)) return { family: 'distribution', kind: config.kind, orientation: config.distributionOrientation ?? 'horizontal', layout: config.distributionLayoutMode ?? 'measures' }
   if (isScatterChart(config.kind)) return { family: 'scatter', kind: config.kind, bubble: config.kind === 'bubble', sizeField: config.scatterSizeField, colorField: config.scatterColorField, ...(config.kind === 'connected-scatter' ? { orderField: config.scatterOrderField, orderDirection: config.scatterOrderDirection ?? 'asc' } : {}) }
   if (config.kind === 'slope') return { family: 'slope', kind: config.kind, showValues: config.slopeShowValues ?? true, showSeriesNames: config.slopeShowSeriesNames ?? true, showInternalValueLabels: config.slopeShowYAxis ?? false }
-  if (isAreaChart(config.kind)) return { family: 'area', kind: config.kind, stacking: isNormalizedStackedChart(config.kind) ? 'normalized' : isStackedChart(config.kind) ? 'stacked' : 'none', fillOpacity: config.areaFillOpacity ?? .32 }
+  if (isAreaChart(config.kind)) return { family: 'area', kind: config.kind, stacking: isNormalizedStackedChart(config.kind) ? 'normalized' : isStackedChart(config.kind) ? 'stacked' : 'none', fillOpacity: config.areaFillOpacity ?? 1 }
   if (config.kind === 'range-line' || config.kind === 'step-range-line' || config.kind === 'confidence-line') return { family: 'interval', kind: config.kind, variant: config.kind }
   if (config.kind === 'moving-average-line' || config.kind === 'moving-average-scatter') return { family: 'smoothing', kind: config.kind, variant: config.kind }
   if (config.kind === 'bump') return { family: 'line', kind: config.kind, variant: config.kind, missing: config.missingMode, rankMode: config.bumpMode ?? 'value', rankDirection: config.bumpRankDirection ?? 'desc' }
@@ -41,6 +41,6 @@ export function chartDocumentFromLegacy(table: DataTable, config: ChartConfig): 
     chart: chartSpecFromLegacy(config),
     annotations: config.annotations,
     decorations: config.decorations ?? [],
-    overrides: { elementStyles: config.elementStyles, seriesStyles: config.seriesStyles, categoryLabelOverrides: config.categoryLabelOverrides },
+    overrides: { elementStyles: config.elementStyles, seriesStyles: config.seriesStyles, categoryLabelOverrides: config.categoryLabelOverrides, canvasTextOverrides: config.canvasTextOverrides },
   }
 }

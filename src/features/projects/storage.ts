@@ -14,6 +14,8 @@ export const projectName = (project: EditorProject) => (project.name?.trim() || 
 export function projectInfo(project: EditorProject, previous?: SavedProjectInfo): SavedProjectInfo {
   return { id: previous?.id ?? crypto.randomUUID(), name: projectName(project), createdAt: previous?.createdAt ?? project.updatedAt, updatedAt: project.updatedAt, rows: project.table.rows.length, kind: project.multiplesMode ? 'composition' : project.config.kind, thumbnail: project.step !== 'source' && project.step !== 'data' && previous?.kind === (project.multiplesMode ? 'composition' : project.config.kind) ? previous.thumbnail : undefined }
 }
+export const hasProjectThumbnail = (info: SavedProjectInfo): info is SavedProjectInfo & { thumbnail: string } => info.thumbnail?.startsWith('data:image/png;base64,') ?? false
+
 let connection: Promise<IDBDatabase> | undefined
 let opened: IDBDatabase | undefined
 function database() {
@@ -87,8 +89,25 @@ export async function deleteProject(id: string, active: boolean) {
     return () => undefined
   })
 }
-export async function saveProjectPreview(info: SavedProjectInfo) {
-  await transaction(await database(), 'readwrite', (tx) => { tx.objectStore('library').put(info); return () => undefined })
+export async function saveProjectPreview(info: SavedProjectInfo, thumbnail: string, replace = false) {
+  const db = await database()
+  // Keep the metadata read and preview write in one transaction so a
+  // background render cannot restore a deleted or overwrite an edited project.
+  return new Promise<SavedProjectInfo | undefined>((resolve, reject) => {
+    const tx = db.transaction('library', 'readwrite')
+    const store = tx.objectStore('library')
+    const request = store.get(info.id)
+    let result: SavedProjectInfo | undefined
+    request.onsuccess = () => {
+      const current = request.result as SavedProjectInfo | undefined
+      if (!current || current.updatedAt !== info.updatedAt || current.kind !== info.kind) return
+      if (hasProjectThumbnail(current) && !replace) { result = current; return }
+      result = { ...current, thumbnail }
+      store.put(result)
+    }
+    tx.oncomplete = () => resolve(result)
+    tx.onabort = tx.onerror = () => reject(tx.error ?? new Error('Не удалось сохранить миниатюру'))
+  })
 }
 export async function clearActiveProject() {
   await transaction(await database(), 'readwrite', (tx) => { tx.objectStore('projects').delete('active'); return () => undefined })

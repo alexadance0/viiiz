@@ -16,7 +16,9 @@ interface Props {
   onClose(): void
   color?: string
   swatches?: string[]
+  onOpenParent?(): void
   onReset?(): void
+  resetLabel: string
 }
 
 interface FieldsProps {
@@ -55,14 +57,23 @@ export function ValueLabelFields({ config, element, onChange }: FieldsProps) {
   </>
 }
 
-export function ValueLabelSelectionControls({ config, element, canPaste, onCopy, onPaste, onChange, onClose, color, swatches, onReset }: Props) {
+export function ElementSelectionParent({ element, onOpen }: { element: ChartElementSelection; onOpen?: () => void }) {
+  return <div className="element-selection-context">
+    {onOpen
+      ? <button type="button" className="element-parent-link" aria-label={`Открыть настройки «${element.seriesName}»`} onClick={onOpen}>{element.seriesName}</button>
+      : element.seriesName && element.seriesName !== element.category && <small>{element.seriesName}</small>}
+    {element.value && element.value !== element.category && <small>{element.value}</small>}
+  </div>
+}
+
+export function ValueLabelSelectionControls({ config, element, canPaste, onCopy, onPaste, onChange, onClose, color, swatches, onOpenParent, onReset, resetLabel }: Props) {
   const override = config.elementStyles[element.key]
   const treemap = config.kind === 'treemap'
   const treemapGroup = treemap && element.key.startsWith('treemap-group:')
-  return <section className="element-editor value-label-editor"><header><div><span>{treemap ? treemapGroup ? 'Выбрана общая категория' : 'Выбран блок' : 'Выбрана подпись значения'}</span><strong>{override?.label || element.label || element.value}</strong><small>{element.seriesName} · {element.category}</small></div><button onClick={onClose}>×</button></header><div>
+  return <section className="element-editor value-label-editor" tabIndex={-1}><header><div><span>{treemap ? treemapGroup ? 'Выбрана общая категория' : 'Выбран блок' : 'Выбрана подпись значения'}</span><strong>{override?.label || element.label || element.category}</strong><ElementSelectionParent element={element} onOpen={onOpenParent}/></div><button type="button" aria-label="Снять выделение элемента" onClick={onClose}>×</button></header><div>
     {(treemap || config.kind === 'sankey') && color && <label>{treemapGroup ? 'Цвет категории' : 'Цвет блока'}<ColorControl value={color} swatches={swatches} onChange={(next) => onChange({ color: next })}/></label>}
     <ValueLabelFields config={config} element={element} onChange={onChange}/>
     <StyleTransferActions canPaste={canPaste} onCopy={onCopy} onPaste={onPaste}/>
-    <button className="reset-element" onClick={onReset ?? (() => onChange({ valueText: undefined, label: undefined, labelPosition: undefined, waterfallLabelPosition: undefined, treemapLabelPosition: undefined, showLabel: undefined, showName: undefined, showValue: undefined, labelAutoContrast: undefined }))}>{treemap ? 'Сбросить настройки элемента' : 'Вернуть общие настройки подписи'}</button>
+    {onReset && <button type="button" className="reset-element" onClick={onReset}>{resetLabel}</button>}
   </div></section>
 }

@@ -802,6 +802,7 @@ export interface ResolvedComparisonStemGeometry {
 }
 
 export interface ResolvedHeatmapGeometry {
+  calendarLabels?: Array<{ id: string; x: number; y: number; text: string; style: ChartTextStyle; align: 'left' | 'center' | 'right' }>
   cells: Record<ElementId, Rect>
   scale?: { bar: Rect; ticks: Array<{ x: number; y: number; value: number; label: string; align: 'left' | 'center' | 'right'; verticalAlign: 'top' | 'middle' | 'bottom' }> }
 }

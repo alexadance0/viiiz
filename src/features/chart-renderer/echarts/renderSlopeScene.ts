@@ -23,17 +23,19 @@ function guideGraphics(scene: ResolvedSlopeScene) {
   const axisStyle = { stroke: scene.plot.guides.axisLine.color, lineWidth: scene.plot.guides.axisLine.width, lineDash: lineDash(scene.plot.guides.axisLine.type) }
   const values = slopeGuideValues(scene)
   const valueStyle = scene.plot.valueAxis.labels.style
-  const labelX = geometry.valueScaleLabelRail ? geometry.valueScaleLabelRail.x + geometry.valueScaleLabelRail.width : geometry.guideLeft - scene.plot.valueAxis.labels.gap
+  const aboveGrid = scene.plot.valueAxis.labels.placement === 'above-grid' && geometry.valueScaleLabelRail
+  const guideLeft = aboveGrid ? aboveGrid.x - scene.plot.valueAxis.labels.gap : geometry.guideLeft
+  const labelX = aboveGrid ? aboveGrid.x : geometry.valueScaleLabelRail ? geometry.valueScaleLabelRail.x + geometry.valueScaleLabelRail.width : geometry.guideLeft - scene.plot.valueAxis.labels.gap
   return [
     ...values.flatMap((value) => {
       const y = valueY(scene, value)
       return [
-        ...(scene.plot.guides.horizontal ? [{ id: `slope-guide:h:${value}`, type: 'line', silent: true, shape: { x1: geometry.guideLeft, y1: y, x2: geometry.guideRight, y2: y }, style: gridStyle }] : []),
-        ...(scene.plot.guides.internalValueLabels ? [{ id: `slope-scale:${value}`, type: 'text', silent: true, style: { x: labelX, y, text: formatYAxisNumber(value, config, tickPosition(value, scene.plot.valueDomain.min, scene.plot.valueDomain.max)), ...graphicTextStyle(valueStyle), align: 'right', verticalAlign: 'middle' } }] : []),
+        ...(scene.plot.guides.horizontal ? [{ id: `slope-guide:h:${value}`, type: 'line', silent: true, shape: { x1: guideLeft, y1: y, x2: geometry.guideRight, y2: y }, style: gridStyle }] : []),
+        ...(scene.plot.guides.internalValueLabels ? [{ id: `slope-scale:${value}`, type: 'text', silent: true, style: { x: labelX, y: aboveGrid ? y - 3 : y, text: formatYAxisNumber(value, config, tickPosition(value, scene.plot.valueDomain.min, scene.plot.valueDomain.max)), ...graphicTextStyle(valueStyle), align: aboveGrid ? 'left' : 'right', verticalAlign: aboveGrid ? 'bottom' : 'middle' } }] : []),
       ]
     }),
     ...(scene.plot.guides.vertical ? [geometry.firstX, geometry.lastX].map((x, index) => ({ id: `slope-guide:v:${index}`, type: 'line', silent: true, shape: { x1: x, y1: plot.y, x2: x, y2: plot.y + plot.height }, style: gridStyle })) : []),
-    ...(scene.plot.guides.xAxisLine ? [{ id: 'slope-axis:x', type: 'line', silent: true, shape: { x1: geometry.guideLeft, y1: geometry.axisY, x2: geometry.guideRight, y2: geometry.axisY }, style: axisStyle }] : []),
+    ...(scene.plot.guides.xAxisLine ? [{ id: 'slope-axis:x', type: 'line', silent: true, shape: { x1: guideLeft, y1: geometry.axisY, x2: geometry.guideRight, y2: geometry.axisY }, style: axisStyle }] : []),
   ]
 }
 

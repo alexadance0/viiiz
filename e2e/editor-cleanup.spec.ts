@@ -9,7 +9,7 @@ async function csv(page: import('@playwright/test').Page, kind: string) {
   await page.getByRole('button', { name: kind, exact: true }).click()
   const field = page.getByRole('checkbox', { name: 'Б', exact: true })
   if (await field.count() && !(await field.isChecked())) await field.press('Space')
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
   await expect(page.locator('.chart-canvas-shell')).toHaveAttribute('data-render-status', 'settled')
 }
 
@@ -74,7 +74,7 @@ test('canvas interaction chrome follows custom dark backgrounds', async ({ page 
   const canvas = page.locator('.chart-canvas-shell')
   await expect.poll(() => canvas.evaluate((element) => getComputedStyle(element).getPropertyValue('--canvas-ui-ink').trim())).toBe('#ffffff')
   await canvas.locator('svg text').filter({ hasText: /^Заголовок графика$/ }).click()
-  await expect(canvas.locator('.canvas-rich-text-content')).toHaveCSS('border-top-color', 'rgb(255, 255, 255)')
+  await expect(canvas.locator('.canvas-rich-text-content')).toHaveCSS('outline-color', 'rgb(255, 255, 255)')
   await page.screenshot({ path: '/tmp/viiiz-dark-canvas-editor.png' })
 })
 

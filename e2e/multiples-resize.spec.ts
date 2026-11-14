@@ -21,6 +21,39 @@ const widths = (page: Page) => page.locator('.multiples-cell').evaluateAll((cell
 const heights = (page: Page) => page.locator('.multiples-cell').evaluateAll((cells) => cells.map((cell) => cell.getBoundingClientRect().height))
 const ratio = async (page: Page) => { const sizes = await widths(page); return sizes[0] / sizes[1] }
 
+test('trackpad gestures move the whole grid and zoom around the pointer over an active chart', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await openPair(page)
+  await page.locator('.multiples-select').first().click()
+  const viewport = page.locator('.multiples-viewport')
+  const paper = page.locator('.multiples-sized-paper')
+  const child = page.locator('.multiples-cell').first().locator('.chart-canvas-viewport')
+  const childTransform = await child.locator('.chart-canvas-shell').evaluate((element) => (element as HTMLElement).style.transform)
+  const initial = (await paper.boundingBox())!
+  await child.dispatchEvent('wheel', { deltaX: 36, deltaY: 24, bubbles: true, cancelable: true })
+  await expect.poll(async () => (await paper.boundingBox())!.x).toBeCloseTo(initial.x - 36, 0)
+  const panned = (await paper.boundingBox())!
+  expect(panned.y).toBeCloseTo(initial.y - 24, 0)
+  const pointer = { x: panned.x + panned.width * .35, y: panned.y + panned.height * .4 }
+  await child.dispatchEvent('wheel', { deltaY: -40, ctrlKey: true, clientX: pointer.x, clientY: pointer.y, bubbles: true, cancelable: true })
+  await expect(page.locator('.canvas-zoom-value')).not.toHaveText('100%')
+  await expect.poll(async () => (await paper.boundingBox())!.width).toBeGreaterThan(panned.width)
+  const zoomed = (await paper.boundingBox())!
+  expect((pointer.x - zoomed.x) / zoomed.width).toBeCloseTo(.35, 2)
+  expect((pointer.y - zoomed.y) / zoomed.height).toBeCloseTo(.4, 2)
+  expect(await child.locator('.chart-canvas-shell').evaluate((element) => (element as HTMLElement).style.transform)).toBe(childTransform)
+  const bounds = (await viewport.boundingBox())!
+  await viewport.dispatchEvent('wheel', { deltaY: 1200, ctrlKey: true, clientX: bounds.x + bounds.width / 2, clientY: bounds.y + bounds.height / 2, bubbles: true, cancelable: true })
+  await expect.poll(async () => (await paper.boundingBox())!.width).toBeLessThan(initial.width / 2)
+  await viewport.dblclick({ position: { x: 8, y: 8 } })
+  await expect(page.locator('.canvas-zoom-value')).toHaveText('100%')
+  await expect.poll(async () => (await paper.boundingBox())!.x).toBeCloseTo(initial.x, 0)
+  expect((await paper.boundingBox())!.y).toBeCloseTo(initial.y, 0)
+  await page.getByRole('button', { name: 'Увеличить масштаб', exact: true }).click()
+  await expect(page.locator('.canvas-zoom-value')).toHaveText('110%')
+  await expect.poll(async () => (await paper.boundingBox())!.width).toBeCloseTo(initial.width * 1.1, 0)
+})
+
 test('dragging a column divider persists two-to-one widths, exports them and undoes one gesture', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await openPair(page)
@@ -37,11 +70,32 @@ test('dragging a column divider persists two-to-one widths, exports them and und
   await page.mouse.move(0, 0)
   await expect.poll(lineOpacity).toBe('0')
   const sizes = await widths(page), delta = (sizes[0] + sizes[1]) / 6
+  const charts = page.locator('.multiples-cell .chart-canvas-shell')
+  for (const chart of await charts.all()) await expect(chart).toHaveAttribute('data-render-status', 'settled')
+  const signatures = () => charts.evaluateAll((elements) => elements.map((element) => element.getAttribute('data-render-signature')))
+  const beforeDrag = await signatures()
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
+  const previews = page.locator('.multiples-resize-preview')
+  await expect(previews).toHaveText(['50%', '50%'])
   await page.mouse.move(box.x + box.width / 2 + delta, box.y + box.height / 2, { steps: 8 })
   await expect.poll(() => ratio(page)).toBeCloseTo(2, 1)
+  await expect(previews).toHaveText(['67%', '33%'])
+  for (const preview of await previews.all()) {
+    await expect(preview).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+    await expect(preview).toHaveCSS('place-items', 'center')
+  }
+  for (const chart of await page.locator('.multiples-chart').all()) {
+    await expect(chart).toHaveCSS('visibility', 'hidden')
+    await expect(chart).toHaveCSS('transform', 'none')
+  }
+  expect(await separator.evaluate((element) => getComputedStyle(element, '::after').content)).toBe('none')
+  await page.screenshot({ path: '/tmp/viiiz-grid-resize-percentages.png', fullPage: true })
+  // Live boxes move without recompiling every chart on every pointer sample.
+  expect(await signatures()).toEqual(beforeDrag)
   await page.mouse.up()
+  await expect(previews).toHaveCount(0)
+  for (const chart of await page.locator('.multiples-chart').all()) await expect(chart).toBeVisible()
   await expect(separator).toHaveAttribute('aria-valuenow', '67')
   await page.getByRole('button', { name: 'Отменить', exact: true }).click()
   await expect.poll(() => ratio(page)).toBeCloseTo(1, 2)
@@ -71,8 +125,8 @@ test('dragging a column divider persists two-to-one widths, exports them and und
 test('row dividers support keyboard, cancellation, minimum size and equal-height reset', async ({ page }) => {
   await openPair(page)
   await page.getByRole('button', { name: '1 колонка, 2 ряда', exact: true }).click()
-  const automatic = page.getByRole('checkbox', { name: 'Одинаковая толщина полос и интервалы', exact: true })
-  await page.getByText('Одинаковая толщина полос и интервалы', { exact: true }).click()
+  const automatic = page.getByRole('checkbox', { name: 'Сопоставимые элементы графиков', exact: true })
+  await page.getByText('Сопоставимые элементы графиков', { exact: true }).click()
   await expect(automatic).toBeChecked()
   const separator = page.getByRole('separator', { name: 'Высота рядов 1 и 2', exact: true })
   const before = await heights(page)
@@ -86,8 +140,11 @@ test('row dividers support keyboard, cancellation, minimum size and equal-height
   await page.mouse.down()
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + 50, { steps: 4 })
   await expect.poll(async () => (await heights(page))[0]).toBeGreaterThan(committed[0] + 20)
+  await expect(page.locator('.multiples-resize-preview')).toHaveCount(2)
+  await expect(page.locator('.multiples-resize-preview').first()).toHaveAttribute('aria-label', /% высоты$/)
   await page.keyboard.press('Escape')
   await page.mouse.up()
+  await expect(page.locator('.multiples-resize-preview')).toHaveCount(0)
   await expect.poll(async () => (await heights(page))[0]).toBeCloseTo(committed[0], 0)
   await separator.press('End')
   await expect.poll(async () => (await heights(page))[1]).toBeGreaterThan(0)
@@ -95,6 +152,23 @@ test('row dividers support keyboard, cancellation, minimum size and equal-height
   await separator.dblclick()
   await expect.poll(async () => { const values = await heights(page); return values[0] / values[1] }).toBeCloseTo(1, 2)
   await page.screenshot({ path: '/tmp/viiiz-row-divider.png', fullPage: true })
+})
+
+test('only the two adjacent columns show percentage previews', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await openPair(page)
+  await page.getByRole('button', { name: '3 колонки, 1 ряд', exact: true }).click()
+  const separator = page.getByRole('separator', { name: 'Ширина колонок 2 и 3', exact: true })
+  const box = (await separator.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  const cells = page.locator('.multiples-cell')
+  await expect(cells.nth(0).locator('.multiples-resize-preview')).toHaveCount(0)
+  await expect(cells.nth(0).locator('.multiples-chart')).toBeVisible()
+  await expect(cells.nth(1).locator('.multiples-chart')).toBeHidden()
+  await expect(page.locator('.multiples-resize-preview')).toHaveText(['33%', '33%'])
+  await page.keyboard.press('Escape'); await page.mouse.up()
+  await expect(page.locator('.multiples-resize-preview')).toHaveCount(0)
 })
 
 test.describe('touch resizing', () => {

@@ -20,7 +20,7 @@ test('search spans categories, understands synonyms and opens a closed control',
   await search.fill('размер шрифта заголовка')
   await expect(results).toContainText('Текст')
   await page.screenshot({ path: '/tmp/settings-search-desktop.png', fullPage: true })
-  const size = results.locator('[data-search-result]').filter({ has: page.locator('.settings-search-result-title', { hasText: /^Размер$/ }) }).first()
+  const size = results.locator('[data-search-result]').filter({ has: page.locator('.settings-search-result-title', { hasText: /^Размер, px$/ }) }).first()
   await size.click()
   await expect(page.getByRole('tab', { name: 'Текст', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(search).toHaveValue('')

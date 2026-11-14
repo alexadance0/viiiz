@@ -1,12 +1,223 @@
 import { expect, test } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
+test('value scale labels can sit above grid lines in a standalone chart and individual grid charts', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/editor')
+  await page.locator('.upload-card input').setInputFiles({
+    name: 'grid-labels.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Период,Значение\nАльфа,0\nБета,50\nГамма,100'),
+  })
+  await page.getByRole('button', { name: /Выбрать график/ }).click()
+  await page.getByRole('button', { name: 'Линия', exact: true }).click()
+  await page.getByRole('button', { name: /Настроить оформление/ }).click()
+  await page.getByRole('tab', { name: 'Оси и шкалы', exact: true }).click()
+  const placement = page.locator('.axis-layout-settings')
+  await placement.locator(':scope > summary').click()
+  await expect(placement.locator(':scope > div > .settings-checkbox').first()).toContainText('Подписи над линиями сетки')
+  const canvas = page.locator('.chart-canvas-shell')
+  const position = (chart: import('@playwright/test').Locator) => chart.evaluate((element) => {
+    const label = [...element.querySelectorAll('svg text')].find((node) => node.textContent === '0')!.getBoundingClientRect()
+    const lines = [...element.querySelectorAll('svg path[stroke]')].map((node) => ({ color: node.getAttribute('stroke'), rect: node.getBoundingClientRect() }))
+      .filter(({ rect }) => rect.width > 1 && rect.height < 1)
+    const gridLines = lines.filter(({ color, rect }) => color === '#d9d7df' && rect.width > element.clientWidth / 4).map(({ rect }) => rect)
+    const left = Math.min(...gridLines.map((rect) => rect.left)), bottom = Math.max(...gridLines.map((rect) => rect.top))
+    const lowerLines = lines.filter(({ rect }) => Math.abs(rect.top - bottom) < 2 && rect.left <= label.left && rect.right >= left - 1)
+    const extendsUnderLabel = lowerLines.some(({ color, rect }) => color === '#55515e' && rect.right > left + 1)
+    return { clearance: left - label.right, bottom: bottom - label.bottom, extendsUnderLabel, gridUnderLabel: lowerLines.some(({ color }) => color === '#d9d7df') }
+  })
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  expect((await position(canvas)).extendsUnderLabel).toBe(false)
+  const toggle = page.getByRole('checkbox', { name: 'Подписи над линиями сетки' })
+  await toggle.press('Space')
+  await expect.poll(() => position(canvas)).toMatchObject({ extendsUnderLabel: true })
+  const single = await position(canvas)
+  expect(single.clearance).toBeGreaterThan(0)
+  expect(single.bottom).toBeGreaterThan(0)
+  expect(single.gridUnderLabel).toBe(false)
+  await toggle.press('Space')
+  await expect.poll(async () => (await position(canvas)).extendsUnderLabel).toBe(false)
+
+  await page.getByRole('button', { name: 'Тип графика', exact: true }).click()
+  await page.getByRole('button', { name: 'Сетка графиков', exact: true }).click()
+  await page.getByRole('button', { name: '2 колонки, 1 ряд', exact: true }).click()
+  for (const index of [1, 2]) await page.getByRole('button', { name: `Добавить график в ячейку ${index}` }).click()
+  await page.getByRole('button', { name: /Настроить оформление/ }).click()
+  await page.getByRole('button', { name: 'Вся композиция', exact: true }).click()
+  await page.getByRole('tab', { name: 'Общие шкалы', exact: true }).click()
+  const shared = page.locator('.multiples-shared')
+  await shared.locator(':scope > summary').click()
+  await expect(toggle).toHaveCount(0)
+  const inspector = page.locator('.settings-panel')
+  await inspector.evaluate((element) => { element.scrollTop = element.scrollHeight })
+  const scope = page.getByRole('group', { name: 'Область настройки' })
+  const scopeBox = (await scope.boundingBox())!
+  const searchBox = (await page.getByRole('searchbox', { name: 'Поиск по настройкам' }).boundingBox())!
+  expect(scopeBox.y + scopeBox.height).toBeLessThan(searchBox.y)
+  expect(scopeBox.y).toBeGreaterThanOrEqual((await inspector.boundingBox())!.y)
+  const gridCharts = page.locator('.multiples-cell .chart-canvas-shell')
+  for (const index of [0, 1]) {
+    await page.locator('.multiples-panel-name').nth(index).click()
+    await page.getByRole('tab', { name: 'Оси и шкалы', exact: true }).click()
+    if (await placement.getAttribute('open') === null) await placement.locator(':scope > summary').click()
+    await expect(toggle).not.toBeChecked()
+    await toggle.press('Space')
+    await expect.poll(() => position(gridCharts.nth(index))).toMatchObject({ extendsUnderLabel: true })
+  }
+  for (const chart of await page.locator('.multiples-cell .chart-canvas-shell').all()) {
+    await expect(chart).toHaveAttribute('data-render-status', 'settled')
+    const bounds = await position(chart)
+    expect(bounds.clearance).toBeGreaterThan(0)
+    expect(bounds.bottom).toBeGreaterThan(0)
+    expect(bounds.extendsUnderLabel).toBe(true)
+    expect(bounds.gridUnderLabel).toBe(false)
+  }
+  await page.locator('.export-menu > summary').click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Скачать SVG' }).click()
+  const svg = await readFile((await (await download).path())!, 'utf8')
+  const scales = await page.evaluate((source) => [...new DOMParser().parseFromString(source, 'image/svg+xml').querySelectorAll('svg svg')]
+    .map((chart) => [...chart.querySelectorAll('text')].map((text) => text.textContent)), svg)
+  expect(scales).toHaveLength(2)
+  for (const scale of scales) {
+    expect(scale).toContain('0')
+    expect(scale).toContain('100')
+    expect(scale).toContain('120')
+  }
+  await page.evaluate((source) => {
+    const exported = new DOMParser().parseFromString(source, 'image/svg+xml').documentElement
+    const preview = document.importNode(exported, true) as unknown as SVGSVGElement
+    preview.id = 'exported-grid-check'
+    preview.style.cssText = 'position:fixed;left:0;top:0;visibility:hidden;pointer-events:none'
+    document.body.append(preview)
+  }, svg)
+  for (const chart of await page.locator('#exported-grid-check svg').all()) {
+    expect(await position(chart)).toMatchObject({ extendsUnderLabel: true, gridUnderLabel: false })
+  }
+})
+
+test('copies only selected appearance groups to a chosen grid panel', async ({ page }) => {
+  await page.goto('/editor')
+  await page.getByRole('button', { name: 'Группы респондентов', exact: true }).click()
+  await page.getByRole('button', { name: 'Выбранный график', exact: true }).click()
+  await page.getByRole('tab', { name: 'Оси и шкалы', exact: true }).click()
+  const grid = page.locator('.grid-settings')
+  await grid.locator('summary').click()
+  await grid.getByLabel('Тип линии').selectOption('dashed')
+  const graphControls = page.locator('.settings-panel > .multiples-graph-controls:has(+ .panel-title)')
+  await expect(graphControls.getByRole('button', { name: 'Добавить график', exact: true })).toBeVisible()
+  const copy = graphControls.locator('.multiples-copy-appearance')
+  const copyButton = copy.locator('summary')
+  await expect(copyButton).toHaveCSS('border-top-width', '1px')
+  await expect(copyButton).toHaveCSS('display', 'grid')
+  await copyButton.press('Space')
+  await expect(copy).toHaveAttribute('open', '')
+  const apply = copy.getByRole('button', { name: 'Применить оформление' })
+  await expect(apply).toBeDisabled()
+  await copy.getByRole('checkbox', { name: 'Шрифты и оформление текста' }).press('Space')
+  await copy.getByRole('group', { name: 'Куда применить' }).getByRole('checkbox').first().press('Space')
+  await apply.click()
+  await expect(copy.getByRole('status')).toHaveText('Оформление применено')
+  await page.locator('.multiples-panel-name').filter({ hasText: 'По полу' }).click()
+  await expect(grid.getByLabel('Тип линии')).toHaveValue('dashed')
+  await page.getByRole('button', { name: 'Отменить', exact: true }).click()
+  await expect(grid.getByLabel('Тип линии')).toHaveValue('solid')
+})
+
+test('dragging a chart row previews the order and moves the chart on release', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1050 })
+  await page.goto('/editor')
+  await page.getByRole('button', { name: 'Группы респондентов', exact: true }).click()
+  const rows = page.locator('.multiples-panel-name')
+  const names = rows.locator('strong')
+  const original = ['Все респонденты', 'По полу', 'По возрасту', 'По образованию']
+  await expect(names).toHaveText(original)
+  const firstChart = page.getByRole('button', { name: 'Выбрать график 1: Все респонденты', exact: true })
+  await expect(firstChart).toHaveCount(1)
+  const start = (await rows.first().boundingBox())!
+  const end = (await rows.last().boundingBox())!
+  const x = start.x + start.width / 2
+  await page.mouse.move(x, start.y + start.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(x, end.y + end.height * .85, { steps: 36 })
+  await expect(names).toHaveText([...original.slice(1), original[0]])
+  await expect(firstChart).toHaveCount(1)
+  await page.mouse.up()
+  await expect(page.getByRole('button', { name: 'Выбрать график 4: Все респонденты', exact: true })).toHaveCount(1)
+  await expect(rows.last()).toHaveAttribute('aria-pressed', 'true')
+  await page.getByRole('button', { name: 'Отменить', exact: true }).click()
+  await expect(names).toHaveText(original)
+  await expect(firstChart).toHaveCount(1)
+})
+
+test('grid titles align with the composition and the shared legend exports once', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.goto('/editor')
+  await page.getByRole('button', { name: 'Группы респондентов', exact: true }).click()
+  const paper = page.locator('.multiples-paper')
+  const title = paper.locator('[data-composition-text="title"] .canvas-rich-text-display')
+  const panelTitle = paper.locator('.multiples-cell svg text').filter({ hasText: /^По полу$/ })
+  await expect(panelTitle).toBeVisible()
+  const titleX = (await title.boundingBox())!.x
+  expect(Math.abs((await panelTitle.boundingBox())!.x - titleX)).toBeLessThan(2)
+
+  await page.getByText('Легенда композиции', { exact: true }).click()
+  const toggle = page.getByRole('checkbox', { name: 'Общая легенда', exact: true })
+  await toggle.press('Space')
+  const legend = paper.locator('[data-composition-legend]')
+  await expect(legend.locator('text')).toHaveCount(8)
+  expect((await legend.boundingBox())!.x).toBeCloseTo(titleX, 0)
+  expect((await legend.boundingBox())!.y + (await legend.boundingBox())!.height).toBeLessThan((await paper.locator('.multiples-grid').boundingBox())!.y)
+  const legendSettings = page.locator('details').filter({ has: page.getByText('Легенда композиции', { exact: true }) })
+  const position = legendSettings.getByRole('combobox', { name: 'Расположение', exact: true })
+  const plot = paper.locator('.multiples-grid')
+  for (const side of ['left', 'right', 'bottom'] as const) {
+    await position.selectOption(side)
+    await expect(legend).toHaveAttribute('data-position', side)
+    const frame = (await plot.boundingBox())!, key = (await legend.boundingBox())!
+    if (side === 'left') expect(key.x + key.width).toBeLessThan(frame.x)
+    if (side === 'right') expect(key.x).toBeGreaterThan(frame.x + frame.width)
+    if (side === 'bottom') expect(key.y).toBeGreaterThan(frame.y + frame.height)
+    else expect(Math.abs(key.y + key.height / 2 - (frame.y + frame.height / 2))).toBeLessThan(3)
+  }
+  await legendSettings.getByRole('combobox', { name: 'Маркер', exact: true }).selectOption('diamond')
+  await expect(legend.locator('polygon')).toHaveCount(8)
+  await legendSettings.getByRole('checkbox', { name: 'Цвет подписей как у категорий' }).press('Space')
+  await expect(legend.locator('text').first()).toHaveAttribute('fill', (await legend.locator('polygon').first().getAttribute('fill'))!)
+  await legendSettings.getByRole('textbox', { name: 'Подпись', exact: true }).first().fill('Переименованный элемент')
+  await expect(legend.getByText('Переименованный элемент', { exact: true })).toBeVisible()
+  await legendSettings.locator('.series-label-card').nth(1).getByRole('checkbox').press('Space')
+  await expect(legend.locator('text')).toHaveCount(7)
+  await page.screenshot({ path: '/tmp/viiiz-composition-shared-legend.png' })
+  await page.locator('.export-menu > summary').click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Скачать SVG' }).click()
+  const svg = await readFile((await (await download).path())!, 'utf8')
+  expect(svg.match(/data-composition-legend=/g)).toHaveLength(1)
+  expect(svg).toContain('Переименованный элемент')
+  expect(svg).toContain('data-position="bottom"')
+  const pngDownload = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Скачать PNG' }).click()
+  const png = await readFile((await (await pngDownload).path())!)
+  expect(png.subarray(1, 4).toString()).toBe('PNG')
+  await page.locator('.export-menu > summary').click()
+  await toggle.press('Space')
+  await expect(legend).toHaveCount(0)
+})
+
 test('composition inspector edits layout and shows only composition spacing', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 1000 })
   await page.goto('/editor')
   await page.getByRole('button', { name: 'Группы респондентов', exact: true }).click()
   const settings = page.locator('.settings-panel')
   await expect(page.getByRole('tab', { name: 'Расположение', exact: true })).toHaveAttribute('aria-selected', 'true')
+  await expect(page.locator('.multiples-select > span')).toHaveText(['1', '2', '3', '4'])
+  const preset = settings.getByRole('button', { name: '2 колонки, 2 ряда', exact: true })
+  await preset.click()
+  await expect(preset).toHaveAttribute('aria-pressed', 'true')
+  await expect(preset.locator('small')).toHaveCSS('color', 'rgb(255, 255, 255)')
+  await expect(preset.locator('i').first()).toHaveCSS('background-color', 'rgb(255, 255, 255)')
+  await page.getByRole('button', { name: 'Отменить', exact: true }).click()
   await settings.getByRole('spinbutton', { name: 'Колонки', exact: true }).fill('2')
   await settings.getByRole('spinbutton', { name: 'Колонки', exact: true }).press('Tab')
   await expect(page.locator('.multiples-cell.filled')).toHaveCount(4)
@@ -89,7 +300,7 @@ test('respondent groups demo opens a complete editable composition and exports s
     return bars.length === 10 && bars.every((height) => height > 0 && Math.abs(height - bars[0]) < 1)
   }).toBe(true)
   for (const chart of await page.locator('.multiples-cell .chart-canvas-shell').all()) await expect(chart).toHaveAttribute('data-render-status', 'settled')
-  await expect(page.locator('.multiples-cell svg text').filter({ hasText: /^100%$/ })).toHaveCount(1)
+  await expect(page.locator('.multiples-cell svg text:not([stroke])').filter({ hasText: /^100%$/ })).toHaveCount(1)
   await page.screenshot({ path: '/tmp/viiiz-respondent-groups-editor.png', fullPage: true })
   await page.locator('.export-menu > summary').click()
   const svgDownload = page.waitForEvent('download')
@@ -99,7 +310,7 @@ test('respondent groups demo opens a complete editable composition and exports s
   const svg = await readFile((await downloadedSvg.path())!, 'utf8')
   const exported = await page.evaluate((content) => {
     const document = new DOMParser().parseFromString(content, 'image/svg+xml')
-    return { bars: document.querySelectorAll('path[fill="#db5a5a"]').length, scaleLabels: [...document.querySelectorAll('text')].filter((text) => text.textContent === '100%').length, width: document.documentElement.getAttribute('width'), height: document.documentElement.getAttribute('height') }
+    return { bars: document.querySelectorAll('path[fill="#db5a5a"]').length, scaleLabels: [...document.querySelectorAll('text:not([stroke])')].filter((text) => text.textContent === '100%').length, width: document.documentElement.getAttribute('width'), height: document.documentElement.getAttribute('height') }
   }, svg)
   expect(exported).toEqual({ bars: 10, scaleLabels: 1, width: '2000', height: '2560' })
   const pngDownload = page.waitForEvent('download')
@@ -128,7 +339,7 @@ test('category spacing gives taller rows to longer groups and keeps preview and 
   await page.getByRole('button', { name: /Настроить оформление/ }).click()
   await page.getByRole('button', { name: 'Вся композиция', exact: true }).click()
   await page.getByRole('tab', { name: 'Расположение', exact: true }).click()
-  const toggle = page.locator('.multiples-layout .settings-checkbox').filter({ hasText: 'Одинаковая толщина полос и интервалы' })
+  const toggle = page.locator('.multiples-layout .settings-checkbox').filter({ hasText: 'Сопоставимые элементы графиков' })
   await toggle.click()
   const expectEqualBars = () => expect.poll(async () => {
     const heights = await page.locator('.multiples-cell svg path[fill="#9e0142"]').evaluateAll((paths) => paths.map((path) => path.getBoundingClientRect().height))
@@ -157,42 +368,53 @@ test('category spacing gives taller rows to longer groups and keeps preview and 
 })
 
 for (const scenario of [
-  { label: 'Только слева', mode: 'left', kind: 'Линия', layout: '3 колонки, 1 ряд' },
-  { label: 'Только снизу', mode: 'bottom', kind: 'Линейчатая', layout: '1 колонка, 3 ряда' },
+  { mode: 'left', kind: 'Линия', layout: '3 колонки, 1 ряд', cells: [1, 3], visibleValues: [0] },
+  { mode: 'bottom', kind: 'Линейчатая', layout: '1 колонка, 3 ряда', cells: [1, 3], visibleValues: [2] },
+  { mode: 'outer', kind: 'Линия', layout: '2 колонки, 2 ряда', cells: [1, 2, 3, 4], visibleValues: [0, 2] },
 ]) test(`shared scale labels ${scenario.mode} stay aligned and export once`, async ({ page }) => {
   await page.goto('/editor')
   await page.locator('.upload-card input').setInputFiles({ name: 'scale.csv', mimeType: 'text/csv', buffer: Buffer.from('Категория,Показатель\nАльфа,30\nБета,20\nГамма,10') })
   await page.getByRole('button', { name: /Выбрать график/ }).click()
   await page.getByRole('button', { name: 'Сетка графиков', exact: true }).click()
   await page.getByRole('button', { name: scenario.layout, exact: true }).click()
-  for (const index of [1, 3]) {
+  for (const index of scenario.cells) {
     await page.getByRole('button', { name: `Добавить график в ячейку ${index}` }).click()
     await page.getByRole('button', { name: scenario.kind, exact: true }).click()
   }
   await page.getByRole('button', { name: /Настроить оформление/ }).click()
   await page.getByRole('button', { name: 'Вся композиция', exact: true }).click()
+  if (scenario.mode === 'outer') {
+    await page.getByRole('tab', { name: 'Расположение', exact: true }).click()
+    await page.getByRole('checkbox', { name: 'Выровнять области построения' }).press('Space')
+  }
   await page.getByRole('tab', { name: 'Общие шкалы', exact: true }).click()
   await page.getByText('Общие шкалы и категории', { exact: true }).click()
   await page.locator('.multiples-shared .settings-checkbox').filter({ hasText: /^Общая шкала значений$/ }).click()
   await page.locator('.multiples-shared').getByLabel('Максимум', { exact: true }).fill('100')
   await page.locator('.multiples-shared').getByLabel('Шаг', { exact: true }).fill('20')
   const labels = page.locator('.multiples-cell svg text').filter({ hasText: /^100$/ })
+  const categories = page.locator('.multiples-cell svg text').filter({ hasText: /^Альфа$/ })
+  if (scenario.mode === 'outer') await page.getByRole('checkbox', { name: 'Общий период / диапазон X' }).press('Space')
   const selector = page.getByRole('combobox', { name: 'Подписи общих шкал', exact: true })
   await selector.selectOption('all')
-  await expect(labels).toHaveCount(2)
+  await expect(labels).toHaveCount(scenario.cells.length)
   await selector.selectOption(scenario.mode)
-  await expect(labels).toHaveCount(1)
-  const labelledIndex = scenario.mode === 'left' ? 0 : 2
-  await expect(page.locator('.multiples-cell').nth(labelledIndex).locator('svg text').filter({ hasText: /^100$/ })).toHaveCount(1)
+  await expect(labels).toHaveCount(scenario.visibleValues.length)
+  for (const index of scenario.visibleValues) await expect(page.locator('.multiples-cell').nth(index).locator('svg text').filter({ hasText: /^100$/ })).toHaveCount(1)
+  if (scenario.mode === 'outer') {
+    await expect(categories).toHaveCount(2)
+    await expect(page.locator('.multiples-cell').nth(0).locator('svg text').filter({ hasText: /^Альфа$/ })).toHaveCount(0)
+    await expect(page.locator('.multiples-cell').nth(3).locator('svg text').filter({ hasText: /^Альфа$/ })).toHaveCount(1)
+  }
   for (const chart of await page.locator('.multiples-cell .chart-canvas-shell').all()) await expect(chart).toHaveAttribute('data-render-status', 'settled')
   await page.locator('.export-menu > summary').click()
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Скачать SVG' }).click()
   const svg = await readFile((await (await download).path())!, 'utf8')
-  expect(await page.evaluate((content) => [...new DOMParser().parseFromString(content, 'image/svg+xml').querySelectorAll('text')].filter((text) => text.textContent === '100').length, svg)).toBe(1)
+  expect(await page.evaluate((content) => [...new DOMParser().parseFromString(content, 'image/svg+xml').querySelectorAll('text')].filter((text) => text.textContent === '100').length, svg)).toBe(scenario.visibleValues.length)
   await page.locator('.export-menu > summary').click()
   await selector.selectOption('all')
-  await expect(labels).toHaveCount(2)
+  await expect(labels).toHaveCount(scenario.cells.length)
 })
 
 test('settings keep their category, expanded section and scroll position when switching charts', async ({ page }) => {
@@ -207,8 +429,14 @@ test('settings keep their category, expanded section and scroll position when sw
   await page.getByRole('button', { name: /Настроить оформление/ }).click()
   const panel = page.locator('.settings-panel')
   await panel.evaluate((element) => { element.scrollTop = element.querySelector<HTMLElement>('.settings-category-title')!.offsetTop - element.offsetTop })
+  const navigation = panel.locator('.settings-navigation')
+  const navigationTop = (await navigation.boundingBox())!.y
   await page.getByRole('tab', { name: 'Текст', exact: true }).click()
-  await expect.poll(() => panel.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  await expect.poll(async () => Math.abs((await navigation.boundingBox())!.y - navigationTop)).toBeLessThan(2)
+  expect(await panel.evaluate((element) => element.scrollTop)).toBeGreaterThan(0)
+  const category = panel.locator('.settings-category-title')
+  await expect(category).toHaveText('Текст')
+  expect((await category.boundingBox())!.y).toBeGreaterThanOrEqual(navigationTop + (await navigation.boundingBox())!.height - 1)
   await panel.getByText('Заголовок и подзаголовок', { exact: true }).click()
   const heading = panel.locator('details').filter({ has: page.getByText('Заголовок и подзаголовок', { exact: true }) })
   await expect(heading).toHaveAttribute('open', '')
@@ -407,7 +635,7 @@ test('design scope switch exposes layout and remembers the last chart', async ({
   await expect(page.locator('.multiples-presets')).toBeVisible()
   await expect(page.getByRole('spinbutton', { name: 'Колонки', exact: true })).toBeVisible()
   await expect(page.locator('.multiples-shared')).toHaveCount(0)
-  await expect(page.getByRole('checkbox', { name: 'Одинаковая толщина полос и интервалы', exact: true })).toHaveCount(0)
+  await expect(page.getByRole('checkbox', { name: 'Сопоставимые элементы графиков', exact: true })).toHaveCount(0)
   await expect(page.getByRole('spinbutton', { name: 'Интервал, px', exact: true })).toHaveCount(0)
   await expect(page.locator('.multiples-panel-list')).toBeVisible()
   await page.screenshot({ path: '/tmp/viiiz-grid-chart-type-after.png', fullPage: true })
@@ -511,6 +739,31 @@ for (const [key, count] of [['Enter', 1], ['Enter', 2], ['Shift+Enter', 1]] as c
   })
 }
 
+test('editing a panel heading uses one outline and exports without it', async ({ page }) => {
+  await page.goto('/editor')
+  await page.getByRole('button', { name: 'Группы респондентов', exact: true }).click()
+  await page.getByRole('button', { name: /Выбрать график 2: По полу/ }).click()
+  const panel = page.locator('.multiples-cell.selected .chart-canvas-shell')
+  await panel.locator('.chart-canvas svg text').filter({ hasText: /^По полу$/ }).click()
+  const editor = panel.locator('.canvas-rich-text-content')
+  await editor.fill('Обновлённый заголовок')
+  await expect(panel).toHaveAttribute('data-render-status', 'settled')
+  await expect(editor).not.toHaveCSS('outline-style', 'none')
+  await expect(panel.locator('.chart-canvas svg :is(path,rect)[stroke="#ffffff"]')).toHaveCount(0)
+
+  await page.locator('.export-menu > summary').click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Скачать SVG' }).click()
+  const svg = await readFile((await (await download).path())!, 'utf8')
+  const exported = await page.evaluate((source) => {
+    const document = new DOMParser().parseFromString(source, 'image/svg+xml')
+    const chart = [...document.querySelectorAll('svg svg')].find((node) => node.textContent?.includes('Обновлённый заголовок'))
+    return { title: chart?.textContent, frames: chart?.querySelectorAll(':is(path,rect)[stroke="#ffffff"]').length }
+  }, svg)
+  expect(exported.title).toContain('Обновлённый заголовок')
+  expect(exported.frames).toBe(0)
+})
+
 test('all panel text blocks retain Enter line breaks in composition export', async ({ page }) => {
   await page.goto('/editor')
   await page.getByRole('button', { name: 'Группы респондентов', exact: true }).click()
@@ -523,6 +776,7 @@ test('all panel text blocks retain Enter line breaks in composition export', asy
   const panel = page.locator('.multiples-cell.selected')
   const lineHeights: Record<string, number> = {}
   for (const [field, text] of [['title', 'По полу'], ['subtitle', 'Подзаголовок графика'], ['note', 'Комментарий к графику'], ['source', 'Источник: данные пользователя']]) {
+    await expect(panel.locator('.chart-canvas-shell')).toHaveAttribute('data-render-status', 'settled')
     await panel.locator('svg text').filter({ hasText: new RegExp(`^${text}$`) }).click()
     const editor = panel.locator('.canvas-rich-text-content')
     await editor.fill(`${field}Первая`)
@@ -577,4 +831,44 @@ test('all panel text blocks retain Enter line breaks in composition export', asy
     })
   }, { data: `data:image/png;base64,${png.toString('base64')}`, rectangles: bounds })
   for (const line of ink) expect(line.count, String(line.text)).toBeGreaterThan(10)
+})
+
+test('waffles with different totals keep equal squares in a seven-column composition', async ({ page }) => {
+  await page.goto('/editor')
+  await page.locator('.upload-card input').setInputFiles({
+    name: 'counts.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Категория,Ранние,Поздние\nПервая,50,90\nВторая,27,45'),
+  })
+  await page.getByRole('button', { name: /Выбрать график/ }).click()
+  await page.getByRole('button', { name: 'Сетка графиков', exact: true }).click()
+  await page.getByRole('button', { name: '2 колонки, 1 ряд', exact: true }).click()
+  for (const [index, year] of ['Ранние', 'Поздние'].entries()) {
+    await page.getByRole('button', { name: `Добавить график в ячейку ${index + 1}` }).click()
+    await page.getByRole('button', { name: 'Вафельная', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Значение', exact: true }).selectOption(year)
+    await expect(page.locator('.multiples-cell').nth(index).locator('.chart-canvas-shell')).toHaveAttribute('data-render-status', 'settled')
+  }
+  await page.getByRole('button', { name: /Настроить оформление/ }).click()
+  for (const index of [0, 1]) {
+    await page.locator('.multiples-panel-name').nth(index).click()
+    const section = page.locator('details').filter({ has: page.getByText('Сетка и подписи', { exact: true }) })
+    if (await section.getAttribute('open') === null) await section.locator(':scope > summary').click()
+    await section.getByRole('combobox', { name: 'Значение квадрата', exact: true }).selectOption('fixed')
+    await page.getByRole('checkbox', { name: 'Показывать подписи категорий' }).press('Space')
+  }
+  await page.getByRole('button', { name: 'Вся композиция', exact: true }).click()
+  await page.getByRole('tab', { name: 'Расположение', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Сопоставимые элементы графиков' }).press('Space')
+  const columns = page.getByRole('spinbutton', { name: 'Колонки', exact: true })
+  await columns.fill('7')
+  await columns.press('Tab')
+  await expect(page.locator('.multiples-cell')).toHaveCount(7)
+  const plots = page.locator('.multiples-cell .chart-canvas-shell[data-plot-kind="waffle"]')
+  await expect(plots.nth(0).locator('svg path[fill="#9e0142"]')).toHaveCount(50)
+  await expect(plots.nth(1).locator('svg path[fill="#9e0142"]')).toHaveCount(90)
+  const cell = (index: number) => plots.nth(index).locator('svg path[fill="#9e0142"]').first().boundingBox()
+  await expect.poll(async () => {
+    const [a, b] = await Promise.all([cell(0), cell(1)])
+    return a && b && Math.abs(a.width - b.width) < .1 && Math.abs(a.y - b.y) < .1
+  }).toBe(true)
 })

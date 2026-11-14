@@ -146,7 +146,7 @@ export function compileNativeXYScene(table: DataTable, config: ChartConfig): Nat
     : { type: 'linear' as const, minimum: manualYMin ?? automaticY.min, maximum: manualYMax ?? automaticY.max, step: config.yAxisStep ?? automaticY.step, automaticDomain: { minimum: automaticY.min, maximum: automaticY.max, step: automaticY.step } }
   const xStyle = config.xAxisLabelText ?? config.axisLabelText, yStyle = config.yAxisLabelText ?? config.axisLabelText
   const xAxis = axis({ id: 'x', channel: 'x', orientation: 'horizontal', placement: { kind: 'side', side: config.xAxisPosition }, line: { visible: config.showXAxisLine }, ticks: { visible: config.showXTicks, length: config.tickLength }, labels: { visible: config.showXAxisLabels ?? true, size: 0, gap: config.xAxisLabelGap ?? 8, rotation: typeof config.xAxisLabelRotate === 'number' ? config.xAxisLabelRotate : 0, style: xStyle }, title: { visible: config.showXAxisTitle, text: config.xAxisTitle, size: 0, gap: config.xAxisTitleGap, style: config.xAxisTitleText ?? config.axisTitleText } })
-  const yAxis = axis({ id: 'y', channel: 'y', orientation: 'vertical', placement: { kind: 'side', side: config.yAxisPosition }, line: { visible: config.showYAxisLine }, ticks: { visible: config.showYTicks, length: config.tickLength }, labels: { visible: config.showYAxisLabels ?? true, size: 0, gap: config.yAxisLabelGap ?? 8, style: yStyle }, title: { visible: config.showYAxisTitle, text: config.yAxisTitle, size: 0, gap: config.yAxisTitleGap, style: config.yAxisTitleText ?? config.axisTitleText } })
+  const yAxis = axis({ id: 'y', channel: 'y', orientation: 'vertical', placement: { kind: 'side', side: config.yAxisPosition }, line: { visible: config.showYAxisLine }, ticks: { visible: config.showYTicks, length: config.tickLength }, labels: { visible: config.showYAxisLabels ?? true, size: 0, gap: config.yAxisLabelGap ?? 8, placement: config.valueAxisLabelPlacement, style: yStyle }, title: { visible: config.showYAxisTitle, text: config.yAxisTitle, size: 0, gap: config.yAxisTitleGap, style: config.yAxisTitleText ?? config.axisTitleText } })
   const referenceStroke = { color: config.scatterReferenceColor ?? config.zeroLineColor ?? '#8a8791', width: config.scatterReferenceWidth ?? config.zeroLineWidth ?? 1.5, type: config.scatterReferenceType ?? config.zeroLineType ?? 'dashed' as const, opacity: 1 }
   const analyticalLayers: CartesianXYPlotScene['analyticalLayers'] = []
   if (Number.isFinite(config.scatterXReference)) analyticalLayers.push({ id: layerId('layer:reference:x'), kind: 'reference', axis: 'x', value: config.scatterXReference!, stroke: referenceStroke })
@@ -172,14 +172,18 @@ export function compileNativeXYScene(table: DataTable, config: ChartConfig): Nat
   series.forEach((item) => {
     const style = config.seriesStyles[item.name]
     if (!(style?.scatterTrendline ?? config.scatterTrendline)) return
-    const regression = linearRegression(item.points)
+    const logarithmic = yScale.type === 'log'
+    const points = logarithmic ? item.points.filter(({ y }) => y > 0).map(({ x, y }) => ({ x, y: Math.log10(y) })) : item.points
+    const regression = linearRegression(points)
     if (!regression) return
-    const observed = item.points.map((point) => point.x)
-    const samples = sampleRegression(regression, Math.min(...observed, xMinimum), Math.max(...observed, xMaximum))
+    const observed = points.map(({ x }) => x)
+    const fromLog = (value: number) => Math.min(Number.MAX_VALUE, Math.max(Number.MIN_VALUE, 10 ** value))
+    const samples = sampleRegression(regression, Math.min(...observed, xMinimum), Math.max(...observed, xMaximum)).map(({ x, y, lower, upper }) => logarithmic ? { x, y: fromLog(y), lower: fromLog(lower), upper: fromLog(upper) } : { x, y, lower, upper })
     const color = style?.scatterTrendColor ?? style?.color ?? config.scatterTrendColor ?? item.color
+    const bandColor = style?.scatterTrendColor ?? (series.length > 1 ? item.color : color)
     const bandVisible = style?.scatterTrendBand ?? config.scatterTrendBand
     const trend: XYTrendLayerScene = { id: layerId(`layer:${item.id}:trend`), kind: 'trend', sourceSeriesId: item.id, regression: { slope: regression.slope, intercept: regression.intercept }, stroke: { color, width: style?.scatterTrendWidth ?? config.scatterTrendWidth ?? 2, type: style?.scatterTrendType ?? config.scatterTrendType ?? 'dashed', opacity: 1 }, samples: samples.map(({ x, y }) => ({ x, y })) }
-    if (bandVisible) trend.confidenceBand = { id: layerId(`layer:${item.id}:trend-band`), sourceSeriesId: item.id, fillColor: color, fillOpacity: clamp01(style?.scatterTrendBandOpacity ?? config.scatterTrendBandOpacity ?? .12), samples: samples.map(({ x, lower, upper }) => ({ x, lower, upper })) }
+    if (bandVisible) trend.confidenceBand = { id: layerId(`layer:${item.id}:trend-band`), sourceSeriesId: item.id, fillColor: bandColor, fillOpacity: clamp01(style?.scatterTrendBandOpacity ?? config.scatterTrendBandOpacity ?? .12), samples: samples.map(({ x, lower, upper }) => ({ x, lower, upper })) }
     analyticalLayers.push(trend)
   })
   const guides: GuideSpec[] = [{ id: 'legend', kind: 'categorical-legend', visible: Boolean(config.showLegend && series.length), coordinateSpace: 'content', position: config.legendPosition ?? 'top', items: series.map((item) => ({ id: seriesLegendItemId(item.id), label: config.seriesStyles[item.name]?.legendLabel?.trim() || item.name, visible: config.seriesStyles[item.name]?.showLegendItem ?? true, color: item.color, marker: { kind: 'point' }, target: { kind: 'series', seriesId: item.id } })) }]

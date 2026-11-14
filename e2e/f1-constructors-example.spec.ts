@@ -10,7 +10,7 @@ test('F1 constructors: supplied places, team colors, labels and SVG export', asy
   await expect(page.locator('.review-table')).toContainText('McLaren')
   await page.getByRole('button', { name: /Выбрать график/ }).click()
   await expect(page.getByRole('combobox', { name: 'Данные рейтинга', exact: true })).toHaveValue('rank')
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
   const canvas = page.locator('.chart-canvas-shell')
   await expect(canvas).toHaveAttribute('data-render-status', 'settled')
   await expect(page.locator('.chart-error')).toHaveCount(0)

@@ -13,7 +13,7 @@ test('Marimekko opens ZywOo data with only translated counts and exports its sha
   await expect(table).not.toContainText(/kills_total|is_partial_year|rifle_share|https:\/\//)
   await expect(page.locator('.settings-panel')).toHaveCount(0)
   await page.getByRole('button', { name: /Выбрать график/ }).click()
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
   const canvas = page.locator('.chart-canvas-shell')
   await expect(canvas).toHaveAttribute('data-render-status', 'settled')
   await expect(page.locator('.chart-error')).toHaveCount(0)

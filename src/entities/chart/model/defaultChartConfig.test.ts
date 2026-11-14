@@ -2,6 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { createDefaultChartConfig } from './defaultChartConfig'
 
 describe('createDefaultChartConfig', () => {
+  it('keeps bars and areas opaque and restores the other fill defaults', () => {
+    expect(createDefaultChartConfig()).toMatchObject({ barFillOpacity: 1, areaFillOpacity: 1, intervalFillOpacity: .18, distributionDensityFillOpacity: .2, scatterTrendBandOpacity: .12, scatterOpacity: .78, distributionPointOpacity: .4 })
+  })
+
   it('returns an independent configuration', () => {
     const first = createDefaultChartConfig()
     const second = createDefaultChartConfig()

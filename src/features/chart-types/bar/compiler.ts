@@ -1,3 +1,4 @@
+import { supportsValueLabelsAboveGrid } from '../../../core/chartKinds'
 import type { PreparedChartData } from '../../../core/chartData'
 import { planCategoryDateLabels, planCategoryDateTicks, planDateAxisTicks } from '../../../core/chartDateAxis'
 import { prepareVisibleChartData, niceNumericScale, orderedBounds } from '../../../core/chartScale'
@@ -105,7 +106,7 @@ export function compileNativeBarScene(table: DataTable, sourceConfig: ChartConfi
   categoryAxis.calendarTicks = planCategoryDateTicks(prepared.categories, table, config)
   const dateAxis = prepared.categories.length && prepared.categories.every((value) => value instanceof Date) ? planDateAxisTicks(prepared.categories, table, config) : undefined
   categoryAxis.timeScale = dateAxis
-  const valueAxis = axis({ id: 'value', channel: 'value', orientation: orientation === 'vertical' ? 'vertical' : 'horizontal', placement: { kind: 'side', side: valueSide }, line: { visible: config.showYAxisLine }, ticks: { visible: config.showYTicks, length: config.tickLength }, labels: { visible: config.showYAxisLabels ?? true, size: 0, gap: config.yAxisLabelGap ?? 8, style: valueStyle }, title: { visible: config.showYAxisTitle, text: config.yAxisTitle, size: 0, gap: config.yAxisTitleGap, style: valueTitleStyle } })
+  const valueAxis = axis({ id: 'value', channel: 'value', orientation: orientation === 'vertical' ? 'vertical' : 'horizontal', placement: { kind: 'side', side: valueSide }, line: { visible: config.showYAxisLine }, ticks: { visible: config.showYTicks, length: config.tickLength }, labels: { visible: config.showYAxisLabels ?? true, size: 0, gap: config.yAxisLabelGap ?? 8, placement: supportsValueLabelsAboveGrid(config) ? config.valueAxisLabelPlacement : undefined, style: valueStyle }, title: { visible: config.showYAxisTitle, text: config.yAxisTitle, size: 0, gap: config.yAxisTitleGap, style: valueTitleStyle } })
   const guides: GuideSpec[] = [
     { id: 'legend', kind: 'categorical-legend', visible: config.showLegend && !config.showDirectLabels && series.some((item) => config.seriesStyles[item.name]?.showLegendItem !== false), coordinateSpace: 'content', position: config.legendPosition ?? 'top', items: series.map((item) => ({ id: seriesLegendItemId(item.id), label: config.seriesStyles[item.name]?.legendLabel?.trim() || item.name, visible: config.seriesStyles[item.name]?.showLegendItem ?? true, color: item.color, target: { kind: 'series' as const, seriesId: item.id } })) },
     { id: 'direct-series', kind: 'direct-series', visible: Boolean(config.showDirectLabels), coordinateSpace: 'plot', side: orientation === 'vertical' && config.yAxisPosition === 'right' ? 'left' : 'right', items: series.map((item) => {

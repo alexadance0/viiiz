@@ -16,34 +16,81 @@ test('type-specific editors keep rows independent, preserve scale assignments an
   await expect(page.locator('.dual-axis-appearance .series-name-button[aria-pressed=true]')).toHaveCount(0)
   await expect(page.locator('.dual-axis-series-editor:visible')).toHaveCount(0)
   await page.locator('.settings-panel').screenshot({ path: '/tmp/viiiz-dual-compact-default.png' })
-  await right.getByRole('button', { name: 'Маржа', exact: true }).click()
+  const rowButton = right.getByRole('button', { name: 'Маржа', exact: true })
+  await expect(rowButton.locator('svg')).toHaveCount(0)
+  await expect(page.locator('.dual-axis-missing-settings')).toHaveCSS('border-top-width', '1px')
+  const heights = await rowButton.evaluate(async (button) => {
+    const field = button.closest('[data-series-name]')!.querySelector('input[type="number"]')!
+    const measurements: number[] = []
+    ;(button as HTMLButtonElement).click()
+    for (let frame = 0; frame < 16; frame++) {
+      await new Promise(requestAnimationFrame)
+      measurements.push(field.getBoundingClientRect().height)
+    }
+    return measurements
+  })
+  expect(heights[0]).toBeGreaterThan(0)
+  expect(Math.max(...heights) - Math.min(...heights)).toBeLessThan(1)
   await expect(right.getByRole('spinbutton', { name: 'Толщина линии, px', exact: true })).toBeVisible()
+  await expect(right.locator('[data-series-name="Маржа"] .dual-axis-series-editor')).toBeVisible()
   await expect(page.locator('.dual-axis-series-editor:visible')).toHaveCount(1)
-  await right.getByRole('button', { name: 'Закрыть оформление ряда', exact: true }).click()
+  await right.getByRole('button', { name: 'Маржа', exact: true }).click()
   await expect(page.locator('.dual-axis-series-editor:visible')).toHaveCount(0)
-  await left.getByRole('button', { name: 'Выручка', exact: true }).click()
+  const barRow = left.getByRole('button', { name: 'Выручка', exact: true })
+  const positions = await barRow.evaluate(async (button) => {
+    const row = button.closest('[data-series-name]')!
+    const next = row.nextElementSibling!
+    const editor = row.querySelector('.dual-axis-series-editor')!
+    const samples = [next.getBoundingClientRect().top - row.getBoundingClientRect().top]
+    ;(button as HTMLButtonElement).click()
+    for (let frame = 0; frame < 18; frame++) {
+      await new Promise(requestAnimationFrame)
+      samples.push(next.getBoundingClientRect().top - row.getBoundingClientRect().top)
+    }
+    return { samples, gap: editor.querySelector('label')!.getBoundingClientRect().top - button.getBoundingClientRect().bottom }
+  })
+  expect(positions.gap).toBeLessThan(16)
+  expect(positions.samples.at(-1)!).toBeGreaterThan(positions.samples[0])
+  expect(positions.samples.slice(1).every((top, index) => top >= positions.samples[index] - 1)).toBe(true)
   await left.locator('.dual-axis-common-options > summary').click()
-  const layout = left.locator('.bar-settings')
-  await layout.locator('summary').click()
-  await expect(page.locator('.bar-settings')).toHaveCount(1)
+  const layout = left.locator('.dual-axis-group-options')
+  await expect(layout.locator('details')).toHaveCount(0)
   await layout.getByRole('spinbutton', { name: 'Ширина группы, %', exact: true }).fill('60')
   await layout.getByRole('spinbutton', { name: 'Ширина группы, %', exact: true }).press('Tab')
   const width = left.getByRole('spinbutton', { name: /^Ширина, %/ })
   await width.fill('70')
   await width.press('Tab')
-  await left.getByRole('spinbutton', { name: 'Прозрачность заливки, %', exact: true }).fill('40')
-  await left.locator('.series-editor .dual-axis-style-actions > summary').click()
+  await left.getByRole('spinbutton', { name: 'Непрозрачность заливки, %', exact: true }).fill('40')
   await left.getByRole('button', { name: 'Копировать стиль', exact: true }).click()
-  await left.getByRole('button', { name: 'План', exact: true }).click()
+  const moveDown = left.getByRole('button', { name: 'Переместить Выручка ниже', exact: true })
+  await expect(moveDown.locator('svg')).toHaveClass(/lucide-arrow-down/)
+  await expect(left.getByRole('button', { name: 'Переместить Выручка выше', exact: true })).toBeDisabled()
+  const switchFrames = await left.getByRole('button', { name: 'План', exact: true }).evaluate(async (button) => {
+    const incoming = button.closest('[data-series-name]')!.querySelector('.series-row-details')!
+    const outgoing = button.closest('.ordered-series-list')!.querySelector('.series-row-details:not([inert])')!
+    const read = () => ({
+      opening: incoming.getBoundingClientRect().height,
+      closing: outgoing.getBoundingClientRect().height,
+      visibility: getComputedStyle(outgoing).visibility,
+    })
+    const frames = [read()]
+    ;(button as HTMLButtonElement).click()
+    for (let frame = 0; frame < 18; frame++) {
+      await new Promise(requestAnimationFrame)
+      frames.push(read())
+    }
+    return frames
+  })
+  expect(switchFrames.some(({ opening, closing, visibility }) => opening > 0 && closing > 0 && visibility === 'visible')).toBe(true)
+  expect(switchFrames.at(-1)?.closing).toBe(0)
   await expect(width).toHaveValue('100')
-  await left.locator('.series-editor .dual-axis-style-actions > summary').click()
   await left.getByRole('button', { name: 'Применить', exact: true }).click()
   await expect(width).toHaveValue('70')
   await left.getByRole('button', { name: 'Сбросить оформление ряда', exact: true }).click()
   await expect(width).toHaveValue('100')
   await left.getByRole('button', { name: 'Выручка', exact: true }).click()
   await expect(width).toHaveValue('70')
-  await expect(left.getByRole('spinbutton', { name: 'Прозрачность заливки, %', exact: true })).toHaveValue('40')
+  await expect(left.getByRole('spinbutton', { name: 'Непрозрачность заливки, %', exact: true })).toHaveValue('40')
   await right.getByRole('button', { name: 'Маржа', exact: true }).click()
   await expect(layout.getByRole('spinbutton', { name: 'Ширина группы, %', exact: true })).toHaveValue('60')
   await right.getByRole('spinbutton', { name: 'Толщина линии, px', exact: true }).fill('7')
@@ -84,7 +131,7 @@ test('area editor separates fill and contour and remains usable on a phone', asy
   await left.getByRole('button', { name: 'А', exact: true }).click()
   await expect(left.getByRole('group', { name: 'Заливка области', exact: true })).toBeVisible()
   await expect(left.getByRole('group', { name: 'Контур и маркеры', exact: true })).toBeVisible()
-  const opacity = left.getByRole('spinbutton', { name: 'Прозрачность заливки, %', exact: true })
+  const opacity = left.getByRole('spinbutton', { name: 'Непрозрачность заливки, %', exact: true })
   await opacity.fill('20')
   await opacity.press('Tab')
   await expect(right.getByRole('group', { name: 'Заливка области', exact: true })).toHaveCount(0)
@@ -93,7 +140,7 @@ test('area editor separates fill and contour and remains usable on a phone', asy
   await expect(opacity).toHaveValue('20')
   const search = page.getByRole('searchbox', { name: 'Поиск по настройкам' })
   await search.fill('прозрачность заливки')
-  await page.locator('[data-search-result]').filter({ has: page.locator('.settings-search-result-title', { hasText: /^Прозрачность заливки, %$/ }) }).first().click()
+  await page.locator('[data-search-result]').filter({ has: page.locator('.settings-search-result-title', { hasText: /^Непрозрачность заливки, %$/ }) }).first().click()
   await expect(opacity).toBeFocused()
   expect(await left.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(false)
   expect(await right.evaluate(el => el.scrollWidth > el.clientWidth)).toBe(false)

@@ -1,3 +1,4 @@
+import { axisAffixHalo } from './axisAffixHalo'
 import { legendLabelText } from '../../chart-layout/legendLayout'
 import { continuousDateLabel } from '../../../core/chartDateAxis'
 import { valueLabelAlignment } from '../../../core/chartLabels'
@@ -5,7 +6,9 @@ import { axisAffixApplies, formatXAxisNumber, formatYAxisNumber } from '../../..
 import type { ChartTextStyle } from '../../../core/types'
 import type { XYQuadrantLayerScene, XYReferenceLineScene, XYTrendLayerScene } from '../../../entities/chart/model/ChartScene'
 import type { ResolvedXYScene } from '../../chart-types/xy/layout'
-import { verticalAxisLabelPlacement } from '../../chart-layout/axisLabelPlacement'
+import { gridLabelTicks, labelsAboveGrid, verticalAxisLabelPlacement } from '../../chart-layout/axisLabelPlacement'
+import { renderExtendedZeroLine, zeroLineGutters } from './renderZeroLine'
+import { axisLabelRailSize } from '../../chart-layout/axisLayout'
 import { renderTimeAxis } from './renderTimeAxis'
 
 const textStyle = (style: ChartTextStyle) => ({ color: style.color, fontFamily: style.fontFamily, fontSize: style.size, fontWeight: style.weight, fontStyle: style.italic ? 'italic' : 'normal', lineHeight: Math.round(style.size * style.lineHeight / 100), align: style.align })
@@ -15,13 +18,13 @@ const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (
 const axisSide = (axis: ResolvedXYScene['plot']['xAxis']) => axis.placement.kind === 'side' ? axis.placement.side : undefined
 const axisLineStyle = (scene: ResolvedXYScene) => ({ color: scene.compatibilityConfig.axisLineColor, width: scene.compatibilityConfig.axisLineWidth, type: scene.compatibilityConfig.axisLineType })
 const usesXAxisEdgeOverlay = (scene: ResolvedXYScene) => scene.plot.xScale.type !== 'time' && (scene.compatibilityConfig.showXAxisLabels ?? true) && scene.compatibilityConfig.xAxisAffixScope != null && scene.compatibilityConfig.xAxisAffixScope !== 'all' && Boolean(scene.compatibilityConfig.xAxisNumberPrefix || scene.compatibilityConfig.xAxisNumberSuffix)
-const usesYAxisEdgeOverlay = (scene: ResolvedXYScene) => (scene.compatibilityConfig.showYAxisLabels ?? true) && scene.compatibilityConfig.yAxisAffixScope != null && scene.compatibilityConfig.yAxisAffixScope !== 'all' && Boolean(scene.compatibilityConfig.numberPrefix || scene.compatibilityConfig.numberSuffix)
+const usesYAxisEdgeOverlay = (scene: ResolvedXYScene) => scene.plot.yAxis.labels.placement !== 'above-grid' && (scene.compatibilityConfig.showYAxisLabels ?? true) && scene.compatibilityConfig.yAxisAffixScope != null && scene.compatibilityConfig.yAxisAffixScope !== 'all' && Boolean(scene.compatibilityConfig.numberPrefix || scene.compatibilityConfig.numberSuffix)
 
 function xAxis(scene: ResolvedXYScene) {
   const config = scene.compatibilityConfig, axis = scene.plot.xAxis, scale = scene.plot.xScale
-  if (axis.timeScale) return renderTimeAxis(axis, config, scene.geometry.plot, scene.geometry.axes.x)
+  const nameGap = axisLabelRailSize(axis) + (axis.title?.gap ?? 0)
+  if (axis.timeScale) return { ...renderTimeAxis(axis, config, scene.geometry.plot, scene.geometry.axes.x), nameGap }
   const minimum = scale.minimum ?? scale.automaticDomain.minimum, maximum = scale.maximum ?? scale.automaticDomain.maximum
-  const nameGap = (axis.ticks.visible ? axis.ticks.length : 0) + (axis.labels.visible ? axis.labels.gap + axis.labels.size : 0) + (axis.title?.gap ?? 0)
   const calendarValues = scale.calendarTicks?.map((tick) => tick.value)
   const calendarLabels = new Map(scale.calendarTicks?.map((tick) => [tick.value, tick.label]))
   return {
@@ -42,8 +45,8 @@ function yAxis(scene: ResolvedXYScene) {
   return {
     type: scale.type === 'log' ? 'log' : 'value', logBase: scale.type === 'log' ? 10 : undefined, position: axisSide(axis), min: scale.minimum, max: scale.maximum, interval: scale.type === 'log' ? logInterval : scale.step,
     name: '', triggerEvent: true,
-    axisLine: { show: axis.line.visible, onZero: false, lineStyle: axisLineStyle(scene) }, axisTick: { show: axis.ticks.visible, inside: false, length: axis.ticks.length, lineStyle: axisLineStyle(scene) },
-    axisLabel: { show: axis.labels.visible, inside: false, ...textStyle(axis.labels.style), ...verticalAxisLabelPlacement(axisSide(axis) as 'left' | 'right' | undefined, axis.labels.size, axis.labels.gap, axis.ticks.visible ? axis.ticks.length : 0), formatter: (value: number) => { const tolerance = Math.max(1, Math.abs(maximum - minimum)) * 1e-9; const position = Math.abs(value - minimum) <= tolerance ? 'first' : Math.abs(value - maximum) <= tolerance ? 'last' : 'middle'; return usesYAxisEdgeOverlay(scene) && axisAffixApplies(config.yAxisAffixScope, position) ? '' : formatYAxisNumber(value, config, position) } },
+    axisLine: { show: axis.line.visible, onZero: false, lineStyle: axisLineStyle(scene) }, axisTick: gridLabelTicks(axis, config, axisLineStyle(scene)),
+    axisLabel: { show: axis.labels.visible, inside: false, ...textStyle(axis.labels.style), ...verticalAxisLabelPlacement(axisSide(axis) as 'left' | 'right' | undefined, axis.labels.size, axis.labels.gap, axis.ticks.visible ? axis.ticks.length : 0), formatter: (value: number) => { const tolerance = Math.max(1, Math.abs(maximum - minimum)) * 1e-9; const position = Math.abs(value - minimum) <= tolerance ? 'first' : Math.abs(value - maximum) <= tolerance ? 'last' : 'middle'; return usesYAxisEdgeOverlay(scene) && axisAffixApplies(config.yAxisAffixScope, position) ? '' : formatYAxisNumber(value, config, position) }, ...labelsAboveGrid(axis) },
     splitLine: { show: config.showHorizontalGrid, lineStyle: { color: config.gridColor, width: config.gridWidth, type: config.gridType } },
   }
 }
@@ -51,6 +54,10 @@ function yAxis(scene: ResolvedXYScene) {
 function referenceSeries(scene: ResolvedXYScene, layer: XYReferenceLineScene) {
   const xMin = scene.plot.xScale.minimum ?? scene.plot.xScale.automaticDomain.minimum, xMax = scene.plot.xScale.maximum ?? scene.plot.xScale.automaticDomain.maximum
   const yMin = scene.plot.yScale.minimum ?? scene.plot.yScale.automaticDomain.minimum, yMax = scene.plot.yScale.maximum ?? scene.plot.yScale.automaticDomain.maximum
+  if (layer.axis === 'y' && layer.value === 0) {
+    const zeroLine = renderExtendedZeroLine(scene.compatibilityConfig, { min: yMin, max: yMax }, zeroLineGutters(scene.plot.yAxis), layer.stroke, 25)
+    if (zeroLine) return { ...zeroLine, id: layer.id, name: layer.id }
+  }
   const data = layer.axis === 'x' ? [[layer.value, yMin], [layer.value, yMax]] : layer.axis === 'y' ? [[xMin, layer.value], [xMax, layer.value]] : layer.segment?.map((point) => [point.x, point.y]) ?? []
   return { id: layer.id, name: layer.id, type: 'line', data, symbol: 'none', silent: true, animation: false, tooltip: { show: false }, lineStyle: layer.stroke, z: 25 }
 }
@@ -77,16 +84,26 @@ function quadrantSeries(layer: XYQuadrantLayerScene) {
 }
 
 function sizeGuideGraphics(scene: ResolvedXYScene) {
-  const guide = scene.guides.find((item) => item.kind === 'size-scale' && item.visible), bounds = guide && scene.geometry.guides[guide.id]
-  if (!guide || guide.kind !== 'size-scale' || !bounds) return []
-  const maxRadius = Math.max(...guide.items.map((item) => item.diameter / 2)), titleHeight = Math.round(guide.style.size * guide.style.lineHeight / 100) + 10, baseline = titleHeight + maxRadius * 2
+  const guide = scene.guides.find((item) => item.kind === 'size-scale' && item.visible)
+  if (guide?.kind !== 'size-scale' || !scene.sizeGuideLayout) return []
+  const { bounds, padding, circleX, labelX, baseline, title, rows } = scene.sizeGuideLayout
+  const text = graphicTextStyle(guide.style)
+  const stroke = guide.marker.stroke
   return [{ id: `guide:${guide.id}`, type: 'group', x: bounds.x, y: bounds.y, silent: true, z: 100, children: [
-    { type: 'text', x: 0, y: 0, style: { text: guide.title, ...graphicTextStyle(guide.style), fontWeight: 600 } },
-    ...guide.items.flatMap((item) => { const radius = item.diameter / 2, cy = baseline - radius, lineY = cy - radius; return [
-      { type: 'circle', shape: { cx: maxRadius, cy, r: radius }, style: { fill: 'transparent', stroke: guide.marker.stroke, lineWidth: guide.marker.strokeWidth } },
-      { type: 'line', shape: { x1: maxRadius, y1: lineY, x2: maxRadius * 2 + 14, y2: lineY }, style: { stroke: guide.marker.stroke, opacity: .55, lineWidth: 1, lineDash: [3, 3] } },
-      { type: 'text', x: maxRadius * 2 + 20, y: lineY, style: { text: item.label, ...graphicTextStyle(guide.style), fontWeight: 600, align: 'left', verticalAlign: 'middle' } },
-    ] }),
+    { id: 'size-scale-title', type: 'text', x: padding, y: padding, style: { text: title, ...text, fontWeight: Math.max(600, text.fontWeight), align: 'left', verticalAlign: 'top' } },
+    ...rows.flatMap((row, index) => {
+      const radius = row.diameter / 2
+      const start = [circleX, row.circleTop]
+      const end = [labelX - 4, row.labelY]
+      const points = index === 0 || row.circleTop === row.labelY
+        ? [start, end]
+        : [start, [labelX - 18, row.circleTop], [labelX - 8, row.labelY], end]
+      return [
+        { type: 'circle', shape: { cx: circleX, cy: baseline - radius, r: radius }, style: { fill: 'transparent', stroke, lineWidth: guide.marker.strokeWidth } },
+        { type: 'polyline', shape: { points }, style: { stroke, strokeOpacity: .5, lineWidth: 1, fill: 'none' } },
+        { id: row.id, type: 'text', x: labelX, y: row.labelY, style: { text: row.text, ...text, align: 'left', verticalAlign: 'middle' } },
+      ]
+    }),
   ] }]
 }
 
@@ -94,9 +111,9 @@ function affixSeries(scene: ResolvedXYScene) {
   const config = scene.compatibilityConfig, xMin = scene.plot.xScale.minimum ?? scene.plot.xScale.automaticDomain.minimum, xMax = scene.plot.xScale.maximum ?? scene.plot.xScale.automaticDomain.maximum, yMin = scene.plot.yScale.minimum ?? scene.plot.yScale.automaticDomain.minimum, yMax = scene.plot.yScale.maximum ?? scene.plot.yScale.automaticDomain.maximum
   const yStyle = config.yAxisLabelText ?? config.axisLabelText
   const yValues = config.yAxisAffixScope === 'first' ? [['first', yMin] as const] : config.yAxisAffixScope === 'last' ? [['last', yMax] as const] : [['first', yMin] as const, ['last', yMax] as const]
-  const y = usesYAxisEdgeOverlay(scene) ? [{ name: '__y-axis-edge-affixes', type: 'custom', coordinateSystem: 'cartesian2d', silent: true, tooltip: { show: false }, clip: false, z: 100, data: yValues.map(([position, value]) => [xMin, value, position === 'first' ? 0 : 1]), renderItem: (params: { coordSys: { x: number; width: number } }, api: { value(index: number): number; coord(value: [number, number]): [number, number] }) => { const value = api.value(1), position = api.value(2) === 0 ? 'first' : 'last', left = config.yAxisPosition === 'left', edge = left ? params.coordSys.x - (config.yAxisLabelGap ?? 8) : params.coordSys.x + params.coordSys.width + (config.yAxisLabelGap ?? 8); return { type: 'text', style: { x: edge, y: api.coord([xMin, value])[1], text: formatYAxisNumber(value, config, position), ...graphicTextStyle(yStyle), align: left ? 'right' : 'left', verticalAlign: 'middle', backgroundColor: config.canvasBackground ?? '#ffffff' } } } }] : []
+  const y = usesYAxisEdgeOverlay(scene) ? [{ name: '__y-axis-edge-affixes', type: 'custom', coordinateSystem: 'cartesian2d', silent: false, tooltip: { show: false }, clip: false, z: 100, data: yValues.map(([position, value]) => [xMin, value, position === 'first' ? 0 : 1]), renderItem: (params: { coordSys: { x: number; width: number } }, api: { value(index: number): number; coord(value: [number, number]): [number, number] }) => { const value = api.value(1), position = api.value(2) === 0 ? 'first' : 'last', left = config.yAxisPosition === 'left', edge = left ? params.coordSys.x - (config.yAxisLabelGap ?? 8) : params.coordSys.x + params.coordSys.width + (config.yAxisLabelGap ?? 8); return axisAffixHalo({ x: edge, y: api.coord([xMin, value])[1], text: formatYAxisNumber(value, config, position), ...graphicTextStyle(yStyle), align: left ? 'right' : 'left', verticalAlign: 'middle' }, config.canvasBackground) } }] : []
   const xStyle = config.xAxisLabelText ?? config.axisLabelText
-  const x = usesXAxisEdgeOverlay(scene) ? [{ name: '__x-axis-edge-affixes', type: 'custom', coordinateSystem: 'cartesian2d', silent: true, tooltip: { show: false }, clip: false, z: 100, data: [['first', xMin], ['last', xMax]].filter(([position]) => axisAffixApplies(config.xAxisAffixScope, position as 'first' | 'last')).map(([position, value]) => [value, yMin, position === 'first' ? 0 : 1]), renderItem: (params: { coordSys: { y: number; height: number } }, api: { value(index: number): number; coord(value: [number, number]): [number, number] }) => { const value = api.value(0), first = api.value(2) === 0, top = config.xAxisPosition === 'top'; return { type: 'text', style: { x: api.coord([value, yMin])[0], y: top ? params.coordSys.y - (config.xAxisLabelGap ?? 8) : params.coordSys.y + params.coordSys.height + (config.xAxisLabelGap ?? 8), text: formatXAxisNumber(value, config, first ? 'first' : 'last'), ...graphicTextStyle(xStyle), align: first ? 'left' : 'right', verticalAlign: top ? 'bottom' : 'top', backgroundColor: config.canvasBackground ?? '#ffffff' } } } }] : []
+  const x = usesXAxisEdgeOverlay(scene) ? [{ name: '__x-axis-edge-affixes', type: 'custom', coordinateSystem: 'cartesian2d', silent: false, tooltip: { show: false }, clip: false, z: 100, data: [['first', xMin], ['last', xMax]].filter(([position]) => axisAffixApplies(config.xAxisAffixScope, position as 'first' | 'last')).map(([position, value]) => [value, yMin, position === 'first' ? 0 : 1]), renderItem: (params: { coordSys: { y: number; height: number } }, api: { value(index: number): number; coord(value: [number, number]): [number, number] }) => { const value = api.value(0), first = api.value(2) === 0, top = config.xAxisPosition === 'top'; return axisAffixHalo({ x: api.coord([value, yMin])[0], y: top ? params.coordSys.y - (config.xAxisLabelGap ?? 8) : params.coordSys.y + params.coordSys.height + (config.xAxisLabelGap ?? 8), text: formatXAxisNumber(value, config, first ? 'first' : 'last'), ...graphicTextStyle(xStyle), align: first ? 'left' : 'right', verticalAlign: top ? 'bottom' : 'top' }, config.canvasBackground) } }] : []
   return [...y, ...x]
 }
 

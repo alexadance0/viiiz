@@ -5,6 +5,27 @@ export interface PreparedSeries { name: string; data: Array<number | null> }
 export interface PreparedChartData { categories: DataValue[]; series: PreparedSeries[] }
 
 export const chartDataValueKey = (value: DataValue) => value instanceof Date ? `date:${value.toISOString()}` : `${typeof value}:${String(value)}`
+const facetCache = new WeakMap<DataTable, Map<string, DataTable>>()
+const facetViews = new WeakMap<DataTable, { key: string; source: DataTable }>()
+
+export function chartTableForConfig(table: DataTable, config: Pick<ChartConfig, 'facetFilters'>): DataTable {
+  const filters = config.facetFilters
+  if (!filters?.length) return table
+  const key = JSON.stringify(filters)
+  if (facetViews.get(table)?.key === key) return table
+  const views = facetCache.get(table) ?? new Map<string, DataTable>()
+  const saved = views.get(key)
+  if (saved) return saved
+  const rows = filters.some(({ field }) => !table.columns.includes(field)) ? []
+    : table.rows.filter((row) => filters.every(({ field, key }) => chartDataValueKey(row[field] ?? null) === key))
+  const view = { ...table, rows }
+  facetViews.set(view, { key, source: table })
+  if (views.size >= 64) views.delete(views.keys().next().value!)
+  views.set(key, view)
+  facetCache.set(table, views)
+  return view
+}
+
 export function repeatedChartCategories(table: DataTable, config: ChartConfig) {
   if (!chartUsesAggregation(config.kind)) return []
   const fields = config.seriesField ? [config.yFields[0] ?? config.yField] : [...new Set(config.yFields.length ? config.yFields : [config.yField])]
@@ -22,7 +43,7 @@ export function repeatedChartCategories(table: DataTable, config: ChartConfig) {
   })
   return [...repeated.values()]
 }
-const aggregate = (values: number[], operation: ChartConfig['aggregation']): number | null => {
+export const aggregate = (values: number[], operation: ChartConfig['aggregation']): number | null => {
   if (!values.length) return null
   if (operation === 'count') return values.length
   if (operation === 'sum') return values.reduce((sum, value) => sum + value, 0)
@@ -59,7 +80,7 @@ export function indexSeriesToBase(prepared: PreparedChartData, baseKey: string):
 const preparedDataCache = new WeakMap<DataTable['rows'], Map<string, PreparedChartData>>()
 
 export function prepareChartData(table: DataTable, config: ChartConfig): PreparedChartData {
-  const key = JSON.stringify([config.kind === 'seasonal-line' || config.kind === 'indexed-line' ? config.kind : 'regular', config.xField, config.yField, config.yFields, config.seriesField, config.aggregation, config.valueMode, config.missingMode, config.indexBaseXValue])
+  const key = JSON.stringify([config.kind === 'seasonal-line' || config.kind === 'indexed-line' ? config.kind : 'regular', config.xField, config.yField, config.yFields, config.seriesField, config.aggregation, config.valueMode, config.missingMode, config.indexBaseXValue, config.facetSharedX])
   let cache = preparedDataCache.get(table.rows)
   if (!cache) { cache = new Map(); preparedDataCache.set(table.rows, cache) }
   let prepared = cache.get(key)
@@ -72,14 +93,28 @@ export function prepareChartData(table: DataTable, config: ChartConfig): Prepare
   return { categories: [...prepared.categories], series: prepared.series.map((series) => ({ ...series, data: [...series.data] })) }
 }
 
-function computeChartData(table: DataTable, config: ChartConfig): PreparedChartData {
-  if (config.kind === 'seasonal-line') return prepareSeasonalChartData(table, config)
-  const categoryMap = new Map<string, DataValue>()
-  table.rows.forEach((row) => categoryMap.set(chartDataValueKey(row[config.xField]), row[config.xField]))
-  const categories = [...categoryMap.values()].sort((left, right) => {
+const chartCategoryCache = new WeakMap<DataTable['rows'], Map<string, DataValue[]>>()
+
+function chartCategories(table: DataTable, field: string) {
+  let fields = chartCategoryCache.get(table.rows)
+  if (!fields) { fields = new Map(); chartCategoryCache.set(table.rows, fields) }
+  const cached = fields.get(field)
+  if (cached) return cached
+  const values = new Map<string, DataValue>()
+  for (const row of table.rows) values.set(chartDataValueKey(row[field]), row[field])
+  const categories = [...values.values()].sort((left, right) => {
     if (left instanceof Date && right instanceof Date) return left.getTime() - right.getTime()
     return typeof left === 'number' && typeof right === 'number' ? left - right : 0
   })
+  if (fields.size >= 4) fields.delete(fields.keys().next().value!)
+  fields.set(field, categories)
+  return categories
+}
+
+function computeChartData(table: DataTable, config: ChartConfig): PreparedChartData {
+  if (config.kind === 'seasonal-line') return prepareSeasonalChartData(table, config)
+  const source = config.facetSharedX ? facetViews.get(table)?.source ?? table : table
+  const categories = chartCategories(source, config.xField)
   const categoryKeys = categories.map(chartDataValueKey)
   const fields = [...new Set(config.yFields.length ? config.yFields : [config.yField])]
   const definitions = config.seriesField

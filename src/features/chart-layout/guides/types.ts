@@ -6,6 +6,7 @@ import type { LayoutReservation } from '../reservations'
 
 interface GuideBase { id: string; visible: boolean; coordinateSpace: CoordinateSpace }
 export interface CategoricalLegendItem {
+  sourceName?: string
   id: string
   label: string
   visible: boolean

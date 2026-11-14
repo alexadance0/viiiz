@@ -3,6 +3,7 @@ import { z } from 'zod'
 const text = z.string().max(10000), numeric = z.number().finite()
 const textStyle = z.object({ fontFamily: text, size: numeric.min(1).max(500), color: text, weight: numeric.min(1).max(1000), italic: z.boolean(), lineHeight: numeric.min(1).max(500), align: z.enum(['left', 'center', 'right']) })
 const axis = z.object({
+  valueAxisLabelPlacement: z.enum(['outside', 'above-grid']).optional(),
   yAxisScaleType: z.enum(['linear', 'log']).optional(),
   yAxisMin: numeric.nullable().optional(), yAxisMax: numeric.nullable().optional(), yAxisStep: numeric.positive().nullable().optional(),
   yAxisTitle: text.optional(), showYAxisTitle: z.boolean().optional(), showYAxisLabels: z.boolean().optional(), showYAxisLine: z.boolean().optional(), showYTicks: z.boolean().optional(),

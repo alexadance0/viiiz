@@ -1,10 +1,11 @@
 import { Link } from 'react-router-dom'
+import { SiteFooter } from '../components/SiteFooter'
 import { SiteHeader } from '../components/SiteHeader'
 import '../site.css'
 
 export function BlogArticlePage() {
   return (
-    <div className="blog-page">
+    <div className="blog-page" id="top">
       <SiteHeader />
       <main className="article-main">
         <Link className="article-back" to="/blog">← Все статьи</Link>
@@ -39,6 +40,7 @@ export function BlogArticlePage() {
           </section>
         </article>
       </main>
+      <SiteFooter />
     </div>
   )
 }

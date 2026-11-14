@@ -1,3 +1,5 @@
+import { dualAxisSettings } from '../chart-types/dual-axis/config'
+import { supportsValueLabelsAboveGrid } from '../../core/chartKinds'
 import { dualAxisSchema } from '../chart-types/dual-axis/schema'
 import { z } from 'zod'
 import type { ChartConfig, ColumnType, DataTable } from '../../core/types'
@@ -69,21 +71,27 @@ const decorationSchema = z.looseObject({
   lineType: z.enum(['solid', 'dashed', 'dotted']), startAnchor: anchorSchema.optional(), endAnchor: anchorSchema.optional(),
   controlPoints: z.object({ first: point, second: point }).optional(),
 })
-const kinds = ['dual-axis', 'bar', 'stacked-bar', 'normalized-stacked-bar', 'waterfall', 'horizontal-bar', 'butterfly', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'lollipop', 'horizontal-lollipop', 'dumbbell', 'dot-plot', 'arrow-plot', 'bump', 'line', 'spline', 'step-line', 'indexed-line', 'seasonal-line', 'slope', 'range-line', 'step-range-line', 'confidence-line', 'map-russia', 'map-usa', 'map-europe', 'map-world', 'tilemap-russia', 'tilemap-usa', 'tilemap-europe', 'tilemap-world', 'moving-average-line', 'moving-average-scatter', 'heatmap', 'treemap', 'sankey', 'pie', 'donut', 'waffle', 'marimekko', 'area', 'stacked-area', 'normalized-stacked-area', 'stream-graph', 'scatter', 'bubble', 'connected-scatter', 'boxplot', 'violinplot', 'raincloud', 'histogram', 'kde-plot', 'ridgeline', 'beeswarm', 'strip-plot', 'jitter-plot', 'counts-plot', 'barcode-plot'] as const
+const kinds = ['dual-axis', 'bar', 'stacked-bar', 'normalized-stacked-bar', 'waterfall', 'horizontal-bar', 'butterfly', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'lollipop', 'horizontal-lollipop', 'dumbbell', 'dot-plot', 'arrow-plot', 'bump', 'line', 'spline', 'step-line', 'indexed-line', 'seasonal-line', 'slope', 'range-line', 'step-range-line', 'confidence-line', 'map-russia', 'map-usa', 'map-europe', 'map-world', 'tilemap-russia', 'tilemap-usa', 'tilemap-europe', 'tilemap-world', 'moving-average-line', 'moving-average-scatter', 'heatmap', 'calendar-heatmap', 'treemap', 'sankey', 'pie', 'donut', 'waffle', 'marimekko', 'area', 'stacked-area', 'normalized-stacked-area', 'stream-graph', 'scatter', 'bubble', 'connected-scatter', 'boxplot', 'violinplot', 'raincloud', 'histogram', 'kde-plot', 'ridgeline', 'beeswarm', 'strip-plot', 'jitter-plot', 'counts-plot', 'barcode-plot'] as const
 const configSchema: z.ZodType = z.lazy(() => z.looseObject({
   dualAxis: dualAxisSchema.optional(),
   ...defaultSettings, kind: z.enum(kinds), xField: text, yField: text, yFields: strings, seriesField: text,
+  facetFilters: z.array(z.object({ field: text, key: text })).max(2).optional(),
+  distributionHistogramUnit: z.enum(['count', 'percent']).optional(),
+  calendarHeatmapLayout: z.enum(['weeks', 'month-days', 'month-years']).optional(),
+  valueAxisLabelPlacement: z.enum(['outside', 'above-grid']).optional(),
   xAxisLabelRotate: z.union([z.literal('auto'), number]).optional(),
   canvasWidth: number.positive().max(10000).optional(), canvasHeight: number.positive().max(10000).optional(),
   palette: strings.min(1).optional(), elementStyles: record(styleSchema), seriesStyles: record(styleSchema),
+  annotationLayout: z.object({ width: number.positive(), height: number.positive(), plot: z.object({ x: number, y: number, width: number.positive(), height: number.positive() }) }).optional(),
   annotations: z.array(annotationSchema).max(10000), decorations: z.array(decorationSchema).max(10000).optional(),
   customFonts: z.array(z.object({ name: text, dataUrl: z.string().max(12_000_000).regex(/^data:(font\/|application\/)[\w.+-]+;base64,[A-Za-z0-9+/=]+$/), fileName: text.optional(), weight: number.optional(), style: z.enum(['normal', 'italic']).optional() })).max(20).optional(),
   directLabelPositions: record(point).optional(), treemapLeafOrder: record(strings).optional(),
   intervalGroups: z.array(z.object({ main: text, lower: text, upper: text, showBounds: z.boolean().optional() })).max(1000).optional(),
   legendItemOverrides: record(z.object({ label: text.optional(), visible: z.boolean().optional() })).optional(),
   categoryLabelOverrides: z.object({ x: record(text).optional(), y: record(text).optional() }).optional(),
+  canvasTextOverrides: record(z.object({ text: text.optional(), style: z.object({ fontFamily: text.optional(), size: number.min(6).max(72).optional(), color: text.optional(), weight: number.min(100).max(1000).optional(), italic: z.boolean().optional(), lineHeight: number.min(80).max(250).optional(), align: z.enum(['left', 'center', 'right']).optional() }).optional() })).optional(),
   colorEncoding: z.object({ mode: z.enum(['single', 'categories', 'bins']), field: text.optional(), categories: z.array(z.object({ value: text, label: text.optional(), color: text })).optional(), thresholds: z.array(number).optional(), binColors: strings.optional(), binLabels: strings.optional(), missingColor: text.optional(), missingLabel: text.optional(), missingPattern: z.enum(['none', 'diagonal']).optional() }).optional(),
-  multiples: z.looseObject({ columns: number.int().min(1).max(16), rows: number.int().min(1).max(16), gap: number.min(0), columnWeights: z.array(number.positive().max(1_000_000)).max(256).optional(), rowWeights: z.array(number.positive().max(1_000_000)).max(256).optional(), panels: z.array(z.object({ id: text, config: configSchema }).nullable()).max(256), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(), sharedCategoryLabels: z.boolean().optional(), equalCategorySpacing: z.boolean().optional() }).optional(),
+  multiples: z.looseObject({ columns: number.int().min(1).max(16), rows: number.int().min(1).max(16), gap: number.min(0), columnWeights: z.array(number.positive().max(1_000_000)).max(256).optional(), rowWeights: z.array(number.positive().max(1_000_000)).max(256).optional(), trackHeadings: z.object({ rows: strings.max(16), columns: strings.max(16), hidden: z.boolean().optional() }).optional(), panels: z.array(z.object({ id: text, config: configSchema, matrixCell: z.object({ index: number.int().min(0).max(255), title: text }).optional() }).nullable()).max(256), usePanelMargins: z.boolean().optional(), alignPlots: z.boolean().optional(), sharedScaleLabels: z.enum(['all', 'left', 'bottom', 'outer']).optional(), sharedLegend: z.boolean().optional(), sharedHeatmapAppearance: z.object({ heatmapScaleMode: z.enum(['sequential', 'diverging', 'logarithmic']).optional(), heatmapScaleMin: number.nullable().optional(), heatmapScaleMax: number.nullable().optional(), heatmapMidpoint: number.optional(), heatmapLowColor: text.optional(), heatmapMidColor: text.optional(), heatmapHighColor: text.optional(), heatmapMissingColor: text.optional(), heatmapMissingLabel: text.optional() }).optional(), sharedLegendPosition: z.enum(['top', 'bottom', 'left', 'right']).optional(), sharedLegendMarker: z.enum(['auto', 'circle', 'square', 'line', 'diamond', 'triangle']).optional(), sharedLegendColorByCategory: z.boolean().optional(), sharedLegendItemOverrides: record(z.object({ label: text.optional(), visible: z.boolean().optional() })).optional(), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(), valueAxisLabelsAboveGrid: z.boolean().optional(), sharedCategoryLabels: z.boolean().optional(), equalCategorySpacing: z.boolean().optional() }).optional(),
 }))
 const projectSchema = z.object({
   format: z.literal('viiiz-project'), version: z.literal(1), updatedAt: z.string().datetime(), name: z.string().trim().min(1).max(120).optional(),
@@ -101,8 +109,24 @@ function validateTree(value: unknown, depth = 0): void {
     validateTree(child, depth + 1)
   }
 }
-function withDefaults(config: ChartConfig): ChartConfig {
-  return { ...createDefaultChartConfig(), ...config, ...(config.multiples ? { multiples: { ...config.multiples, panels: config.multiples.panels.map((panel) => panel ? { ...panel, config: withDefaults(panel.config) } : null) } } : {}) }
+function withDefaults(config: ChartConfig, legacyLabelsAboveGrid = false): ChartConfig {
+  const next = { ...createDefaultChartConfig(), ...config }
+  if (legacyLabelsAboveGrid && supportsValueLabelsAboveGrid(next)) {
+    next.valueAxisLabelPlacement = 'above-grid'
+    if (next.kind === 'dual-axis') {
+      const dual = dualAxisSettings(next)
+      next.dualAxis = {
+        ...dual,
+        left: { ...dual.left, axis: { ...dual.left.axis, valueAxisLabelPlacement: 'above-grid' } },
+        right: { ...dual.right, axis: { ...dual.right.axis, valueAxisLabelPlacement: 'above-grid' } },
+      }
+    }
+  }
+  if (config.multiples) {
+    const { valueAxisLabelsAboveGrid, ...grid } = config.multiples
+    next.multiples = { ...grid, panels: grid.panels.map((panel) => panel ? { ...panel, config: withDefaults(panel.config, valueAxisLabelsAboveGrid) } : null) }
+  }
+  return next
 }
 export function validateProject(value: unknown): EditorProject {
   validateTree(value)

@@ -4,8 +4,8 @@ import { collectFontFamilies, fontCatalog, fontFamilyName, localFontFaces, norma
 describe('font catalog', () => {
   it('keeps chart choices and critical local faces in one catalog', () => {
     expect(textFonts).toEqual(fontCatalog.filter(({ selectable }) => selectable !== false).map(({ value, label }) => [value, label]))
-    expect(new Set(localFontFaces.map(({ family }) => family))).toEqual(new Set(['Wix Madefor Text', 'Wix Madefor Display', 'Onest']))
-    expect(fontCatalog.filter(({ source }) => source === 'local').map(({ family }) => family)).toEqual(['Wix Madefor Text', 'Wix Madefor Display', 'Onest'])
+    expect(new Set(localFontFaces.map(({ family }) => family))).toEqual(new Set(['Wix Madefor Text', 'Wix Madefor Display', 'Onest', 'HSE Sans']))
+    expect(fontCatalog.filter(({ source }) => source === 'local').map(({ family }) => family)).toEqual(['Wix Madefor Text', 'Wix Madefor Display', 'Onest', 'HSE Sans'])
   })
 
   it('repairs numeric names in saved chart styles without changing dates or the input', () => {

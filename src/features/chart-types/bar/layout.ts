@@ -1,3 +1,4 @@
+import { verticalAxisTopSpace } from '../../chart-layout/axisLabelPlacement'
 import { formatXAxisNumber, formatYAxisNumber } from '../../../core/numberFormat'
 import { measureTextWidth } from '../../../core/textMetrics'
 import type { CartesianAreaPlotScene, CartesianBarPlotScene, CartesianIntervalPlotScene, CartesianLinePlotScene, CartesianSmoothingPlotScene, ComparisonStemPlotScene, NativeChartScene, ResolvedScene } from '../../../entities/chart/model/ChartScene'
@@ -37,12 +38,15 @@ export function measuredAxis(scene: NativeCartesianScene, source: AxisSpec, esti
       const title = source.title && { ...source.title, size: Math.ceil(layoutText({ document: plainTextDocument(source.title.text, source.title.style), maxWidth: length, rotation: source.orientation === 'vertical' ? 90 : 0 }).rotatedSize[source.orientation === 'horizontal' ? 'height' : 'width']) }
       return { ...source, timeScale: dateAxis, labels: { ...source.labels, size, rotation }, title }
     }
+    // Edge units are drawn separately and must not rotate or widen every category label.
+    const measuredLabel = (category: typeof scene.plot.categories[number]) => source.orientation === 'horizontal' && typeof category.value === 'number' && config.xAxisAffixScope != null && config.xAxisAffixScope !== 'all'
+      ? formatXAxisNumber(category.value, config, 'middle') : category.label
     const slot = (source.orientation === 'horizontal' ? estimatedPlot.width : estimatedPlot.height) / Math.max(1, scene.plot.categories.length)
-    const naturalWidth = Math.max(0, ...scene.plot.categories.flatMap((category) => category.label.split('\n').map((line) => measureTextWidth(line, source.labels.style.size, source.labels.style.fontFamily, source.labels.style.weight))))
+    const naturalWidth = Math.max(0, ...scene.plot.categories.flatMap((category) => measuredLabel(category).split('\n').map((line) => measureTextWidth(line, source.labels.style.size, source.labels.style.fontFamily, source.labels.style.weight))))
     const dateCategories = scene.plot.categories.some((category) => category.value instanceof Date)
     const requestedStride = Math.max(1, Math.round(config.xAxisStep ?? 1))
     const displayed = scene.plot.categories.flatMap((category, index) => {
-      if (!category.label) return []
+      if (!measuredLabel(category)) return []
       const interval = 'categoryLabelPlan' in scene.plot ? scene.plot.categoryLabelPlan.interval : undefined
       return typeof interval === 'function' && !interval(index) || typeof interval === 'number' && index % (interval + 1) !== 0 ? [] : [index]
     })
@@ -55,17 +59,17 @@ export function measuredAxis(scene: NativeCartesianScene, source: AxisSpec, esti
     const slots = scene.plot.categories.map((category, index) => ('span' in category && category.span ? (source.orientation === 'horizontal' ? estimatedPlot.width : estimatedPlot.height) * (category.span.end - category.span.start) / 100 : dateCategories ? dateSlots.get(index) ?? estimatedPlot.width : slot * requestedStride) - 8)
     const rotation = source.orientation !== 'horizontal' ? 0
       : dateCategories && (config.xAxisLabelRotate == null || config.xAxisLabelRotate === 'auto')
-        ? categoryLabelRotation(scene.plot.categories.map((category, index) => dateSlots.has(index) ? category.label : ''), source.labels.style, slots, 'auto') ? 45 : 0
-        : categoryLabelRotation(scene.plot.categories.map((category, index) => 'span' in category && slots[index] < lineHeight(source.labels.style) ? '' : category.label), source.labels.style, slots, config.xAxisLabelRotate)
+        ? categoryLabelRotation(scene.plot.categories.map((category, index) => dateSlots.has(index) ? measuredLabel(category) : ''), source.labels.style, slots, 'auto') ? 45 : 0
+        : categoryLabelRotation(scene.plot.categories.map((category, index) => 'span' in category && slots[index] < lineHeight(source.labels.style) ? '' : measuredLabel(category)), source.labels.style, slots, config.xAxisLabelRotate)
     const constrained = config.xAxisLabelOverflow === 'wrap' || config.xAxisLabelOverflow === 'truncate'
-    const wordWidth = Math.max(0, ...scene.plot.categories.flatMap((category) => category.label.split(/\s+/).map((word) => measureTextWidth(word, source.labels.style.size, source.labels.style.fontFamily, source.labels.style.weight))))
+    const wordWidth = Math.max(0, ...scene.plot.categories.flatMap((category) => measuredLabel(category).split(/\s+/).map((word) => measureTextWidth(word, source.labels.style.size, source.labels.style.fontFamily, source.labels.style.weight))))
     const sideWidth = Math.max(20, wordWidth + 4, Math.min(naturalWidth + 4, estimatedPlot.width * .32))
     const maxWidth = !constrained || rotation ? Math.max(naturalWidth + 4, 1)
       : source.orientation === 'vertical' ? sideWidth : Math.max(20, slot - 8)
     const layouts = scene.plot.categories.map((category, index) => {
       const span = scene.plot.kind === 'bar' && source.orientation === 'horizontal' ? scene.plot.categories[index].span : undefined
       const width = span && config.xAxisLabelOverflow === 'wrap' ? Math.max(1, estimatedPlot.width * (span.end - span.start) / 100 - 8) : maxWidth
-      const label = span && estimatedPlot.width * (span.end - span.start) / 100 - 8 < lineHeight(source.labels.style) ? '' : category.label
+      const label = span && estimatedPlot.width * (span.end - span.start) / 100 - 8 < lineHeight(source.labels.style) ? '' : measuredLabel(category)
       const layout = layoutText({ document: plainTextDocument(label, source.labels.style), maxWidth: width, rotation, wrap: config.xAxisLabelOverflow === 'wrap' && !rotation, breakWords: false })
       return span && !rotation ? { ...layout, rotatedSize: { ...layout.rotatedSize, height: Math.min(layout.rotatedSize.height, lineHeight(source.labels.style) * 3) } } : layout
     })
@@ -74,7 +78,8 @@ export function measuredAxis(scene: NativeCartesianScene, source: AxisSpec, esti
     return { ...source, labels: { ...source.labels, size, rotation }, title }
   }
   const formatter = orientation(scene) === 'horizontal' && !(config.kind === 'marimekko' && scene.plot.kind === 'bar' && scene.plot.stacking === 'normalized') ? formatXAxisNumber : formatYAxisNumber
-  const labels = numericTicks(scene.plot.valueDomain.min, scene.plot.valueDomain.max, scene.plot.valueDomain.step).map((value) => formatter(value, config))
+  const { min, max, step } = scene.plot.valueDomain
+  const labels = numericTicks(min, max, step).map((value) => formatter(value, config, source.labels.placement === 'above-grid' && value === min ? 'first' : source.labels.placement === 'above-grid' && value === max ? 'last' : 'middle'))
   const size = source.orientation === 'horizontal'
     ? lineHeight(source.labels.style)
     : Math.ceil(Math.max(0, ...labels.map((label) => measureTextWidth(label, source.labels.style.size, source.labels.style.fontFamily, source.labels.style.weight))))
@@ -140,13 +145,13 @@ export function resolveNativeCartesianScene(sourceScene: NativeChartScene, extra
   if (categoryReservation) reservations.push(categoryReservation)
   if (valueReservation) reservations.push(valueReservation)
   if (orientation(scene) === 'vertical' && valueAxis.labels.visible) {
-    reservations.push({ id: 'axis:value-edge-top', side: 'top', size: Math.ceil(lineHeight(valueAxis.labels.style) / 2), gap: 0, mode: 'outside', priority: 55 })
+    reservations.push({ id: 'axis:value-edge-top', side: 'top', size: verticalAxisTopSpace(valueAxis), gap: 0, mode: 'outside', priority: 55 })
   }
   if (orientation(scene) === 'horizontal' && valueAxis.labels.visible) {
     const formatter = config.kind === 'marimekko' && scene.plot.kind === 'bar' && scene.plot.stacking === 'normalized' || scene.plot.kind === 'area' && scene.plot.stacking === 'normalized' ? formatYAxisNumber : formatXAxisNumber
-    const edge = Math.ceil(Math.max(...[scene.plot.valueDomain.min, scene.plot.valueDomain.max].map((value) => measureTextWidth(formatter(value, config), valueAxis.labels.style.size, valueAxis.labels.style.fontFamily, valueAxis.labels.style.weight))) / 2) + 10
+    const edge = Math.ceil(Math.max(...[scene.plot.valueDomain.min, scene.plot.valueDomain.max].map((value) => measureTextWidth(formatter(value, config, 'middle'), valueAxis.labels.style.size, valueAxis.labels.style.fontFamily, valueAxis.labels.style.weight))) / 2) + 10
     const categorySide = categoryAxis.placement.kind === 'side' ? categoryAxis.placement.side : undefined
-    if (categorySide !== 'left') reservations.push({ id: 'axis:value-edge-left', side: 'left', size: edge, gap: 0, mode: 'outside', priority: 55 })
+    if (categorySide !== 'left' && (categoryAxis.labels.visible || categoryAxis.title?.visible || categoryAxis.ticks.visible)) reservations.push({ id: 'axis:value-edge-left', side: 'left', size: edge, gap: 0, mode: 'outside', priority: 55 })
     if (categorySide !== 'right') reservations.push({ id: 'axis:value-edge-right', side: 'right', size: edge, gap: 0, mode: 'outside', priority: 55 })
   }
   if (scene.plot.kind === 'bar' && config.kind !== 'butterfly' && config.kind !== 'marimekko' && (config.barValueLabelAbsorption || scene.plot.orientation === 'horizontal' && scene.plot.stacking === 'normalized') && scene.plot.series.some((series) => series.marks.some((mark) => mark.label.visible)) && !(config.valueLabelPosition ?? '').startsWith('inside-')) {

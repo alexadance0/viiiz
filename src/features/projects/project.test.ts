@@ -8,6 +8,14 @@ function fixture(): EditorProject {
 }
 
 describe('project files', () => {
+  it('persists annotation reference frames and rejects unusable plot dimensions', () => {
+    const project = fixture()
+    project.config.annotationLayout = { width: 800, height: 600, plot: { x: 40, y: 100, width: 700, height: 400 } }
+    expect(parseProject(serializeProject(project)).config.annotationLayout).toEqual(project.config.annotationLayout)
+    project.config.annotationLayout.plot.width = 0
+    expect(() => validateProject(project)).toThrow()
+  })
+
   it('round-trips grid proportions and rejects nonpositive weights', () => {
     const project = fixture()
     project.multiplesMode = true
@@ -18,6 +26,28 @@ describe('project files', () => {
       expect(() => validateProject(project)).toThrow()
     }
   })
+
+  it('moves a saved composition label placement to its supported charts', () => {
+    const project = fixture()
+    const panel = { ...project.config, valueAxisLabelPlacement: 'outside' as const }
+    project.multiplesMode = true
+    project.config.multiples = {
+      columns: 3, rows: 1, gap: 20, valueAxisLabelsAboveGrid: true,
+      panels: [
+        { id: 'line', config: { ...panel, kind: 'line' } },
+        { id: 'dual', config: { ...panel, kind: 'dual-axis' } },
+        { id: 'bar', config: { ...panel, kind: 'horizontal-bar' } },
+      ],
+    }
+    const grid = parseProject(serializeProject(project)).config.multiples!
+    expect(grid).not.toHaveProperty('valueAxisLabelsAboveGrid')
+    expect(grid.panels.map((item) => item?.config.valueAxisLabelPlacement)).toEqual(['above-grid', 'above-grid', 'outside'])
+    expect(grid.panels[1]?.config.dualAxis).toMatchObject({
+      left: { axis: { valueAxisLabelPlacement: 'above-grid' } },
+      right: { axis: { valueAxisLabelPlacement: 'above-grid' } },
+    })
+  })
+
   it('round-trips project names separately from source data and rejects blank names', () => {
     const project = { ...fixture(), name: 'Мой первый график' }
     const result = parseProject(serializeProject(project))
@@ -36,6 +66,7 @@ describe('project files', () => {
     project.config.annotations = [{ id: 'note', x: .4, y: .2, width: .3, fontFamily: 'Onest', fontSize: 20, backgroundColor: '#fff', borderColor: '#000', textAlign: 'left', fragments: [{ id: 'text', text: 'Пик роста', color: '#000', bold: true, italic: false }], html: '<b>Пик роста</b>' }]
     project.config.customFonts = [{ name: 'Мой шрифт', dataUrl: 'data:font/woff2;base64,AA==' }]
     project.config.directLabelPositions = { revenue: { x: 20, y: 30 } }
+    project.config.canvasTextOverrides = { '["x-axis-labels","tick","50"]': { text: 'Порог', style: { weight: 700, italic: true } } }
     project.config.colorEncoding = { mode: 'bins', field: 'value', thresholds: [10], binColors: ['#000', '#fff'] }
     project.config.multiples = { rows: 1, columns: 2, gap: 24, sharedValueScale: true, panels: [{ id: 'a', config: { ...createDefaultChartConfig(), kind: 'line', xField: 'date', yField: 'value', yFields: ['value'] } }, null] }
     project.multiplesMode = true

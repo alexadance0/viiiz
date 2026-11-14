@@ -11,7 +11,7 @@ export function compileNativeWaterfallScene(table: DataTable, sourceConfig: Char
   if (sourceConfig.kind !== 'waterfall') throw new Error(`Native Waterfall compiler cannot compile ${sourceConfig.kind}.`)
   const field = sourceConfig.yFields[0] ?? sourceConfig.yField
   const config = { ...sourceConfig, yField: field, yFields: [field], seriesField: '', barCategorySort: 'none' as const, showLegend: false, showDirectLabels: false }
-  const base = compileNativeBarScene(table, { ...config, kind: 'bar' })
+  const base = compileNativeBarScene(table, { ...config, kind: 'bar', barOrientation: 'vertical' })
   const source = base.plot.series[0]!
   const { steps, total } = waterfallSteps(source.marks.map((mark) => mark.value))
   const showTotal = config.waterfallShowTotal ?? true

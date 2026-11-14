@@ -1,8 +1,36 @@
 import { describe, expect, it } from 'vitest'
+import { contrastRatio } from '../../core/color'
 import { createDefaultChartConfig } from '../../entities/chart/model/defaultChartConfig'
-import { applyTemplate, applyTemplateToComposition, createTemplate, createCompositionTemplate, parseTemplate, templateAppearanceSignature } from './templates'
+import { builtInTemplates, applyTemplate, applyTemplateToComposition, createTemplate, createCompositionTemplate, parseTemplate, templateAppearanceSignature } from './templates'
 
 describe('style templates', () => {
+  it('gives each ready style its own font family', () => {
+    expect(new Set(builtInTemplates.map((preset) => preset.style.titleText?.fontFamily)).size).toBe(builtInTemplates.length)
+  })
+
+  it.each(builtInTemplates)('applies $name to other chart types and keeps the data and scales', (preset) => {
+    const defaults = createDefaultChartConfig()
+    const config = {
+      ...defaults, kind: 'line' as const, title: 'Мой график', yAxisMax: 123, yAxisPosition: 'right' as const,
+      seriesStyles: { [defaults.yField]: { color: '#123456', legendLabel: 'Мой ряд' } },
+    }
+    const styled = applyTemplate(config, parseTemplate(JSON.parse(JSON.stringify(preset))))
+    expect(styled).toMatchObject({ title: config.title, yAxisMax: 123, canvasWidth: config.canvasWidth, palette: preset.style.palette })
+    expect(styled.seriesStyles[config.yField]).toMatchObject({ lineWidth: preset.seriesAppearance[0].lineWidth, legendLabel: 'Мой ряд' })
+    expect(styled.seriesStyles[config.yField].color).toBeUndefined()
+    expect(styled.yAxisPosition).toBe('left')
+    expect(styled.subtitleText.size).toBe(21)
+    expect(styled.noteText.size).toBe(styled.sourceText.size)
+    const heatmap = applyTemplate({ ...config, kind: 'calendar-heatmap', heatmapScaleMax: 99 }, preset)
+    expect(heatmap.heatmapHighColor).toBe(preset.style.heatmapHighColor)
+    expect(heatmap.heatmapScaleMax).toBe(99)
+    const map = applyTemplate({ ...config, kind: 'map-world' }, preset)
+    expect(map.heatmapLowColor).toBe(preset.style.heatmapLowColor)
+    for (const text of [styled.titleText, styled.subtitleText, styled.axisLabelText, styled.noteText, styled.sourceText]) {
+      expect(contrastRatio(text.color, styled.canvasBackground!)).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
   it('saves reusable appearance without data roles, content, named colors or calculations', () => {
     const config = { ...createDefaultChartConfig(), xField: 'secret column', title: 'Confidential', titleHtml: '<b>Confidential</b>', yAxisMax: 999, numberFactor: 100, annotations: [{ id: 'secret note' }] as never, seriesStyles: { revenue: { color: '#ff0000', lineWidth: 5, markerSize: 12, legendLabel: 'Secret label' } } }
     const template = createTemplate(config, ' My style ', false, ['revenue'])
@@ -82,10 +110,12 @@ describe('style templates', () => {
     expect(templateAppearanceSignature(changed, false, (config) => config.yFields)).not.toBe(templateAppearanceSignature(source, false, (config) => config.yFields))
   })
 
-  it('keeps panel margins and text visibility when applying a standalone template to a grid', () => {
+  it('uses compact panel headings when applying a standalone template to a grid', () => {
     const base = createDefaultChartConfig()
     const template = createTemplate(base, 'Single', false)
-    const target = { ...base, multiples: { columns: 1, rows: 1, gap: 10, panels: [{ id: 'cell', config: { ...base, canvasMarginLeft: 8, showSubtitle: false } }] } }
-    expect(applyTemplateToComposition(target, template, (config) => config.yFields).multiples!.panels[0]!.config).toMatchObject({ canvasMarginLeft: 8, showSubtitle: false })
+    const target = { ...base, multiples: { columns: 1, rows: 1, gap: 10, panels: [{ id: 'cell', config: { ...base, canvasMarginLeft: 8, showSubtitle: false, subtitleText: { ...base.subtitleText, size: 12 } } }] } }
+    const next = applyTemplateToComposition(target, template, (config) => config.yFields)
+    expect(next.titleText.size).toBe(base.titleText.size)
+    expect(next.multiples!.panels[0]!.config).toMatchObject({ canvasMarginLeft: 8, showSubtitle: false, titleText: { size: 20 }, subtitleText: { size: 12 } })
   })
 })

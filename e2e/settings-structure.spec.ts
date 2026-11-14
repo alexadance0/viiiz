@@ -11,7 +11,7 @@ for (const columns of ['Месяц,А\nЯнварь,10\nФевраль,20', 'М�
     await page.getByRole('button', { name: /Выбрать график/ }).click()
     await page.getByRole('button', { name: 'Линия', exact: true }).click()
     if (columns.includes(',Б')) await page.getByRole('checkbox', { name: 'Б', exact: true }).press('Space')
-    await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+    await page.getByRole('button', { name: 'Настроить оформление' }).click()
     await expect(page.locator('summary').filter({ hasText: /^Основное$/ })).toHaveCount(0)
     const colors = page.locator('.palette-settings')
     await expect(colors.locator('summary')).toHaveText('Цвета')
@@ -33,7 +33,7 @@ for (const kind of ['scatter', 'bubble', 'connected-scatter'] as const) {
     await page.getByRole('button', { name: /Выбрать график/ }).click()
     const name = { scatter: 'Точечный', bubble: 'Пузырьковая диаграмма', 'connected-scatter': 'Соединённая диаграмма рассеивания' }[kind]
     await page.getByRole('button', { name, exact: true }).click()
-    await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+    await page.getByRole('button', { name: 'Настроить оформление' }).click()
     const canvas = page.locator('.chart-canvas-shell')
     await expect(canvas).toHaveAttribute('data-render-status', 'settled')
     const points = page.locator('.scatter-settings')

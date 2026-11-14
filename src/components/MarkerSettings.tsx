@@ -1,3 +1,4 @@
+import { PercentControl } from './PercentControl'
 import type { MarkerShape, MarkerStyle } from '../core/types'
 import { NumberInput } from './NumberInput'
 import { ColorControl } from './PickerControls'
@@ -27,7 +28,7 @@ export function MarkerSettings({ value, lineColor, onChange, individual = false,
       <label>Заливка<ColorControl value={fill} onChange={(markerFill) => onChange({ markerFill })}/></label>
       <label>Рамка<ColorControl value={border} onChange={(markerBorder) => onChange({ markerBorder })}/></label>
       <label>Толщина рамки, px<NumberInput min="0" max="10" step="0.5" value={value.markerBorderWidth ?? defaultBorderWidth} onValueChange={(markerBorderWidth) => onChange({ markerBorderWidth })}/></label>
-      <label>Прозрачность, %<NumberInput min="5" max="100" value={Math.round((value.fillOpacity ?? 1) * 100)} onValueChange={(fillOpacity) => onChange({ fillOpacity: fillOpacity / 100 })}/></label>
+      <PercentControl label="Непрозрачность, %" min={5} max={100} value={Math.round((value.fillOpacity ?? 1) * 1000) / 10} onValueChange={(fillOpacity) => onChange({ fillOpacity: fillOpacity / 100 })}/>
     </>}
   </div>
 }

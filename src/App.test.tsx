@@ -107,6 +107,16 @@ describe('editor startup', () => {
     expect(moveTreemapItem(['A', 'B', 'Другое', 'C'], 'Другое')).toEqual(['A', 'B', 'C', 'Другое'])
   })
 
+  it('records layout edits but ignores coordinate-frame registration in history', () => {
+    const initial = createDefaultChartConfig()
+    const annotationLayout = { width: 800, height: 600, plot: { x: 40, y: 100, width: 700, height: 400 } }
+    expect(designChangeKey(initial, { ...initial, annotationLayout })).toBe('')
+    const grid = { ...initial, multiples: { columns: 1, rows: 1, gap: 20, panels: [{ id: 'panel', config: initial }] } }
+    const registered = { ...grid, multiples: { ...grid.multiples, panels: [{ id: 'panel', config: { ...initial, annotationLayout } }] } }
+    expect(designChangeKey(grid, registered)).toBe('')
+    expect(designChangeKey(grid, { ...registered, multiples: { ...registered.multiples, gap: 30 } })).toBe('multiples')
+  })
+
   it('groups only repeated edits of the same design property', () => {
     const initial = createDefaultChartConfig()
     const color = { ...initial, elementStyles: { block: { color: '#1677a6' } } }

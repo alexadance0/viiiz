@@ -6,7 +6,7 @@ test('random palette changes the chart on every click and is retained in SVG exp
   await page.locator('.upload-card input').setInputFiles({ name: 'palette.csv', mimeType: 'text/csv', buffer: Buffer.from('Категория,Значение\nА,50\nБ,30\nВ,20') })
   await page.getByRole('button', { name: /Выбрать график/ }).click()
   await page.getByRole('button', { name: 'Вафельная', exact: true }).click()
-  await page.getByRole('button', { name: 'Настроить оформление →' }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
   await page.locator('.palette-settings > summary').click()
   const canvas = page.locator('.chart-canvas-shell')
   const colors = () => canvas.locator('svg path').evaluateAll((paths) => [...new Set(paths.map((path) => path.getAttribute('fill')).filter((color) => color?.startsWith('#')))].sort())
