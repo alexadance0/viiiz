@@ -4,6 +4,16 @@ import { createDefaultChartConfig } from '../../entities/chart/model/defaultChar
 import { builtInTemplates, applyTemplate, applyTemplateToComposition, createTemplate, createCompositionTemplate, parseTemplate, templateAppearanceSignature } from './templates'
 
 describe('style templates', () => {
+  it('copies automatic label appearance without copying source data policies or panel links', () => {
+    const config = { ...createDefaultChartConfig(), kind: 'line' as const, yFields: ['a'], valueLabelMode: 'auto' as const, valueLabelCount: 4, valueLabelEnds: 'last' as const, seriesStyles: { a: { valueLabelMode: 'ends' as const, valueLabelCount: 3, missingMode: 'connect' as const, repeatInPanels: true } } }
+    const template = parseTemplate(JSON.parse(JSON.stringify(createTemplate(config, 'Подписи', false))))
+    expect(template.style).toMatchObject({ valueLabelMode: 'auto', valueLabelCount: 4, valueLabelEnds: 'last' })
+    expect(template.seriesAppearance[0]).toMatchObject({ valueLabelMode: 'ends', valueLabelCount: 3 })
+    expect(template.seriesAppearance[0]).not.toHaveProperty('missingMode')
+    expect(template.seriesAppearance[0]).not.toHaveProperty('repeatInPanels')
+    const target = { ...config, seriesStyles: { a: { missingMode: 'gap' as const } } }
+    expect(applyTemplate(target, template).seriesStyles.a).toMatchObject({ valueLabelMode: 'ends', missingMode: 'gap' })
+  })
   it('gives each ready style its own font family', () => {
     expect(new Set(builtInTemplates.map((preset) => preset.style.titleText?.fontFamily)).size).toBe(builtInTemplates.length)
   })

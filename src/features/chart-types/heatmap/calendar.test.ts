@@ -4,6 +4,7 @@ import type { DataTable } from '../../../core/types'
 import { createDefaultChartConfig } from '../../../entities/chart/model/defaultChartConfig'
 import { compileNativeHeatmapScene } from './compiler'
 import { resolveNativeHeatmapScene } from './layout'
+import { resolveCalendarLayout } from './calendar'
 
 const plugin = getChartPlugin('calendar-heatmap')
 const config = {
@@ -108,7 +109,10 @@ it('groups monthly periods and dated observations in the same cell with newest y
     ],
   }
   const monthly = { ...config, calendarHeatmapLayout: 'month-years' as const, aggregation: 'sum' as const }
-  expect(plugin.validate({ ...table, rows: table.rows.slice(0, 2) }, monthly).ok).toBe(true)
+  const monthlyTable = { ...table, rows: table.rows.slice(0, 2) }
+  expect(plugin.validate(monthlyTable, monthly).ok).toBe(true)
+  expect(resolveCalendarLayout(monthlyTable, 'date', 'value')).toBe('month-years')
+  expect(resolveCalendarLayout(table, 'date', 'value', 'month-days')).toBe('month-days')
   const scene = resolveNativeHeatmapScene(compileNativeHeatmapScene(table, monthly))
   const cells = scene.plot.rows[0].cells
   expect(cells).toHaveLength(24)

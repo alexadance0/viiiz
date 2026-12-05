@@ -36,7 +36,11 @@ describe('native ECharts bar adapter', () => {
       yAxis: { type: string; min: number; max: number }
       series: Array<{ name: string; data: Array<{ value: number[] }> }>
     }
-    expect(kind === 'horizontal-bar' ? option.yAxis : option.xAxis).toMatchObject({ type: 'time', min: +dates[0], max: +dates[2] })
+    const axis = kind === 'horizontal-bar' ? option.yAxis : option.xAxis
+    expect(axis.type).toBe('time')
+    expect(axis.min).toBeLessThan(+dates[0])
+    expect(axis.max).toBeGreaterThan(+dates[2])
+    expect(+dates[0] - axis.min).toBeCloseTo(axis.max - +dates[2], 2)
     expect(option.series[0].data.map((point) => point.value[0])).toEqual(dates.map(Number))
     for (const series of option.series.filter((item) => item.name.startsWith('__native-bar:') || item.name.startsWith('__bar-value-labels:'))) {
       expect(series.data.every((point) => dates.some((date) => +date === point.value[0]))).toBe(true)
@@ -90,6 +94,20 @@ describe('native ECharts bar adapter', () => {
     expect(option.series[0].data.every((point) => !point.label?.show && !point.emphasis?.label.show)).toBe(true)
     expect(option.series.some((series) => series.name.startsWith('__bar-value-labels:'))).toBe(true)
     expect(option.series.some((series) => series.name.startsWith('__bar-direct-label:'))).toBe(true)
+  })
+
+  it.each([false, true])('applies one label position with automatic absorption %s', (absorption) => {
+    const source = barFixtures[0]
+    const table = { name: 'Two bars', columns: ['Category', 'Value'], rows: [{ Category: 'Small', Value: 3 }, { Category: 'Large', Value: 80 }] }
+    const key = 'Value\u001fstring:Small'
+    const option = getChartPlugin('bar').buildOption(table, { ...source.config,
+      xField: 'Category', yField: 'Value', yFields: ['Value'], seriesField: '', showValues: true, valueLabelPosition: 'inside-center',
+      barValueLabelAbsorption: absorption, elementStyles: { [key]: { barLabelPosition: 'top' } },
+    }) as { series: Array<{ name: string; data: Array<{ elementKey: string; label: { show: boolean; position?: string } }> }> }
+    expect(option.series[0].data[0].label).toMatchObject({ show: true, position: 'top' })
+    expect(option.series[0].data[1].label).toMatchObject(absorption ? { show: false } : { show: true, position: 'inside' })
+    const absorbed = option.series.find((item) => item.name === '__bar-value-labels:Value')
+    if (absorption) expect(absorbed?.data.map((item) => item.elementKey)).toEqual(['Value\u001fstring:Large'])
   })
 
   it('keeps the semantic compiler free from renderer and ECharts imports', () => {

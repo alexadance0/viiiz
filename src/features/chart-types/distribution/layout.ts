@@ -13,7 +13,7 @@ import { layoutText, plainTextDocument } from '../../chart-layout/textLayout'
 import { deterministicDistributionOffset } from './jitter'
 import { fitSwarmClouds } from './swarm'
 import { numericTicks } from '../../chart-layout/axisTicks'
-import { sideLegendWidth } from '../../chart-layout/legendLayout'
+import { legendMarkerWidth, legendSize } from '../../chart-layout/legendLayout'
 
 export interface ResolvedDistributionMarkPlacement {
   elementId: ElementId
@@ -61,8 +61,14 @@ function reservations(scene: NativeDistributionChartScene, estimated: ReturnType
   if (footer.length) result.push({ id: 'frame:footer', side: 'bottom', size: footer.reduce((sum, item, index) => sum + layoutText({ document: plainTextDocument(item.text, item.style), maxWidth: estimated.content.width }).size.height + (index ? composition.noteSource : 0), 0), gap: composition.plotFooter, mode: 'outside', priority: 10 })
   const legend = scene.guides.find((guide) => guide.kind === 'categorical-legend')
   if (legend?.visible) {
-    const widths = legend.items.filter((item) => item.visible).map((item) => measureTextWidth(item.label, scene.compatibilityConfig.legendText.size, scene.compatibilityConfig.legendText.fontFamily, scene.compatibilityConfig.legendText.weight) + 38)
-    if (widths.length) { const horizontal = legend.position === 'top' || legend.position === 'bottom'; let rows = 1, occupied = 0; if (horizontal) widths.forEach((width) => { if (occupied && occupied + width > estimated.content.width) { rows++; occupied = width } else occupied += width }); const size = horizontal ? rows * lineHeight(scene.compatibilityConfig.legendText) + (rows - 1) * 7 : sideLegendWidth(legend.items.filter((item) => item.visible).map((item) => item.label), scene.compatibilityConfig.legendText, estimated.content); const reservation = guideReservation(legend, size, composition.legendPlot, 20); if (reservation) result.push(reservation) }
+    const labels = legend.items.filter((item) => item.visible).map((item) => item.label)
+    if (labels.length) {
+      const config = scene.compatibilityConfig
+      const markerWidth = legendMarkerWidth(config.legendMarker, scene.plot.variant === 'kde')
+      const size = legendSize(labels, config.legendText, estimated.content, legend.position, markerWidth)
+      const reservation = guideReservation(legend, size, composition.legendPlot, 20)
+      if (reservation) result.push(reservation)
+    }
   }
   for (const item of [valueAxis, laneAxis]) { const reservation = axisReservation(item, 50); if (reservation) result.push(reservation) }
   const verticalAxis = valueAxis.orientation === 'vertical' ? valueAxis : laneAxis

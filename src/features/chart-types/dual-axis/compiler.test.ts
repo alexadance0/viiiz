@@ -12,12 +12,37 @@ import { applyTemplate, createTemplate } from '../../chart-templates/templates'
 import { applyChartTextStyle } from '../../../core/chartTextStyle'
 import { parseProject, serializeProject } from '../../projects/project'
 import type { ChartConfig, DataTable } from '../../../core/types'
+import { splineValueDomain } from '../line/splineScale'
 
 const table: DataTable = { name: 'Продажи', columns: ['Месяц', 'Выручка', 'Маржа', 'План'], rows: [{ Месяц: 'Январь', Выручка: 100000, Маржа: 15, План: 200000 }, { Месяц: 'Февраль', Выручка: 150000, Маржа: 22, План: null }, { Месяц: 'Март', Выручка: -20000, Маржа: 18, План: 100000 }] }
 const base: ChartConfig = { ...createDefaultChartConfig(), kind: 'dual-axis', xField: 'Месяц', yField: 'Выручка', yFields: ['Выручка', 'Маржа'], seriesField: '', title: 'Продажи и маржа', aggregation: 'none' }
 const config = (patch: Partial<ChartConfig> = {}): ChartConfig => ({ ...base, ...patch })
 
 describe('dual axes', () => {
+  it('retains date segments crossing the selected period without counting out-of-range bars', () => {
+    const dated: DataTable = { name: 'dates', columns: ['Месяц', 'Выручка', 'Маржа'], rows: [1000, 10, 20, 2000].map((value, index) => ({ Месяц: new Date(2020 + index, 0, 1), Выручка: value, Маржа: value })) }
+    const scene = compileDualAxisScene(dated, config({ xAxisMin: '2021-01-01', xAxisMax: '2022-01-01' }))
+    expect(scene.plot.categories).toHaveLength(4)
+    expect(scene.plot.layers.every((layer) => layer.plot.valueDomain.max < 100)).toBe(true)
+    const line = scene.plot.layers.find((layer) => layer.plot.kind === 'line')!
+    if (line.plot.kind !== 'line') throw new Error('Expected line layer')
+    expect(line.plot.series[0].points).toHaveLength(4)
+    const resolved = resolveDualAxisScene(scene)
+    expect(resolved.plot.categoryAxis.pointInset).toBeGreaterThan(0)
+    const option = renderScene(resolved) as { series: Array<{ type: string; barWidth?: number }> }
+    const bars = option.series.find((series) => series.type === 'bar')!
+    expect(bars.barWidth).toBeGreaterThan(resolved.geometry.plot.width * .2)
+  })
+  it('uses the final shared plot geometry when scaling a spline at date boundaries', () => {
+    const dated: DataTable = { name: 'dates', columns: ['Месяц', 'Выручка', 'Маржа'], rows: [100, 0, 80, 5].map((value, index) => ({ Месяц: new Date(2020 + index, 0, 1), Выручка: 20, Маржа: value })) }
+    const settings = dualAxisSettings(base)
+    const source = config({ xAxisMin: '2021-04-01', xAxisMax: '2021-07-01', dualAxis: { ...settings, right: { ...settings.right, interpolation: 'spline' } } })
+    const layer = resolveDualAxisScene(compileDualAxisScene(dated, source)).plot.layers[1]
+    if (layer.plot.kind !== 'line') throw new Error('Expected line layer')
+    const domain = splineValueDomain(layer as Parameters<typeof splineValueDomain>[0])!
+    expect(layer.plot.valueDomain.min).toBeLessThanOrEqual(domain.min)
+    expect(layer.plot.valueDomain.max).toBeGreaterThanOrEqual(domain.max)
+  })
   it('groups the default legend by axis and migrates direct labels to a standard legend', () => {
     const scene = compileDualAxisScene(table, config({ showLegend: false, showDirectLabels: true }))
     expect(scene.compatibilityConfig.showDirectLabels).toBe(false)
@@ -104,6 +129,21 @@ describe('dual axes', () => {
     expect(values.find((mark) => mark.seriesName === 'Маржа')?.displayValue).toBe('15%')
     const key = values[0].legacyKey
     expect(nativeMarkSelections(compileDualAxisScene(table, { ...source, elementStyles: { [key]: { color: '#ff0000', label: 'Факт' } } }))[0].color).toBe('#ff0000')
+  })
+  it('groups tooltip rows by axis and keeps separate value formats', () => {
+    const settings = dualAxisSettings(base)
+    const source = config({ dualAxis: {
+      ...settings,
+      left: { ...settings.left, axis: { numberSuffix: ' ₽' } },
+      right: { ...settings.right, axis: { numberSuffix: '%' } },
+    } })
+    const { tooltip } = renderScene(compileDualAxisScene(table, source)) as { tooltip: { formatter(input: unknown): string } }
+    const html = tooltip.formatter([
+      { seriesName: 'Маржа', dataIndex: 0, value: 15 },
+      { seriesName: 'Выручка', dataIndex: 0, value: 100000 },
+    ])
+    expect(html).toMatch(/Январь.*Левая шкала.*Выручка.*100.*000 ₽.*Правая шкала.*Маржа.*15%/)
+    expect(tooltip.formatter([{ seriesName: 'Маржа', value: 15 }])).not.toContain('Левая шкала')
   })
   it('shares one frame and assigns all rendering and hit layers to the right scale', () => {
     const scene = resolveDualAxisScene(compileDualAxisScene(table, config({ showDirectLabels: true })))

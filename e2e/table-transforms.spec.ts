@@ -12,7 +12,7 @@ async function open(page: Page) {
 test('filters a table without dates with all/any logic and preserves undo/redo', async ({ page }) => {
   const dialog = await open(page)
   await expect(dialog.getByRole('combobox', { name: 'Столбец с датой' })).toHaveCount(0)
-  await dialog.getByRole('checkbox', { name: 'Север', exact: true }).check()
+  await dialog.getByRole('checkbox', { name: 'Север', exact: true }).press('Space')
   await expect(dialog.getByRole('status')).toContainText('Останется строк: 2 из 4')
   await dialog.getByRole('button', { name: 'Добавить условие', exact: true }).click()
   await dialog.getByRole('combobox', { name: 'Столбец условия 2', exact: true }).selectOption('revenue')
@@ -93,7 +93,7 @@ test('formula errors are actionable and division by zero produces a missing valu
 test('filters and formulas fit at 320px and work without a date column', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 850 })
   const dialog = await open(page)
-  await dialog.getByRole('checkbox', { name: 'Север', exact: true }).check()
+  await dialog.getByRole('checkbox', { name: 'Север', exact: true }).press('Space')
   await dialog.getByRole('button', { name: 'Результат', exact: true }).click()
   await expect(dialog.getByRole('status')).toContainText('Останется строк: 2')
   await dialog.getByRole('combobox', { name: 'Что сделать', exact: true }).selectOption('formula')
@@ -113,7 +113,7 @@ test('filters and formulas fit at 320px and work without a date column', async (
 test('negative boolean answers remain selectable as a category', async ({ page }) => {
   const dialog = await open(page)
   await dialog.getByRole('combobox', { name: 'Столбец условия 1', exact: true }).selectOption('active')
-  await dialog.getByRole('checkbox', { name: 'Нет', exact: true }).check()
+  await dialog.getByRole('checkbox', { name: 'Нет', exact: true }).press('Space')
   await expect(dialog.getByRole('status')).toContainText('Останется строк: 2 из 4')
   await expect(dialog.locator('.transform-preview-table tbody tr').first()).toContainText('Нет')
 })

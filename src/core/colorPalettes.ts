@@ -1,3 +1,20 @@
+import type { ChartConfig, PaletteSnapshot } from './types'
+
+export function capturePalette(config: ChartConfig, colors: string[]): PaletteSnapshot {
+  return config.paletteOriginal ?? {
+    colors, name: config.paletteName, reversed: config.paletteReversed, baseColor: config.paletteBaseColor,
+    monoSteps: config.paletteMonoSteps, gradientSteps: config.paletteGradientSteps, gradientColors: config.paletteGradientColors,
+  }
+}
+
+export function restorePalette(original: PaletteSnapshot): Partial<ChartConfig> {
+  return {
+    palette: original.colors, color: original.colors[0], paletteName: original.name, paletteReversed: original.reversed,
+    paletteBaseColor: original.baseColor, paletteMonoSteps: original.monoSteps, paletteGradientSteps: original.gradientSteps,
+    paletteGradientColors: original.gradientColors, paletteOriginal: undefined,
+  }
+}
+
 export const mixColor = (first: string, second: string, amount: number) => {
   const channels = (color: string) => [1, 3, 5].map((index) => Number.parseInt(color.slice(index, index + 2), 16))
   const left = channels(first), right = channels(second)
@@ -21,7 +38,8 @@ export function randomPalette(count = 7): string[] {
 export const DEFAULT_GRADIENT_COLORS: [string, string] = ['#3b4cc0', '#b40426']
 
 export const gradientPalette = (anchors: [string, string] | [string, string, string], count = 7) => {
-  const steps = Number.isFinite(count) ? Math.max(2, Math.min(24, Math.round(count))) : 7
+  const steps = Number.isFinite(count) ? Math.max(2, Math.round(count)) : 7
+  if (count === 1) return [anchors.length === 3 ? anchors[1] : mixColor(anchors[0], anchors[1], .5)]
   return Array.from({ length: steps }, (_, index) => {
     const position = index / (steps - 1)
     if (anchors.length === 2) return mixColor(anchors[0], anchors[1], position)

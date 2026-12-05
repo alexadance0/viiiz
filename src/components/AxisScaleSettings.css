@@ -1,0 +1,139 @@
+.date-axis-label-fields,
+.date-axis-anchor {
+  display: grid;
+  gap: var(--settings-control-gap);
+  min-width: 0;
+}
+
+.date-axis-label-fields > label {
+  margin: 0;
+}
+
+.date-axis-label-preview {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+}
+
+.date-axis-label-preview output {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+
+.date-axis-label-preview output > :only-child {
+  grid-column: 1 / -1;
+}
+
+.date-axis-label-preview output > [aria-hidden] {
+  color: var(--muted);
+}
+
+.date-axis-anchor {
+  gap: 7px;
+}
+
+.date-axis-anchor > span {
+  color: var(--ink);
+  font: var(--settings-field-font);
+}
+
+.axis-scale-tabs .tabs__tab {
+  flex-basis: 0;
+  padding-inline: 5px;
+  white-space: normal;
+}
+
+.axis-scale-fields {
+  display: flex;
+  flex-direction: column;
+  gap: var(--settings-control-gap);
+}
+
+.axis-scale-fields .fred-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.axis-scale-tabs .tabs__panel {
+  padding-top: 4px;
+}
+
+.axis-scale-tabs .tabs__panel[data-inert] {
+  display: none;
+}
+
+.axis-date-bounds > div {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+}
+
+.axis-date-bounds > div > span {
+  font: var(--settings-field-font);
+}
+
+.axis-layout-settings .axis-label-layout {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.axis-layout-fields {
+  display: grid;
+  gap: var(--settings-control-gap);
+  min-width: 0;
+}
+
+.axis-layout-fields + .axis-layout-fields,
+.axis-text-settings .axis-settings-heading:not(:first-child) {
+  padding-top: calc(var(--settings-group-gap) - var(--settings-control-gap));
+  border-top: 1px solid var(--line);
+}
+
+.axis-scale-fields .axis-date-step {
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+}
+
+.axis-readout {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  background: var(--surface-subtle);
+  color: var(--ink);
+}
+
+.axis-readout > strong {
+  font: var(--settings-subheading-font);
+}
+
+.axis-readout dl {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  gap: 8px;
+  margin: 0;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.axis-readout dt {
+  color: var(--chart-axis);
+  font: var(--settings-help-font);
+}
+
+.axis-readout dd {
+  margin: 2px 0 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

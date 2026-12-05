@@ -11,6 +11,25 @@ const table: DataTable = { name: 'butterfly', columns: ['group', 'leftA', 'leftB
 const config = (overrides: Partial<ChartConfig> = {}): ChartConfig => ({ ...createDefaultChartConfig(), kind: 'butterfly', xField: 'group', yField: 'leftA', yFields: ['leftA', 'leftB', 'rightA', 'rightB'], butterflyLeftFields: ['leftA', 'leftB'], butterflyRightFields: ['rightA', 'rightB'], aggregation: 'none', ...overrides })
 
 describe('native Butterfly compiler and layout', () => {
+  it('labels each side with its own total and keeps totals inside the unchanged plot', () => {
+    const resolved = resolveNativeButterflyScene(compileNativeButterflyScene(table, config({ showStackTotals: true, showValues: false })))
+    expect(resolved.plot.totals?.map((total) => [total.side, total.value])).toEqual([['left', 55], ['left', 25], ['right', 80], ['right', 30]])
+    expect(resolved.geometry.reservations['butterfly-values:left']).toBeUndefined()
+    expect(resolved.geometry.reservations['butterfly-values:right']).toBeUndefined()
+    const option = renderButterflyScene(resolved) as { graphic: Array<{ id?: string }> }
+    expect(option.graphic.filter((item) => item.id?.startsWith('butterfly-total:'))).toHaveLength(4)
+  })
+  it.each([1, 2, 36])('keeps all %i dated bars inside the top and bottom clip edges', (count) => {
+    const dated = { ...table, rows: Array.from({ length: count }, (_, index) => ({ ...table.rows[0], group: new Date(1990 + index, 0, 1) })) }
+    const resolved = resolveNativeButterflyScene(compileNativeButterflyScene(dated, config()))
+    const plot = resolved.geometry.plot
+    for (const rect of Object.values(resolved.butterflyGeometry.marks)) {
+      expect(rect.y).toBeGreaterThan(plot.y)
+      expect(rect.y + rect.height).toBeLessThan(plot.y + plot.height)
+    }
+    const marks = resolved.plot.series[0].marks.map((mark) => resolved.butterflyGeometry.marks[mark.id])
+    expect(marks[0].y - plot.y).toBeCloseTo(plot.y + plot.height - marks.at(-1)!.y - marks.at(-1)!.height)
+  })
   it('emits independent left/right stacks with a symmetric semantic domain', () => {
     const scene = compileNativeButterflyScene(table, config())
     expect(scene.plot.kind).toBe('butterfly')
@@ -29,11 +48,11 @@ describe('native Butterfly compiler and layout', () => {
   })
 
   it.each(['left', 'right'] as const)('passes measured %s labels to the renderer and keeps values outside their rail', (placement) => {
-    const resolved = resolveNativeButterflyScene(compileNativeButterflyScene({ ...table, rows: table.rows.map((row, index) => ({ ...row, group: index ? 'Ноутбуки' : 'Смартфоны' })) }, config({ butterflyCategoryPosition: placement, xAxisLabelOverflow: 'wrap', showValues: true })))
+    const resolved = resolveNativeButterflyScene(compileNativeButterflyScene({ ...table, rows: table.rows.map((row, index) => ({ ...row, group: index ? 'Ноутбуки' : 'Смартфоны' })) }, config({ butterflyCategoryPosition: placement, xAxisLabelOverflow: 'wrap', showValues: true, valueLabelPosition: 'top' })))
     expect(resolved.plot.categoryAxis.labels.size).toBeGreaterThan(20)
     const option = renderButterflyScene(resolved) as { yAxis: { axisLabel: { formatter(value: string, index: number): string } } }
     expect(option.yAxis.axisLabel.formatter('', 0)).toBe(resolved.plot.categories[0].label)
-    expect(resolved.geometry.reservations[`butterfly-values:${placement}`].width).toBeGreaterThan(10)
+    expect(resolved.geometry.reservations[`butterfly-values:${placement}`]).toBeUndefined()
   })
 
   it('stacks same-side segments in one row with touching cumulative edges', () => {
@@ -43,6 +62,16 @@ describe('native Butterfly compiler and layout', () => {
     expect([leftA.height, leftB.height, rightA.height, rightB.height]).toEqual([leftA.height, leftA.height, leftA.height, leftA.height])
     expect(leftB.x + leftB.width).toBeCloseTo(leftA.x)
     expect(rightA.x + rightA.width).toBeCloseTo(rightB.x)
+  })
+
+  it('preserves saved side thicknesses until they are cleared', () => {
+    const heights = (settings: ChartConfig) => {
+      const scene = resolveNativeButterflyScene(compileNativeButterflyScene(table, settings))
+      return scene.plot.series.map(({ marks }) => scene.butterflyGeometry.marks[marks[0].id].height)
+    }
+    const [left, , right] = heights(config({ barWidth: 68, butterflyLeftBarWidth: 34 }))
+    expect(left).toBeCloseTo(right / 2)
+    expect(new Set(heights(config({ barWidth: 34 })))).toEqual(new Set([left]))
   })
 
   it('keeps center mode inside the shared cartesian reservations', () => {
@@ -85,12 +114,9 @@ describe('native Butterfly compiler and layout', () => {
     const left = resolved.butterflyGeometry.labels[leftMark.id], right = resolved.butterflyGeometry.labels[rightMark.id]
     expect(left.inside).toBe(valueLabelPosition.startsWith('inside-'))
     expect(right.inside).toBe(valueLabelPosition.startsWith('inside-'))
-    if (valueLabelPosition === 'auto' || valueLabelPosition === 'top') {
+    if (valueLabelPosition === 'auto' || valueLabelPosition === 'top' || valueLabelPosition === 'bottom') {
       expect(left.x).toBeLessThan(leftRect.x)
       expect(right.x).toBeGreaterThan(rightRect.x + rightRect.width)
-    } else if (valueLabelPosition === 'bottom') {
-      expect(left.x).toBeGreaterThan(leftRect.x + leftRect.width)
-      expect(right.x).toBeLessThan(rightRect.x)
     } else {
       expect(left.x).toBeGreaterThanOrEqual(leftRect.x)
       expect(left.x).toBeLessThanOrEqual(leftRect.x + leftRect.width)
@@ -99,17 +125,23 @@ describe('native Butterfly compiler and layout', () => {
     }
   })
 
-  it('renders bottom labels from both halves outside clipped mark series', () => {
+  it('maps saved inward labels to the outer ends of both halves', () => {
     const resolved = resolveNativeButterflyScene(compileNativeButterflyScene(table, config({ showValues: true, valueLabelPosition: 'bottom', butterflyLeftFields: ['leftA'], butterflyRightFields: ['rightA'], yFields: ['leftA', 'rightA'] })))
     const option = renderButterflyScene(resolved) as { series: Array<{ clip?: boolean; renderItem(params: { dataIndex: number }): { type: string } }>; graphic: Array<{ id?: string; style?: { x?: number } }> }
     const left = resolved.plot.series[0].marks[0], right = resolved.plot.series[1].marks[0]
     const leftLabel = option.graphic.find((item) => item.id === `value-label:${left.id}`)!, rightLabel = option.graphic.find((item) => item.id === `value-label:${right.id}`)!
-    const category = resolved.butterflyGeometry.categories[0]
     expect(option.series.every((series) => series.clip === true && series.renderItem({ dataIndex: 0 }).type === 'rect')).toBe(true)
-    expect(leftLabel.style?.x).toBeGreaterThan(resolved.butterflyGeometry.marks[left.id].x + resolved.butterflyGeometry.marks[left.id].width)
-    expect(rightLabel.style?.x).toBeLessThan(resolved.butterflyGeometry.marks[right.id].x)
-    expect(leftLabel.style!.x! + resolved.butterflyGeometry.labels[left.id].width).toBeLessThan(category.x + category.width / 2 - 4)
-    expect(rightLabel.style!.x! - resolved.butterflyGeometry.labels[right.id].width).toBeGreaterThan(category.x + category.width / 2 + 4)
+    expect(leftLabel.style?.x).toBeLessThan(resolved.butterflyGeometry.marks[left.id].x)
+    expect(rightLabel.style?.x).toBeGreaterThan(resolved.butterflyGeometry.marks[right.id].x + resolved.butterflyGeometry.marks[right.id].width)
+  })
+
+  it('applies automatic placement only to the side with one series', () => {
+    const resolved = resolveNativeButterflyScene(compileNativeButterflyScene(table, config({ showValues: true, valueLabelPosition: 'top', barValueLabelAbsorption: true, barValueLabelInsidePosition: 'start', butterflyRightFields: ['rightA'] })))
+    const [left, , right] = resolved.plot.series.map(({ marks }) => marks[0])
+    expect(left.label.position).toBe('inside-center')
+    expect(right.label.position).toBe('top')
+    expect(resolved.butterflyGeometry.labels[right.id].inside).toBe(true)
+    expect(resolved.butterflyGeometry.labels[right.id].x - resolved.butterflyGeometry.marks[right.id].x).toBeCloseTo(10)
   })
 
   it.each(['left', 'right'] as const)('resolves the category-axis title on the semantic %s side', (placement) => {

@@ -186,7 +186,7 @@ export async function exportChartAsSvg(svg: SVGSVGElement, config: Pick<ChartCon
   setTimeout(() => URL.revokeObjectURL(url), 1000)
 }
 
-export async function exportChartAsPng(svg: SVGSVGElement, config: Pick<ChartConfig, 'canvasWidth' | 'canvasHeight' | 'customFonts'>, options: ChartExportOptions = {}, textBlocks?: ExportTextBlock[]) {
+export async function renderChartPng(svg: SVGSVGElement, config: Pick<ChartConfig, 'canvasWidth' | 'canvasHeight' | 'customFonts'>, options: ChartExportOptions = {}, textBlocks?: ExportTextBlock[]) {
   await document.fonts?.ready
   const scale = options.scale ?? Math.max(2, Math.ceil(window.devicePixelRatio || 1))
   const { exported, width, height } = await prepareSvg(svg, config, scale, textBlocks)
@@ -202,8 +202,16 @@ export async function exportChartAsPng(svg: SVGSVGElement, config: Pick<ChartCon
     context.imageSmoothingEnabled = true
     context.imageSmoothingQuality = 'high'
     context.drawImage(image, 0, 0, canvas.width, canvas.height)
-    download(canvas.toDataURL('image/png'), `${options.filename?.trim() || 'chart'}.png`)
+    return await new Promise<Blob>((resolve, reject) => {
+      canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('Не удалось подготовить PNG')), 'image/png')
+    })
   } finally {
     URL.revokeObjectURL(url)
   }
+}
+
+export async function exportChartAsPng(svg: SVGSVGElement, config: Pick<ChartConfig, 'canvasWidth' | 'canvasHeight' | 'customFonts'>, options: ChartExportOptions = {}, textBlocks?: ExportTextBlock[]) {
+  const url = URL.createObjectURL(await renderChartPng(svg, config, options, textBlocks))
+  download(url, `${options.filename?.trim() || 'chart'}.png`)
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
 }

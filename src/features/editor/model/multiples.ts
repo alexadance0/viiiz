@@ -1,3 +1,4 @@
+import { panelReferenceConfig } from './repeatedPanelItems'
 import { projectCanvasObjects } from './canvasObjectLayout'
 import { dualAxisLayerConfig, dualAxisSettings } from '../../chart-types/dual-axis/config'
 import type { ChartConfig, DataTable, SharedHeatmapAppearance } from '../../../core/types'
@@ -8,15 +9,35 @@ import { isNormalizedStackedChart, usesHorizontalAxes } from '../../../core/char
 import { resolveNativeWaffleScene, waffleGridMetrics } from '../../chart-renderer/echarts/renderWaffleScene'
 import { heatmapColorScale, prepareHeatmapData } from '../../chart-types/heatmap/compiler'
 import { resolveNativeScene } from '../../chart-renderer/echarts/renderScene'
+import { samePlotConfig } from '../../../core/chartPlotConfig'
 
 export type Multiples = NonNullable<ChartConfig['multiples']>
+export const DEFAULT_MULTIPLES_SETTINGS = { alignPlots: true, equalCategorySpacing: true, sharedValueScale: true, sharedScaleLabels: 'left', sharedCategoryLabels: true } as const
 export const MAX_MULTIPLES_COLUMNS = 7
+export const MAX_MANUAL_MULTIPLES_SIDE = 10
 
 export function multiplesTrackSizes(weights: number[] | undefined, count: number, available: number): number[] {
   const valid = weights?.length === count && weights.every((value) => Number.isFinite(value) && value > 0)
   const values = valid ? weights : Array.from({ length: count }, () => 1)
   const sum = values.reduce((total, value) => total + value, 0)
   return values.map((value) => Math.max(count, available) * value / sum)
+}
+
+export function resolveMultiplesColumnWidths(table: DataTable, grid: Multiples, available: number, height: number, measurePlot = createMultiplesPlotMeasurer(table)): number[] {
+  const widths = multiplesTrackSizes(grid.columnWeights, grid.columns, available)
+  if (!grid.alignPlots || grid.columnWeights || new Set(grid.panels.flatMap((panel, index) => panel ? [index % grid.columns] : [])).size < 2) return widths
+  const configs = resolveMultiplesPanels(table, grid, widths, height, undefined, undefined, measurePlot)
+  const rails = widths.map(() => 0)
+  for (const [index, config] of configs.entries()) {
+    if (!config) continue
+    const plot = measurePlot(config, true, index, 2)
+    const column = index % grid.columns
+    if (plot) rails[column] = Math.max(rails[column], Math.round(widths[column]) - plot.width)
+  }
+  const availablePlotWidth = available - rails.reduce((sum, rail) => sum + rail, 0)
+  if (availablePlotWidth < grid.columns * 96) return widths
+  // Reserve each column’s guides and axes before distributing the plot width.
+  return multiplesTrackSizes(undefined, grid.columns, availablePlotWidth).map((width, column) => width + rails[column])
 }
 
 /** Move one boundary while preserving its neighbours' combined space. */
@@ -48,6 +69,23 @@ export const compilePanel = (table: DataTable, config: ChartConfig) => {
   const plugin = getChartPlugin(config.kind)
   if (!plugin.validate(table, config).ok) return null
   try { return plugin.compile(table, config) } catch { return null }
+}
+
+export function createMultiplesPlotMeasurer(table: DataTable) {
+  const cache = new Map<string, { config: ChartConfig; plot: ReturnType<typeof measure> }>()
+  function measure(config: ChartConfig, alignPlots: boolean) {
+    const scene = compilePanel(table, config)
+    if (!scene || (alignPlots && ['pie', 'waffle', 'map', 'sankey', 'treemap'].includes(scene.plot.kind))) return null
+    return resolveNativeScene(scene).geometry.plot
+  }
+  return (config: ChartConfig, alignPlots: boolean, index: number, pass: number) => {
+    const key = `${index}:${pass}:${alignPlots}`
+    const previous = cache.get(key)
+    if (previous && samePlotConfig(previous.config, config)) return previous.plot
+    const plot = measure(config, alignPlots)
+    cache.set(key, { config, plot })
+    return plot
+  }
 }
 
 const isHeatmap = (kind: ChartConfig['kind']) => kind === 'heatmap' || kind === 'calendar-heatmap'
@@ -104,6 +142,7 @@ export function sharedHeatmapScale(table: DataTable, grid: Multiples) {
   const config = { ...reference, heatmapScaleMin: null, heatmapScaleMax: null, ...grid.sharedHeatmapAppearance, heatmapShowScale: true, heatmapScalePosition: grid.sharedLegendPosition ?? 'top' as const }
   const { guide, domain } = heatmapColorScale(config, range)
   const appearance: SharedHeatmapAppearance = {
+    colorScaleLengthPercent: config.colorScaleLengthPercent, colorScaleThickness: config.colorScaleThickness,
     heatmapScaleMin: domain.min, heatmapScaleMax: domain.max,
     heatmapMidpoint: config.heatmapMidpoint, heatmapScaleMode: config.heatmapScaleMode,
     heatmapLowColor: config.heatmapLowColor, heatmapMidColor: config.heatmapMidColor, heatmapHighColor: config.heatmapHighColor,
@@ -201,16 +240,16 @@ export function compatibleTrackHeadings(grid: Multiples) {
 }
 
 /** Resolve shared ranges from the existing compilers, including stacks and cumulative values. */
-export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width: number | number[], height: number | number[], categoryRows = sharedCategoryRows(table, grid), colorScale = sharedHeatmapScale(table, grid)) {
+export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width: number | number[], height: number | number[], categoryRows = sharedCategoryRows(table, grid), colorScale = sharedHeatmapScale(table, grid), measurePlot = createMultiplesPlotMeasurer(table)) {
   const panelWidth = (index: number) => Math.round(typeof width === 'number' ? width : width[index % grid.columns])
   const panelHeight = (index: number) => Math.round(typeof height === 'number' ? height : height[Math.floor(index / grid.columns)])
   const headings = compatibleTrackHeadings(grid)
-  const configs = grid.panels.map((panel, index) => panel ? {
-    ...panel.config,
+  const configs: Array<ChartConfig | null> = grid.panels.map((panel, index) => panel ? {
+    ...panelReferenceConfig(grid, index, table),
     ...(headings && !headings.hidden && panel.matrixCell?.title === panel.config.title && !panel.config.titleHtml
       && headings.rows[Math.floor(index / grid.columns)]?.trim() && headings.columns[index % grid.columns]?.trim() ? { showTitle: false } : {}),
     ...(grid.sharedXScale && panel.config.facetFilters?.length && facetedCategoryKinds.has(panel.config.kind) ? { facetSharedX: true, barCategorySort: 'none' as const } : {}),
-    canvasWidth: panelWidth(index), canvasHeight: panelHeight(index), autoFitCanvas: true,
+    canvasWidth: panelWidth(index), canvasHeight: panelHeight(index), autoFitCanvas: true, centerXAxisLabels: true,
     ...(panel.config.kind === 'calendar-heatmap' ? { calendarSquareCells: true } : {}),
     ...(colorScale && isHeatmap(panel.config.kind) ? {
       ...colorScale.appearance, heatmapShowScale: false,
@@ -275,20 +314,21 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
       })
     }
     if (grid.sharedXScale) {
-      const values = plot.kind === 'xy' ? [plot.xScale.minimum ?? plot.xScale.automaticDomain.minimum, plot.xScale.maximum ?? plot.xScale.automaticDomain.maximum] : 'categories' in plot ? plot.categories.flatMap(({ value }) => value instanceof Date ? [value.getTime()] : typeof value === 'number' ? [value] : []) : []
+      const xPlot = plot.kind === 'dual-axis' ? plot.layers[0].plot : plot
+      const values = xPlot.kind === 'xy' ? [xPlot.xScale.minimum ?? xPlot.xScale.automaticDomain.minimum, xPlot.xScale.maximum ?? xPlot.xScale.automaticDomain.maximum] : 'categories' in xPlot ? xPlot.categories.flatMap(({ value }) => value instanceof Date ? [value.getTime()] : typeof value === 'number' ? [value] : []) : []
       if (!values.length) {
-        if ('categories' in plot && plot.categories.length && !usesHorizontalAxes(config)) {
-          const key = JSON.stringify([config.xField, plot.categories.map(({ value }) => chartDataValueKey(value))])
+        if ('categories' in xPlot && xPlot.categories.length && !usesHorizontalAxes(config)) {
+          const key = JSON.stringify([config.xField, xPlot.categories.map(({ value }) => chartDataValueKey(value))])
           const group = categoricalXGroups.get(key) ?? []
           group.push(index)
           categoricalXGroups.set(key, group)
         }
         return
       }
-      const type = plot.kind === 'xy' ? plot.xScale.type === 'time' ? 'date' : 'number' : 'categories' in plot && plot.categories.some(({ value }) => value instanceof Date) ? 'date' : 'number'
-      const key = `${type}:${plot.kind === 'xy' ? 'continuous' : config.xField}`
+      const type = xPlot.kind === 'xy' ? xPlot.xScale.type === 'time' ? 'date' : 'number' : 'categories' in xPlot && xPlot.categories.some(({ value }) => value instanceof Date) ? 'date' : 'number'
+      const key = `${type}:${xPlot.kind === 'xy' ? 'continuous' : config.xField}`
       const group = xGroups.get(key) ?? []
-      group.push({ index, ...bounds(values), type, continuous: plot.kind === 'xy' }); xGroups.set(key, group)
+      group.push({ index, ...bounds(values), type, continuous: xPlot.kind === 'xy' }); xGroups.set(key, group)
     }
   })
   for (const group of valueGroups.values()) {
@@ -309,7 +349,7 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
   }
   for (const group of xGroups.values()) {
     const min = Math.min(...group.map((item) => item.min)), max = Math.max(...group.map((item) => item.max))
-    for (const { index, type, continuous } of group) configs[index] = { ...configs[index]!, xAxisMin: type === 'date' ? dateInput(min) : String(min), xAxisMax: type === 'date' ? dateInput(max) : String(max), ...(continuous && type === 'number' ? { xAxisStep: niceNumericScale([min, max]).step } : {}) }
+    for (const { index, type, continuous } of group) configs[index] = { ...configs[index]!, xAxisMin: type === 'date' ? dateInput(min) : String(min), xAxisMax: type === 'date' ? dateInput(max) : String(max), sharedXPointInset: 0, ...(continuous && type === 'number' ? { xAxisStep: niceNumericScale([min, max]).step } : {}) }
     alignmentGroups.push(group.map((item) => item.index))
   }
   for (const group of histogramXGroups.values()) {
@@ -355,18 +395,18 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
   }
   if (grid.alignPlots) hideSharedLabels()
   // Equal domains need equal plot sizes as well: label rails and wrapped headings vary.
-  const measurePlots = () => configs.map((config) => {
-    const scene = config && compilePanel(table, config)
-    if (!scene || (grid.alignPlots && ['pie', 'waffle', 'map', 'sankey', 'treemap'].includes(scene.plot.kind))) return null
-    return resolveNativeScene(scene).geometry.plot
-  })
-  let layouts = measurePlots()
   const aligned = [...new Set(alignmentGroups.flat())]
+  const indicesToMeasure = grid.alignPlots ? configs.map((_, index) => index) : aligned
+  const measurePlots = (pass: number) => indicesToMeasure.map((index) => {
+    const config = configs[index]
+    return { index, plot: config ? measurePlot(config, Boolean(grid.alignPlots), index, pass) : null }
+  })
+  let layouts = new Map(measurePlots(0).map(({ index, plot }) => [index, plot]))
   const align = (indices: number[], vertical: boolean, horizontal: boolean) => {
     if (grid.alignPlots && indices.length < 2) return
     const insets = { top: 0, right: 0, bottom: 0, left: 0 }
     for (const index of indices) {
-      const plot = layouts[index]
+      const plot = layouts.get(index)
       if (!plot) continue
       if (vertical) {
         insets.top = Math.max(insets.top, plot.y)
@@ -378,16 +418,22 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
       }
     }
     if (grid.alignPlots && indices.some((index) => insets.left + insets.right >= panelWidth(index) || insets.top + insets.bottom >= panelHeight(index))) return
-    for (const index of indices) if (layouts[index]) {
+    for (const index of indices) if (layouts.get(index)) {
       const previous = configs[index]!.minimumPlotInsets
       configs[index] = { ...configs[index]!, minimumPlotInsets: previous ? { top: Math.max(previous.top, insets.top), right: Math.max(previous.right, insets.right), bottom: Math.max(previous.bottom, insets.bottom), left: Math.max(previous.left, insets.left) } : insets }
     }
   }
   if (grid.alignPlots) {
-    const occupied = layouts.flatMap((plot, index) => plot ? [index] : [])
+    const occupied = [...layouts].flatMap(([index, plot]) => plot ? [index] : [])
     for (let column = 0; column < grid.columns; column++) align(occupied.filter((index) => index % grid.columns === column), false, true)
+    if (grid.sharedScaleLabels === 'bottom' || grid.sharedScaleLabels === 'outer') {
+      for (const group of valueGroups.values()) align(group.filter(({ index, frequency }) => frequency ? configs[index]!.distributionOrientation === 'vertical' : usesHorizontalAxes(configs[index]!)).map(({ index }) => index), true, false)
+      align((histogramXGroups.get('horizontal') ?? []).map(({ index }) => index), true, false)
+      for (const group of xGroups.values()) align(group.map(({ index }) => index).filter((index) => !usesHorizontalAxes(configs[index]!)), true, false)
+      for (const group of categoricalXGroups.values()) align(group, true, false)
+    }
     // A narrower plot can wrap its X labels onto additional lines.
-    if (grid.rows > 1) layouts = measurePlots()
+    if (grid.rows > 1) layouts = new Map(measurePlots(1).map(({ index, plot }) => [index, plot]))
     for (let row = 0; row < grid.rows; row++) align(occupied.filter((index) => Math.floor(index / grid.columns) === row), true, false)
   } else {
     align(aligned.filter((index) => usesHorizontalAxes(configs[index]!)), true, true)
@@ -395,7 +441,7 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
   }
   if (!grid.alignPlots) hideSharedLabels()
   // Keep the shared plot width while releasing the redundant left label rail.
-  for (const index of hiddenLeftLabels) {
+  for (const index of grid.alignPlots ? [] : hiddenLeftLabels) {
     const config = configs[index]!, insets = config.minimumPlotInsets
     if (!insets?.left) continue
     const saved = grid.panels[index]!.config.minimumPlotInsets
@@ -405,16 +451,30 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
     if (left < insets.left) configs[index] = { ...config, minimumPlotInsets: { ...insets, left, right: insets.right + insets.left - left } }
   }
   if (grid.equalCategorySpacing) equalizeWaffleCells(table, grid, configs)
+  for (const indices of [...[...xGroups.values()].map((group) => group.map(({ index }) => index)), ...categoricalXGroups.values()]) {
+    const inset = Math.max(0, ...indices.flatMap((index) => {
+      const source = compilePanel(table, configs[index]!)
+      if (!source) return []
+      const { plot } = resolveNativeScene(source)
+      return 'categoryAxis' in plot ? [plot.categoryAxis.pointInset ?? 0] : []
+    }))
+    for (const index of indices) configs[index] = { ...configs[index]!, sharedXPointInset: inset }
+  }
   return reflow()
 }
 
 export function resizeMultiples(grid: Multiples, columns: number, rows: number): Multiples {
-  columns = Math.max(1, Math.min(Math.max(MAX_MULTIPLES_COLUMNS, grid.columns), Math.round(columns)))
-  rows = Math.max(1, Math.min(6, Math.round(rows)))
-  const occupied = grid.panels.findLastIndex(Boolean) + 1
-  // Preserve every chart when a smaller preset is selected.
+  const resizing = columns !== grid.columns || rows !== grid.rows
+  columns = Math.max(1, Math.min(Math.max(MAX_MANUAL_MULTIPLES_SIDE, grid.columns), Math.round(columns)))
+  rows = Math.max(1, Math.min(Math.max(MAX_MANUAL_MULTIPLES_SIDE, grid.rows), Math.round(rows)))
+  const capacity = columns * rows
+  const lastOccupied = grid.panels.findLastIndex(Boolean) + 1
+  // Pack gaps only when shrinking would leave an existing chart outside the grid.
+  const pack = resizing && capacity < grid.columns * grid.rows && capacity < lastOccupied
+  const panels = pack ? grid.panels.filter(Boolean) : grid.panels
+  const occupied = pack ? panels.length : lastOccupied
   rows = Math.max(rows, Math.ceil(occupied / columns))
-  return { ...grid, columns, rows, columnWeights: columns === grid.columns ? grid.columnWeights : undefined, rowWeights: rows === grid.rows ? grid.rowWeights : undefined, panels: Array.from({ length: columns * rows }, (_, index) => grid.panels[index] ?? null) }
+  return { ...grid, columns, rows, columnWeights: columns === grid.columns ? grid.columnWeights : undefined, rowWeights: rows === grid.rows ? grid.rowWeights : undefined, panels: Array.from({ length: columns * rows }, (_, index) => panels[index] ?? null) }
 }
 
 export const panelHeadingSizes = { titleText: 20, subtitleText: 14 } as const

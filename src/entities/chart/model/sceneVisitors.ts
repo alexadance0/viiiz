@@ -31,7 +31,10 @@ export function nativeMarkSelections(scene: NativeChartScene): NativeMarkSelecti
     })
   }
   case 'interval': return scene.plot.series.filter((series) => series.visible).flatMap((series) => series.points.map((point) => ({ legacyKey: point.legacyKey, seriesName: series.name, displayCategory: point.displayCategory, displayValue: point.displayValue, value: point.value, color: scene.compatibilityConfig.elementStyles[point.legacyKey]?.color ?? series.color })))
-  case 'xy': return scene.plot.series.flatMap((series) => series.points.map((point) => ({ legacyKey: point.legacyKey, seriesName: series.name, displayCategory: point.displayX, displayValue: point.displayY, value: point.y, color: series.color })))
+  case 'xy': return scene.plot.series.flatMap((series) => series.points.map((point) => ({
+    legacyKey: point.legacyKey, seriesName: series.name, displayCategory: point.displayX, displayValue: point.displayY, value: point.y,
+    color: scene.compatibilityConfig.colorEncoding?.mode === 'bins' ? point.marker.fill === 'transparent' ? point.marker.stroke : point.marker.fill : series.color,
+  })))
   case 'distribution': {
     const groups = new Map(scene.plot.groups.map((group) => [group.id, group]))
     if (scene.plot.variant === 'box' || scene.plot.variant === 'violin' || scene.plot.variant === 'raincloud' || scene.plot.variant === 'ridgeline' || scene.plot.variant === 'histogram' || scene.plot.variant === 'kde') return scene.plot.groups.flatMap((group) => group.observations.map((mark) => ({ legacyKey: mark.legacyKey, seriesName: group.sourceSeriesName, displayCategory: mark.displayCategory, displayValue: mark.displayValue, displayLabel: mark.displayLabel, value: mark.value, color: mark.marker.fill })))

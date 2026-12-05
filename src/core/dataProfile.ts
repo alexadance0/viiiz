@@ -13,7 +13,8 @@ export function inferColumnType(table: DataTable, column: string): ColumnType {
   const sample = values.slice(0, 200)
   if (sample.every((value) => typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && !Number.isNaN(Number(value))))) return 'number'
   if (sample.every((value) => typeof value === 'boolean' || value === 'true' || value === 'false')) return 'boolean'
-  if (sample.every((value) => value instanceof Date || parseDateValue(value) != null)) return 'date'
+  if (table.normalizations?.[column]?.kind === 'date' && sample.some((value) => value instanceof Date)
+    || sample.every((value) => value instanceof Date || parseDateValue(value) != null)) return 'date'
   return 'text'
 }
 
@@ -89,6 +90,7 @@ export function renameColumn(table: DataTable, oldName: string, newName: string)
   return {
     ...table,
     columns: table.columns.map((column) => column === oldName ? clean : column),
+    headerRow: table.headerRow ? Object.fromEntries(Object.entries(table.headerRow).map(([column, value]) => [column === oldName ? clean : column, column === oldName ? clean : value])) : undefined,
     textColumns: table.textColumns?.map((column) => column === oldName ? clean : column),
     rows: renameRows(table.rows)!,
     rawRows: renameRows(table.rawRows),
@@ -97,6 +99,8 @@ export function renameColumn(table: DataTable, oldName: string, newName: string)
     timeProfiles,
     dateRules,
     imputedCells,
+    cellEdits: table.cellEdits ? Object.fromEntries(Object.entries(table.cellEdits).map(([column, values]) => [column === oldName ? clean : column, values])) : undefined,
+    headerEdits: { ...Object.fromEntries(Object.entries(table.headerEdits ?? {}).map(([column, value]) => [column === oldName ? clean : column, value])), [clean]: table.headerEdits && Object.hasOwn(table.headerEdits, oldName) ? table.headerEdits[oldName] : table.headerRow && Object.hasOwn(table.headerRow, oldName) ? table.headerRow[oldName] : oldName },
   }
 }
 
@@ -132,14 +136,14 @@ export function convertColumn(table: DataTable, column: string, type: ColumnType
     rows,
     rawRows,
     timeProfiles,
-    textColumns: type === 'text' ? table.textColumns : table.textColumns?.filter((field) => field !== column),
+    textColumns: type === 'text' ? [...new Set([...(table.textColumns ?? []), column])] : table.textColumns?.filter((field) => field !== column),
   }
 }
 
 export function editCell(table: DataTable, rowIndex: number, column: string, input: string, type: ColumnType): DataTable {
   const raw: DataValue = input.trim() === '' ? null : input
   let value: DataValue = raw
-  if (raw != null && type === 'number') value = parseLocalizedNumber(raw, table.normalizations?.[column]?.format === 'Десятичная запятая' ? ',' : undefined)?.value ?? raw
+  if (raw != null && type === 'number') value = parseLocalizedNumber(raw, table.normalizations?.[column]?.format === 'Десятичная запятая' ? ',' : table.normalizations?.[column]?.format === 'Десятичная точка' ? '.' : undefined)?.value ?? raw
   if (raw != null && type === 'boolean') {
     const normalized = input.trim().toLowerCase()
     if (['true', 'yes', 'да', '1'].includes(normalized)) value = true
@@ -171,5 +175,13 @@ export function editCell(table: DataTable, rowIndex: number, column: string, inp
     if (Object.keys(values).length) imputedCells[column] = values
     else delete imputedCells[column]
   }
-  return { ...table, rows, rawRows, timeProfiles, observationFlags, imputedCells }
+  const original = table.cellEdits?.[column]?.[rowIndex] ?? { value: table.rows[rowIndex][column] ?? null, raw: (table.rawRows ?? table.rows)[rowIndex][column] ?? null }
+  const equal = value instanceof Date && original.value instanceof Date ? +value === +original.value : value === original.value
+  const edits = { ...table.cellEdits?.[column] }
+  if (equal) delete edits[rowIndex]
+  else edits[rowIndex] = original
+  const cellEdits = { ...table.cellEdits }
+  if (Object.keys(edits).length) cellEdits[column] = edits
+  else delete cellEdits[column]
+  return { ...table, rows, rawRows, timeProfiles, observationFlags, imputedCells, cellEdits }
 }

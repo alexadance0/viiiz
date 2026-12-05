@@ -6,6 +6,7 @@ import { z } from 'zod'
 import type { ChartConfig, ChartKind, ChartSeriesStyle } from '../../core/types'
 import { createDefaultChartConfig } from '../../entities/chart/model/defaultChartConfig'
 import { panelHeadingSizes } from '../editor/model/multiples'
+import { colorCategoriesWithPalette } from '../../core/colorEncoding'
 
 const commonKeys = [
   'canvasBackground', 'canvasTheme', 'canvasMarginTop', 'canvasMarginRight', 'canvasMarginBottom', 'canvasMarginLeft',
@@ -17,31 +18,34 @@ const commonKeys = [
   'xAxisTitleGap', 'yAxisTitleGap', 'xAxisLabelGap', 'yAxisLabelGap', 'xAxisPosition', 'yAxisPosition',
   'axisLineColor', 'axisLineWidth', 'axisLineType', 'showXTicks', 'showYTicks', 'tickLength',
   'showHorizontalGrid', 'showVerticalGrid', 'gridColor', 'gridWidth', 'gridType', 'showZeroLine', 'zeroLineColor', 'zeroLineWidth', 'zeroLineType',
-  'xAxisLabelRotate', 'xAxisLabelOverflow', 'categoryAxisLabelAlignment', 'valueAxisLabelPlacement', 'valueLabelPosition', 'valueLabelAutoContrast', 'valueLabelHideOverlap',
-  'palette', 'paletteName', 'paletteBaseColor', 'paletteReversed', 'paletteGradientColors', 'paletteGradientSteps', 'color', 'customFonts',
+  'xAxisLabelRotate', 'xAxisLabelOverflow', 'categoryAxisLabelAlignment', 'valueAxisLabelPlacement', 'valueLabelPosition', 'valueLabelMode', 'valueLabelCount', 'valueLabelEnds', 'showValueLabelMarkers', 'valueLabelAutoContrast', 'valueLabelHideOverlap',
+  'palette', 'paletteName', 'paletteBaseColor', 'paletteReversed', 'paletteGradientColors', 'paletteGradientSteps', 'paletteMonoSteps', 'lineColorDistribution', 'color', 'customFonts',
 ] as const satisfies readonly (keyof ChartConfig)[]
 const sizeKeys = ['canvasPreset', 'canvasWidth', 'canvasHeight'] as const
 const specificGroups = {
   'dual-axis': ['dualAxis', 'barWidth', 'barFillColor', 'barValueLabelAbsorption', 'barValueLabelInsidePosition', 'barValueLabelOutsidePosition', 'barValueLabelAbsorptionPadding', 'stepPosition', 'barSeriesGap', 'barFillOpacity', 'barBorderColor', 'barBorderWidth', 'barBorderRadius', 'areaFillOpacity'],
-  bar: ['barWidth', 'barFillColor', 'barFillOpacity', 'barBorderColor', 'barBorderWidth', 'barBorderRadius', 'barSeriesGap', 'barValueLabelAbsorption', 'barValueLabelInsidePosition', 'barValueLabelOutsidePosition', 'barValueLabelAbsorptionPadding'],
-  waterfall: ['waterfallIncreaseColor', 'waterfallDecreaseColor', 'waterfallTotalColor', 'waterfallConnectorColor', 'waterfallLabelGap'],
+  bar: ['showStackTotals', 'barWidth', 'barFillColor', 'barFillOpacity', 'barBorderColor', 'barBorderWidth', 'barBorderRadius', 'barSeriesGap', 'barValueLabelAbsorption', 'barValueLabelInsidePosition', 'barValueLabelOutsidePosition', 'barValueLabelAbsorptionPadding'],
+  butterfly: ['butterflyLeftBarWidth', 'butterflyRightBarWidth'],
+  marimekko: ['marimekkoColumnWidth'],
+  waterfall: ['waterfallFocusChanges', 'waterfallTotalStyle', 'waterfallStartColor', 'waterfallIncreaseColor', 'waterfallDecreaseColor', 'waterfallTotalColor', 'waterfallConnectorColor', 'waterfallShowConnectors', 'waterfallConnectorWidth', 'waterfallConnectorType', 'waterfallConnectorOpacity', 'waterfallLabelGap'],
   bump: ['bumpSmooth', 'bumpShowStartLabels'],
-  slope: ['slopeShowValues', 'slopeShowSeriesNames', 'slopeShowYAxis', 'slopeIncreaseColor', 'slopeDecreaseColor', 'slopeNeutralColor'],
+  slope: ['slopeShowValues', 'slopeShowStartValue', 'slopeShowEndValue', 'slopeShowSeriesNames', 'slopeIncreaseColor', 'slopeDecreaseColor', 'slopeNeutralColor'],
   dumbbell: ['dumbbellShowStartValue', 'dumbbellShowEndValue', 'dumbbellConnectorColor', 'dumbbellConnectorWidth', 'dumbbellConnectorOpacity', 'dumbbellConnectorType', 'dumbbellIncreaseColor', 'dumbbellDecreaseColor', 'dumbbellNeutralColor'],
   movingAverage: ['movingAverageRawOpacity'],
   seasonal: ['seasonalMutedColor', 'seasonalMutedOpacity'],
-  area: ['areaFillOpacity', 'streamSmooth', 'intervalFillOpacity', 'intervalFillMode', 'intervalFillColor'],
+  area: ['areaFillOpacity', 'streamSmooth', 'intervalFillOpacity', 'intervalFillMode', 'intervalFillColor', 'intervalShowMainValues', 'intervalShowBoundValues'],
   heatmap: ['heatmapLowColor', 'heatmapMidColor', 'heatmapHighColor', 'heatmapShowScale', 'heatmapScalePosition', 'heatmapCellGap', 'heatmapMissingColor'],
   treemap: ['treemapGap', 'treemapGroupGap', 'treemapShowGroupLabels', 'treemapShowLeafLabels', 'treemapShowGroupValues', 'treemapShowLeafValues', 'treemapGroupLabelPosition', 'treemapLabelPosition', 'treemapGroupText', 'treemapLeafText'],
-  pie: ['pieInnerRadius', 'pieLabelPosition', 'pieShowNames'],
+  pie: ['pieInnerRadius', 'pieStartAngle', 'pieLabelPosition', 'pieShowNames'],
   waffle: ['waffleLabelPosition', 'waffleLabelColor', 'waffleLabelBackground', 'waffleShowValues', 'waffleShowUnitLegend', 'waffleUnitLegendPosition', 'waffleUnitLegendText', 'waffleDescriptionText', 'waffleColumns', 'waffleRows', 'waffleGap', 'waffleRadius'],
   map: ['mapShowNames', 'mapBorderColor', 'mapBorderWidth', 'mapTileGap'],
-  sankey: ['sankeyNodeWidth', 'sankeyNodeGap', 'sankeyLinkOpacity', 'sankeyCurvature', 'sankeyLinkColor', 'sankeyLabelPosition', 'sankeyCompactLabels', 'sankeyShowNames', 'sankeyLabelColorByCategory'],
+  sankey: ['sankeyNodeWidth', 'sankeyNodeGap', 'sankeyLinkOpacity', 'sankeyCurvature', 'sankeyLinkColor', 'sankeyUniformLinkColor', 'sankeyLabelPosition', 'sankeyCompactLabels', 'sankeyShowNames', 'sankeyLabelColorByCategory'],
   scatter: ['scatterPointSize', 'scatterSizeMin', 'scatterSizeMax', 'scatterOpacity', 'scatterBorderWidth', 'scatterHollow', 'scatterShowLabels', 'scatterLabelPosition', 'scatterConnectionWidth', 'scatterConnectionType', 'scatterConnectionOpacity', 'scatterTrendColor', 'scatterTrendWidth', 'scatterTrendType', 'scatterTrendBandOpacity', 'scatterReferenceColor', 'scatterReferenceWidth', 'scatterReferenceType', 'scatterDiagonalColor', 'scatterDiagonalWidth', 'scatterDiagonalType'],
   distribution: ['distributionPointSize', 'distributionPointOpacity', 'distributionTickWidth', 'distributionWidth', 'distributionSummaryWidth', 'distributionSummaryLength', 'distributionDensityFillOpacity', 'distributionShowLabels', 'distributionLabelPosition'],
 } as const satisfies Record<string, readonly (keyof ChartConfig)[]>
 function specificKeys(kind: string): readonly (keyof ChartConfig)[] {
-  if (kind === 'bar' || kind.endsWith('-bar') || ['butterfly', 'marimekko', 'lollipop', 'horizontal-lollipop', 'waterfall'].includes(kind)) return [...specificGroups.bar, ...(kind === 'waterfall' ? specificGroups.waterfall : [])]
+  if (kind === 'marimekko' || kind === 'marimekko-absolute') return [...specificGroups.bar, ...specificGroups.marimekko]
+  if (kind === 'bar' || kind.endsWith('-bar') || ['butterfly', 'lollipop', 'horizontal-lollipop', 'waterfall'].includes(kind)) return [...specificGroups.bar, ...(kind === 'waterfall' || kind === 'butterfly' ? specificGroups[kind] : [])]
   if (kind.includes('area') || ['stream-graph', 'range-line', 'step-range-line', 'confidence-line'].includes(kind)) return specificGroups.area
   if (kind === 'calendar-heatmap') return specificGroups.heatmap
   if (kind.includes('map') && kind !== 'heatmap' && kind !== 'treemap') return specificGroups.map
@@ -52,38 +56,40 @@ function specificKeys(kind: string): readonly (keyof ChartConfig)[] {
   if (kind === 'pie' || kind === 'donut') return specificGroups.pie
   return specificGroups[kind as keyof typeof specificGroups] ?? []
 }
-const appearanceKeys = ['fillOpacity', 'borderColor', 'borderWidth', 'barWidth', 'lineWidth', 'lineType', 'showMarker', 'markerShape', 'markerSize', 'markerFill', 'markerBorder', 'markerBorderWidth'] as const satisfies readonly (keyof ChartSeriesStyle)[]
+const appearanceKeys = ['valueLabelMode', 'valueLabelCount', 'fillOpacity', 'borderColor', 'borderWidth', 'barWidth', 'lineWidth', 'lineType', 'showMarker', 'markerShape', 'markerSize', 'markerFill', 'markerBorder', 'markerBorderWidth'] as const satisfies readonly (keyof ChartSeriesStyle)[]
 const textSchema = z.object({ fontFamily: z.string().max(300), size: z.number().min(1).max(500), color: z.string().max(100), weight: z.number().min(1).max(1000), italic: z.boolean(), lineHeight: z.number().min(1).max(500), align: z.enum(['left', 'center', 'right']) })
 const number = z.number().finite().min(0).max(10000)
 const string = z.string().max(300)
 const defaults = createDefaultChartConfig()
 const enums: Record<string, string[]> = {
+  lineColorDistribution: ['first', 'last', 'direction', 'change'],
   stepPosition: ['start', 'end'], canvasTheme: ['light', 'dark'], legendPosition: ['top', 'bottom', 'left', 'right'], legendMarker: ['auto', 'circle', 'square', 'line', 'diamond', 'triangle'],
   xAxisPosition: ['top', 'bottom'], yAxisPosition: ['left', 'right'], xAxisLabelOverflow: ['auto', 'wrap', 'truncate'], categoryAxisLabelAlignment: ['plot', 'outer'], valueAxisLabelPlacement: ['outside', 'above-grid'],
+  valueLabelMode: ['auto', 'all', 'ends', 'none'], valueLabelEnds: ['both', 'first', 'last', 'none'], waterfallTotalStyle: ['bar', 'faded'],
   valueLabelPosition: ['auto', 'top', 'inside-top', 'inside-center', 'inside-bottom', 'bottom'], barValueLabelInsidePosition: ['start', 'center', 'end'], barValueLabelOutsidePosition: ['start', 'end'],
   intervalFillMode: ['by-bound', 'custom'], pieLabelPosition: ['outside', 'inside'], sankeyLinkColor: ['source', 'target', 'single'], sankeyLabelPosition: ['outside', 'inside'],
   waffleLabelPosition: ['right', 'inside', 'legend'], waffleLabelColor: ['text', 'category', 'auto'], waffleUnitLegendPosition: ['top', 'bottom', 'left', 'right'], heatmapScalePosition: ['top', 'bottom', 'left', 'right'],
-  scatterLabelPosition: ['top', 'right', 'bottom', 'left'], distributionLabelPosition: ['top', 'right', 'bottom', 'left'],
+  scatterLabelPosition: ['auto', 'top', 'right', 'bottom', 'left'], distributionLabelPosition: ['top', 'right', 'bottom', 'left'],
   treemapGroupLabelPosition: ['top-left', 'top-center', 'top-right', 'center-left', 'center', 'center-right', 'bottom-left', 'bottom-center', 'bottom-right'],
   treemapLabelPosition: ['top-left', 'top-center', 'top-right', 'center-left', 'center', 'center-right', 'bottom-left', 'bottom-center', 'bottom-right'],
 }
 const allKeys = [...new Set([...commonKeys, ...sizeKeys, ...Object.values(specificGroups).flat()])]
 const validators = Object.fromEntries(allKeys.map((key) => {
   const defaultValue = defaults[key]
-  const schema = key === 'dualAxis' ? dualAxisSchema : enums[key] ? z.enum(enums[key]) : key.endsWith('Type') ? z.enum(['solid', 'dashed', 'dotted']) : key.endsWith('Text') ? textSchema
+  const schema = key === 'valueLabelCount' ? z.number().int().min(1).max(50) : key === 'waterfallTotalStyle' ? z.preprocess((value) => value === 'point' ? 'faded' : value, z.enum(['bar', 'faded'])) : key === 'waterfallFocusChanges' || key === 'waterfallShowConnectors' ? z.boolean() : key === 'dualAxis' ? dualAxisSchema : enums[key] ? z.enum(enums[key]) : key.endsWith('Type') ? z.enum(['solid', 'dashed', 'dotted']) : key.endsWith('Text') ? textSchema
     : key.endsWith('Opacity') ? z.number().min(0).max(1)
     : key === 'waffleColumns' || key === 'waffleRows' ? z.number().min(1).max(100)
-    : key === 'paletteGradientSteps' ? z.number().min(2).max(24)
+    : key === 'paletteGradientSteps' || key === 'paletteMonoSteps' ? z.number().int().positive()
     : key === 'customFonts' ? z.array(z.object({ name: string, dataUrl: z.string().max(12_000_000).regex(/^data:(font\/|application\/)[\w.+-]+;base64,[A-Za-z0-9+/=]+$/), fileName: string.optional(), weight: number.optional(), style: z.enum(['normal', 'italic']).optional() })).max(20)
     : key === 'paletteGradientColors' ? z.union([z.tuple([string, string]), z.tuple([string, string, string])])
-    : key === 'palette' ? z.array(z.string().max(100)).min(1).max(100)
+    : key === 'palette' ? z.array(z.string().max(100)).min(1)
     : key === 'xAxisLabelRotate' ? z.union([z.literal('auto'), z.union([z.literal(0), z.literal(30), z.literal(45), z.literal(60), z.literal(90)])])
     : typeof defaultValue === 'boolean' || /^(show|mapShow|pieShow|sankeyShow|treemapShow|waffleShow|distributionShow|slopeShow|dumbbellShow|bumpShow)/.test(key) || ['directLabelWrap', 'paletteReversed', 'legendLabelColorByCategory', 'sankeyLabelColorByCategory', 'streamSmooth', 'bumpSmooth', 'scatterHollow', 'scatterShowLabels', 'sankeyCompactLabels', 'waffleLabelBackground', 'barValueLabelAbsorption', 'valueLabelAutoContrast', 'valueLabelHideOverlap'].includes(key) ? z.boolean()
     : typeof defaultValue === 'number' || /(?:Width|Height|Gap|Size|Opacity|Radius|Steps|Columns|Rows|Length|Padding)$/.test(key) ? number
     : string
   return [key, schema.optional()]
 }))
-const appearanceSchema = z.object({ fillOpacity: z.number().min(0).max(1).optional(), borderColor: string.optional(), borderWidth: number.optional(), barWidth: number.optional(), lineWidth: number.optional(), lineType: z.enum(['solid', 'dashed', 'dotted']).optional(), showMarker: z.boolean().optional(), markerShape: z.enum(['circle', 'rect', 'roundRect', 'triangle', 'diamond']).optional(), markerSize: number.optional(), markerFill: string.optional(), markerBorder: string.optional(), markerBorderWidth: number.optional() })
+const appearanceSchema = z.object({ valueLabelMode: z.enum(['auto', 'all', 'ends', 'none']).optional(), valueLabelCount: z.number().int().min(1).max(50).optional(), fillOpacity: z.number().min(0).max(1).optional(), borderColor: string.optional(), borderWidth: number.optional(), barWidth: number.optional(), lineWidth: number.optional(), lineType: z.enum(['solid', 'dashed', 'dotted']).optional(), showMarker: z.boolean().optional(), markerShape: z.enum(['circle', 'rect', 'roundRect', 'triangle', 'diamond']).optional(), markerSize: number.optional(), markerFill: string.optional(), markerBorder: string.optional(), markerBorderWidth: number.optional() })
 const variantSchema = z.object({ sourceKind: z.string().min(1).max(80), style: z.object(validators), seriesAppearance: z.array(appearanceSchema).max(1000) })
 export const MAX_TEMPLATE_BYTES = 16_000_000
 const templateSchema = z.object({ format: z.literal('viiiz-style-template'), version: z.literal(1), id: z.string().min(1).max(100), preset: z.literal(true).optional(), name: z.string().trim().min(1).max(80), sourceKind: z.string().min(1).max(80), includeSize: z.boolean(), createdAt: z.string().datetime(), updatedAt: z.string().datetime(), style: z.object(validators), seriesAppearance: z.array(appearanceSchema).max(1000), variants: z.array(variantSchema).max(100).optional() })
@@ -145,6 +151,12 @@ export function applyTemplate(config: ChartConfig, template: ChartTemplate, seri
       (next as unknown as Record<string, unknown>)[key] = structuredClone(template.style[key] ?? defaults[key])
     }
   }
+  if (template.style.palette) {
+    next.paletteOriginal = undefined
+    if (config.colorEncoding?.mode === 'categories' && next.palette?.length) {
+      next.colorEncoding = { ...config.colorEncoding, categories: colorCategoriesWithPalette(config, next.palette) }
+    }
+  }
   if (config.customFonts?.length || template.style.customFonts?.length) {
     const fonts = [...(config.customFonts ?? []), ...(template.style.customFonts ?? [])]
     next.customFonts = [...new Map(fonts.map((font) => [`${font.name}:${font.weight ?? 400}:${font.style ?? 'normal'}`, structuredClone(font)])).values()]
@@ -156,11 +168,8 @@ export function applyTemplate(config: ChartConfig, template: ChartTemplate, seri
       ;[next.showHorizontalGrid, next.showVerticalGrid] = [next.showVerticalGrid, next.showHorizontalGrid]
     }
     if (config.colorEncoding && next.palette?.length) {
-      const palette = next.palette
       next.colorEncoding = {
-        ...config.colorEncoding,
-        categories: config.colorEncoding.categories?.map((entry, index) => ({ ...entry, color: palette[index % palette.length] })),
-        binColors: undefined,
+        ...(next.colorEncoding ?? config.colorEncoding),
         missingColor: template.style.heatmapMissingColor ?? config.colorEncoding.missingColor,
       }
     }
@@ -298,7 +307,7 @@ export const builtInTemplates = presets.map((preset): ChartTemplate => {
     heatmapLowColor, heatmapMidColor, heatmapHighColor, heatmapMissingColor, heatmapCellGap: 1,
     mapBorderColor: preset.background, mapBorderWidth: .7,
     waterfallIncreaseColor: preset.palette[0], waterfallDecreaseColor: preset.palette[4],
-    waterfallTotalColor: preset.palette[1], waterfallConnectorColor: preset.axis,
+    waterfallStartColor: preset.palette[1], waterfallTotalColor: preset.palette[1], waterfallConnectorColor: preset.axis,
     ...preset.style,
   } satisfies Partial<ChartConfig>
   const date = '2026-01-01T00:00:00.000Z'

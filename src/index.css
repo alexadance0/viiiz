@@ -4,6 +4,23 @@ body { margin: 0; min-width: 320px; min-height: 100vh; }
 button, input, select { font: inherit; }
 button { cursor: pointer; }
 
+.site-header nav a,.source-examples .demo-link{position:relative;transition:color 180ms ease}
+.site-header nav a::after,.source-examples .demo-link::after{
+  content:'';
+  position:absolute;
+  inset:auto var(--nav-underline-inset,0px) 0;
+  height:3px;
+  background:var(--nav-accent);
+  transform:scaleX(0);
+  transform-origin:left;
+  transition:transform 260ms cubic-bezier(.22,1,.36,1);
+}
+.site-header nav a:is(:hover,.active),.source-examples .demo-link:enabled:is(:hover,:focus-visible){color:var(--nav-accent)}
+.site-header nav a:is(:hover,.active)::after,.source-examples .demo-link:enabled:is(:hover,:focus-visible)::after{transform:scaleX(1)}
+@media(prefers-reduced-motion:reduce){
+  .site-header nav a,.site-header nav a::after,.source-examples .demo-link,.source-examples .demo-link::after{transition:none}
+}
+
 .route-loading{
   min-height:100vh;
   display:grid;

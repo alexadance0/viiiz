@@ -16,7 +16,10 @@ test('creates editable grids by measure, group and two matrix dimensions', async
   await expect(open).toHaveCount(0)
   await composition.getByRole('button', { name: 'Сетка графиков', exact: true }).click()
   await expect(open).toBeVisible()
-  expect((await open.boundingBox())!.width).toBeLessThan((await composition.boundingBox())!.width)
+  const actionBounds = (await open.boundingBox())!
+  const toggleBounds = (await composition.boundingBox())!
+  expect(actionBounds.x).toBeCloseTo(toggleBounds.x, 0)
+  expect(actionBounds.width).toBeCloseTo(toggleBounds.width, 0)
   await composition.getByRole('button', { name: 'Один график', exact: true }).click()
   await expect(open).toHaveCount(0)
   await composition.getByRole('button', { name: 'Сетка графиков', exact: true }).click()

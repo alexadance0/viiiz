@@ -11,11 +11,62 @@ async function open(page: Page, kind = 'Столбцы') {
 }
 const inspector = (page: Page) => page.locator('.canvas-text-inspector')
 
+test('a new text highlight starts at 20 percent opacity and keeps an edited opacity', async ({ page }) => {
+  await open(page)
+  await page.locator('.chart-canvas svg text').getByText('Заголовок графика', { exact: true }).click()
+  await page.keyboard.insertText('Текст с фоном')
+  const edit = page.locator('.canvas-rich-text-content')
+  const toolbar = page.getByRole('toolbar', { name: 'Форматирование фрагмента' })
+  const highlight = toolbar.getByRole('button', { name: 'Фон текста', exact: true })
+  const alpha = page.getByRole('slider', { name: 'Фон текста: прозрачность', exact: true })
+  await highlight.click()
+  await expect(alpha).toHaveValue('0.2')
+  await page.keyboard.press('Escape')
+  await expect(edit.locator('[style*="background-color"]')).toHaveCount(0)
+  await highlight.click()
+  await page.getByRole('button', { name: 'Цвет #36a476', exact: true }).click()
+  const marked = edit.locator('[style*="background-color"]').first()
+  await expect(marked).toHaveCSS('background-color', 'rgba(54, 164, 118, 0.2)')
+  await alpha.press('ArrowRight')
+  await alpha.press('Tab')
+  await expect(marked).not.toHaveCSS('background-color', 'rgba(54, 164, 118, 0.2)')
+  const changedOpacity = await alpha.inputValue()
+  await page.keyboard.press('Escape')
+  await highlight.click()
+  await expect(alpha).toHaveValue(changedOpacity)
+})
+
+test('starter chart text clears and receives typing on the first click', async ({ page }) => {
+  await open(page)
+  const canvas = page.locator('.chart-canvas-shell')
+  const edit = canvas.locator('.canvas-rich-text-content')
+  const title = canvas.locator('.chart-canvas svg text').getByText('Заголовок графика', { exact: true })
+  await title.click()
+  await expect(edit).toBeEmpty()
+  await page.getByRole('button', { name: 'Снять выделение', exact: true }).click()
+  await expect(title).toBeVisible()
+  for (const [starter, replacement] of [
+    ['Заголовок графика', 'Продажи по периодам'],
+    ['Подзаголовок графика', 'В тысячах'],
+    ['Комментарий к графику', 'Предварительные данные'],
+    ['Источник: данные пользователя', 'Источник: отчёт'],
+  ]) {
+    await canvas.locator('.chart-canvas svg text').getByText(starter, { exact: true }).click()
+    await expect(edit).toBeFocused()
+    await expect(edit).toBeEmpty()
+    await page.keyboard.insertText(replacement)
+    await expect(edit).toHaveText(replacement)
+  }
+  await canvas.locator('.canvas-rich-text-display').getByText('Продажи по периодам', { exact: true }).click()
+  await expect(edit).toHaveText('Продажи по периодам')
+})
+
 test('one click edits category text and appearance with shared history and clean SVG', async ({ page }) => {
   await open(page)
-  await page.locator('.chart-canvas svg text').filter({ hasText: /^Альфа$/ }).click()
+  await page.locator('.chart-canvas svg text').filter({ hasText: /^Альфа$/ }).click({ force: true })
   const edit = inspector(page)
   await expect(edit).toBeVisible()
+  await edit.getByRole('button', { name: 'Эта подпись', exact: true }).click()
   await edit.getByRole('textbox', { name: 'Текст подписи на холсте', exact: true }).fill('Первый квартал')
   await edit.getByRole('spinbutton', { name: 'Размер, px', exact: true }).fill('23')
   await edit.getByRole('spinbutton', { name: 'Размер, px', exact: true }).press('Tab')
@@ -42,33 +93,79 @@ test('one click edits category text and appearance with shared history and clean
 })
 
 test('legend clicks retain every series and style just one entry', async ({ page }) => {
-  await fixture(page, 'bar', { showLegend: true, showDirectLabels: false })
+  await fixture(page, 'bar', { showLegend: true, showDirectLabels: false, legendLabelColorByCategory: true })
   const svg = page.locator('#chart-audit-host .chart-canvas svg')
   const paths = await svg.locator('path').count()
   const label = svg.locator('text').filter({ hasText: /^Значение$/ }).first()
   await label.click()
+  await expect(inspector(page).getByRole('button', { name: 'Вся легенда', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.canvas-text-selection')).toHaveCount(2)
+  await inspector(page).getByRole('button', { name: 'Эта подпись', exact: true }).click()
+  await expect(page.locator('.canvas-text-selection')).toHaveCount(1)
   await inspector(page).getByRole('button', { name: 'Жирный', exact: true }).click()
   await expect(label).toHaveCSS('font-weight', '700')
   await expect(svg.locator('text').filter({ hasText: /^Другой$/ }).first()).toHaveCSS('font-weight', '400')
   await expect(svg.locator('path')).toHaveCount(paths)
   await inspector(page).getByRole('button', { name: 'Закрыть редактирование подписи' }).click()
   await label.click()
+  await expect(inspector(page).getByRole('button', { name: 'Вся легенда', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.canvas-text-selection')).toHaveCount(2)
+  await inspector(page).getByRole('button', { name: 'Эта подпись', exact: true }).click()
+  await expect(page.locator('.canvas-text-selection')).toHaveCount(1)
   await expect(svg.locator('path')).toHaveCount(paths)
+  const underline = (await page.locator('.canvas-text-selection').boundingBox())!
+  const text = (await label.boundingBox())!
+  expect(underline.height).toBe(1)
+  expect(underline.y).toBeGreaterThan(text.y + text.height)
   await expect(inspector(page).getByRole('button', { name: 'Жирный', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await inspector(page).getByRole('button', { name: 'Вся легенда', exact: true }).click()
   await inspector(page).getByRole('button', { name: 'Курсив', exact: true }).click()
-  await expect(svg.locator('text').filter({ hasText: /^Другой$/ }).first()).toHaveCSS('font-style', 'italic')
+  const other = svg.locator('text').filter({ hasText: /^Другой$/ }).first()
+  await expect(other).toHaveCSS('font-style', 'italic')
   await expect(label).toHaveCSS('font-weight', '700')
+  const changeColor = async (color: string) => {
+    await inspector(page).getByRole('button', { name: 'Выбрать цвет', exact: true }).click()
+    await page.getByRole('button', { name: `Цвет ${color}`, exact: true }).click()
+    await page.keyboard.press('Escape')
+  }
+  await changeColor('#1923e3')
+  await expect(label).toHaveCSS('fill', 'rgb(25, 35, 227)')
+  await expect(other).toHaveCSS('fill', 'rgb(25, 35, 227)')
+  await label.click()
+  await expect(inspector(page).getByRole('button', { name: 'Вся легенда', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.canvas-text-selection')).toHaveCount(2)
+  await inspector(page).getByRole('button', { name: 'Эта подпись', exact: true }).click()
+  await expect(page.locator('.canvas-text-selection')).toHaveCount(1)
+  await changeColor('#36a476')
+  await expect(label).toHaveCSS('fill', 'rgb(54, 164, 118)')
+  await expect(other).toHaveCSS('fill', 'rgb(25, 35, 227)')
 })
 
 test('legend item opens the same editor and renames without changing source data', async ({ page }) => {
   await open(page, 'Линия')
   await page.locator('.legend-settings > summary').click()
   await page.getByRole('tab', { name: 'Обычная', exact: true }).click()
-  await page.locator('.chart-canvas svg text').filter({ hasText: /^Продажи$/ }).first().click()
+  const sales = page.locator('.chart-canvas svg text').filter({ hasText: /^Продажи$/ })
+  const markerAspect = () => sales.evaluate((label) => {
+    let preceding = label.previousElementSibling
+    while (preceding?.getAttribute('fill') === 'none') preceding = preceding.previousElementSibling
+    const marker = preceding as SVGGraphicsElement
+    const { width, height } = marker.getBBox()
+    return width / height
+  })
+  for (const shape of ['Квадрат', 'Ромб', 'Треугольник']) {
+    await page.getByRole('group', { name: 'Маркер', exact: true }).getByRole('radio', { name: shape, exact: true }).check()
+    await expect.poll(markerAspect).toBeCloseTo(1, 1)
+  }
+  await sales.click()
   const edit = inspector(page)
   await expect(edit).toBeVisible()
   await expect(edit.getByRole('textbox', { name: 'Текст подписи на холсте' })).toHaveValue('Продажи')
+  await edit.getByRole('button', { name: 'Жирный', exact: true }).click()
+  await expect(sales).toHaveCSS('font-weight', '700')
+  await edit.getByRole('button', { name: 'Вся легенда', exact: true }).click()
+  await edit.getByRole('button', { name: 'Курсив', exact: true }).click()
+  await expect(sales).toHaveCSS('font-style', 'italic')
   await edit.getByRole('textbox', { name: 'Текст подписи на холсте' }).fill('Фактические продажи')
   await edit.getByRole('textbox', { name: 'Текст подписи на холсте' }).press('Enter')
   await expect(edit).toHaveCount(0)
@@ -129,7 +226,8 @@ test('edge numbers and dates offer typography without number or calendar setting
   const edit = inspector(page)
   await expect(edit.getByRole('textbox', { name: 'После числа', exact: true })).toHaveCount(0)
   await expect(edit.getByRole('combobox', { name: 'После запятой', exact: true })).toHaveCount(0)
-  await expect(edit.getByRole('button', { name: 'Эта подпись', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(edit.getByRole('button', { name: 'Вся ось', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await edit.getByRole('button', { name: 'Эта подпись', exact: true }).click()
   await edit.getByRole('button', { name: 'Жирный', exact: true }).click()
   await expect(label).toHaveCSS('font-weight', '700')
   const stored = JSON.parse((await page.locator('#chart-audit-host').getAttribute('data-config'))!)
@@ -153,6 +251,7 @@ test('a right-axis label can be bold without changing the shared axis style', as
   await label.click()
   const edit = inspector(page)
   await expect(edit).toContainText('Правая ось Y')
+  await edit.getByRole('button', { name: 'Эта подпись', exact: true }).click()
   await edit.getByRole('button', { name: 'Жирный', exact: true }).click()
   await expect(label).toHaveCSS('font-weight', '700')
   const stored = JSON.parse((await page.locator('#chart-audit-host').getAttribute('data-config'))!)
@@ -162,8 +261,15 @@ test('a right-axis label can be bold without changing the shared axis style', as
 
 test('direct series labels use the same text editor', async ({ page }) => {
   await fixture(page, 'line', { showDirectLabels: true, showLegend: false })
-  await page.locator('#chart-audit-host svg text').filter({ hasText: /^Значение$/ }).first().click()
+  const labels = page.locator('#chart-audit-host svg text').filter({ hasText: /^(Значение|Другой)$/ })
+  await labels.filter({ hasText: /^Значение$/ }).click()
   const edit = inspector(page)
+  await expect(edit.getByRole('button', { name: 'Вся легенда', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await expect(page.locator('.canvas-text-selection')).toHaveCount(2)
+  await edit.getByRole('button', { name: 'Курсив', exact: true }).click()
+  for (const label of await labels.all()) await expect(label).toHaveCSS('font-style', 'italic')
+  await edit.getByRole('button', { name: 'Эта подпись', exact: true }).click()
+  await expect(page.locator('.canvas-text-selection')).toHaveCount(1)
   await expect(edit.getByRole('textbox', { name: 'Текст подписи на холсте' })).toHaveValue('Значение')
   await edit.getByRole('textbox', { name: 'Текст подписи на холсте' }).fill('Прямая подпись')
   await expect(page.locator('#chart-audit-host svg text').filter({ hasText: /^Прямая подпись$/ }).first()).toBeVisible()
@@ -172,9 +278,10 @@ test('direct series labels use the same text editor', async ({ page }) => {
 test('editor fits on a phone and closes with Escape', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 })
   await open(page)
-  await page.locator('.chart-canvas svg text').filter({ hasText: /^Альфа$/ }).click()
+  await page.locator('.chart-canvas svg text').filter({ hasText: /^Альфа$/ }).click({ force: true })
   const edit = inspector(page)
   await expect(edit).toBeVisible()
+  await edit.getByRole('button', { name: 'Эта подпись', exact: true }).click()
   const bounds = (await edit.boundingBox())!
   expect(bounds.x).toBeGreaterThanOrEqual(0)
   expect(bounds.x + bounds.width).toBeLessThanOrEqual(390)
@@ -184,6 +291,7 @@ test('editor fits on a phone and closes with Escape', async ({ page }) => {
   await page.screenshot({ path: '/tmp/viiiz-canvas-text-mobile.png' })
   await edit.getByRole('textbox', { name: 'Текст подписи на холсте' }).press('Escape')
   await expect(edit).toHaveCount(0)
+  await expect(page.locator('.canvas-text-selection')).toHaveCount(0)
 })
 
 test('a color scale label has only text controls and individual typography', async ({ page }) => {
@@ -253,26 +361,20 @@ test('bubble size guide title uses the shared legend text editor', async ({ page
   await expect(page.locator('#chart-audit-host svg text').filter({ hasText: /^в миллионах$/ })).toBeVisible()
 })
 
-test('selected label settings stay synchronized between popup and sidebar', async ({ page }) => {
+test('axis text settings underline the whole axis on open and one label after switching scope', async ({ page }) => {
   await open(page)
-  await page.locator('.chart-canvas svg text').filter({ hasText: /^Альфа$/ }).click()
-  const popup = inspector(page), sidebar = page.getByRole('region', { name: 'Выбранная подпись' })
-  await popup.getByRole('button', { name: 'Жирный', exact: true }).click()
-  await expect(sidebar.getByRole('button', { name: 'Жирный', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  await sidebar.getByRole('spinbutton', { name: 'Размер, px', exact: true }).click()
-  await sidebar.getByRole('spinbutton', { name: 'Размер, px', exact: true }).fill('22')
-  await sidebar.getByRole('spinbutton', { name: 'Размер, px', exact: true }).press('Tab')
-  await expect(popup).toHaveCount(0)
-  await expect(page.locator('.chart-canvas svg text').filter({ hasText: /^Альфа$/ })).toHaveCSS('font-size', '22px')
-  await page.locator('.chart-canvas svg text').filter({ hasText: /^Альфа$/ }).click()
-  await expect(popup.getByRole('spinbutton', { name: 'Размер, px', exact: true })).toHaveValue('22')
-  await popup.getByRole('button', { name: 'Вся ось', exact: true }).click()
-  await expect(sidebar.getByRole('button', { name: 'Вся ось', exact: true })).toHaveAttribute('aria-pressed', 'true')
-  const trigger = popup.locator('.hero-color-trigger')
-  await expect(trigger).toHaveCSS('border-top-width', '0px')
-  await expect(trigger.locator('[data-slot=color-swatch]')).toHaveCSS('height', '20px')
-  await expect(trigger.locator('.hero-color-icon')).toHaveCount(0)
-  await expect(sidebar.locator('.hero-color-icon')).toHaveCount(0)
+  const alpha = page.locator('.chart-canvas svg text').filter({ hasText: /^Альфа$/ })
+  await alpha.click({ force: true })
+  const edit = inspector(page)
+  await expect(edit.getByRole('button', { name: 'Вся ось', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const underlines = page.locator('.canvas-text-selection')
+  await expect(underlines).toHaveCount(3)
+  await edit.getByRole('button', { name: 'Эта подпись', exact: true }).click()
+  await expect(underlines).toHaveCount(1)
+  const labelBounds = (await alpha.boundingBox())!, underline = (await underlines.boundingBox())!
+  expect(underline.y).toBeGreaterThan(labelBounds.y + labelBounds.height)
+  await edit.getByRole('button', { name: 'Закрыть редактирование подписи' }).click()
+  await expect(underlines).toHaveCount(0)
 })
 
 test('numeric ticks have typography but no editable value', async ({ page }) => {
@@ -313,7 +415,7 @@ test('title toolbar and main text settings share size, emphasis and color indica
   await toolbar.getByRole('button', { name: 'Подчёркивание', exact: true }).click()
   await expect(titleStyle.getByRole('button', { name: 'Подчёркивание', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await expect(toolbar.locator('.text-color-control [data-slot=color-swatch]')).toHaveCSS('height', '3px')
-  await expect(page.locator('.canvas-rich-text-content')).toHaveText('Заголовок графика')
+  await expect(page.locator('.canvas-rich-text-content')).toBeEmpty()
   await expect(page.locator('.chart-canvas-shell')).toHaveAttribute('data-render-status', 'settled')
   await page.screenshot({ path: '/tmp/viiiz-text-toolbar-position-verified.png', fullPage: true })
 })
@@ -373,6 +475,7 @@ test('a selected title fragment shares its typography with the sidebar', async (
   await open(page)
   await page.locator('.chart-canvas svg text').filter({ hasText: /^Заголовок графика$/ }).click()
   const editor = page.locator('.canvas-rich-text-content')
+  await editor.fill('Заголовок продаж')
   await editor.evaluate(element => {
     const range = document.createRange(); range.setStart(element.firstChild!, 0); range.setEnd(element.firstChild!, 9)
     const selection = window.getSelection()!; selection.removeAllRanges(); selection.addRange(range)
@@ -389,7 +492,7 @@ test('a selected title fragment shares its typography with the sidebar', async (
   await expect(toolbar.getByRole('textbox', { name: 'Размер текста', exact: true })).toHaveValue('28')
   await expect(editor.locator('span[style*="font-size"]').filter({ hasText: /^Заголовок$/ }).first()).toHaveCSS('font-size', '28px')
   const last = await editor.evaluate(element => { const node = element.lastChild!; const range = document.createRange(); range.selectNodeContents(node); return { text: range.toString(), fontSize: getComputedStyle(element).fontSize } })
-  expect(last.text).toContain('графика')
+  expect(last.text).toContain('продаж')
   expect(last.fontSize).not.toBe('28px')
 })
 
@@ -398,6 +501,7 @@ test('a fragment can remove an inherited underline in either text editor', async
   await page.locator('.chart-canvas svg text').filter({ hasText: /^Заголовок графика$/ }).click()
   const editor = page.locator('.canvas-rich-text-content'), toolbar = page.getByRole('toolbar', { name: 'Форматирование фрагмента' })
   await toolbar.getByRole('button', { name: 'Подчёркивание', exact: true }).click()
+  await editor.fill('Заголовок продаж')
   await editor.evaluate(element => {
     const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT), text = walker.nextNode()!
     const range = document.createRange(); range.setStart(text, 0); range.setEnd(text, 9)
@@ -416,7 +520,7 @@ test('a fragment can remove an inherited underline in either text editor', async
     return false
   })
   expect(inherited).toBe(false)
-  await expect(editor).toHaveText('Заголовок графика')
+  await expect(editor).toHaveText('Заголовок продаж')
 })
 
 for (const [leftType, rightType] of [['bar', 'line'], ['line', 'bar'], ['line', 'line']] as const) {
@@ -430,7 +534,7 @@ for (const [leftType, rightType] of [['bar', 'line'], ['line', 'bar'], ['line', 
       await expect(inspector(page).getByRole('textbox', { name: 'Текст подписи на холсте' })).toHaveCount(0)
       await inspector(page).getByRole('button', { name: 'Жирный', exact: true }).click()
       await expect(label).toHaveCSS('font-weight', '700')
-      await expect(page.locator('.canvas-text-selection')).toHaveCount(1)
+      expect(await page.locator('.canvas-text-selection').count()).toBeGreaterThan(1)
       await inspector(page).getByRole('button', { name: 'Закрыть редактирование подписи' }).click()
     }
   })
@@ -452,10 +556,18 @@ test('dual-axis numeric labels open settings on both sides in the editor', async
   }
 })
 
-for (const text of ['Заголовок графика', 'Подзаголовок графика', 'Комментарий к графику', 'Источник: данные пользователя']) {
-  test(`${text}: selecting text keeps its position`, async ({ page }) => {
+for (const [field, group, text] of [
+  ['Заголовок', 'Заголовок и подзаголовок', 'Продажи по регионам'],
+  ['Подзаголовок', 'Заголовок и подзаголовок', 'Данные по кварталам'],
+  ['Комментарий', 'Комментарий и источник', 'Предварительные данные'],
+  ['Источник', 'Комментарий и источник', 'Источник: отчёт'],
+]) {
+  test(`${field}: selecting text keeps its position`, async ({ page }) => {
     await open(page)
-    const label = page.locator('.chart-canvas svg text').filter({ hasText: text }).first()
+    await page.getByRole('tab', { name: 'Текст', exact: true }).click()
+    await page.getByText(group, { exact: true }).click()
+    await page.getByRole('textbox', { name: field, exact: true }).fill(text)
+    const label = page.locator('.chart-canvas svg text').getByText(text, { exact: true })
     await label.hover()
     await expect(label).toHaveCSS('outline-style', 'none')
     const before = await label.evaluate(element => { const range = document.createRange(); range.selectNodeContents(element); const rect = range.getBoundingClientRect(); return { x: rect.x, y: rect.y } })

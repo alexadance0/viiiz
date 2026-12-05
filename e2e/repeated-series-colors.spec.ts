@@ -1,0 +1,57 @@
+import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+
+test('same-name rows link colors, new charts inherit them, and undo, persistence and export stay consistent', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 1000 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/editor')
+  const file = await page.evaluate(async () => {
+    const { createDefaultChartConfig } = await import('/src/entities/chart/model/defaultChartConfig.ts')
+    const { serializeProject } = await import('/src/features/projects/project.ts')
+    const base = { ...createDefaultChartConfig(), kind: 'line' as const, xField: 'x', yField: 'value', yFields: ['value'], canvasWidth: 1300, canvasHeight: 650, subtitle: '', note: '', source: '', showXAxisTitle: false, showYAxisTitle: false }
+    const panels = ['line', 'bar'].map((kind, index) => ({ id: String(index), config: { ...base, kind: kind as 'line' | 'bar', title: `Панель ${index + 1}` } }))
+    return serializeProject({ format: 'viiiz-project', version: 1, updatedAt: new Date().toISOString(), step: 'design', multiplesMode: true, types: { x: 'text', value: 'number' }, table: { name: 'Цвета', columns: ['x', 'value'], rows: [{ x: 'A', value: 10 }, { x: 'B', value: 20 }, { x: 'C', value: 15 }] }, config: { ...base, title: 'Связанные цвета', multiples: { columns: 2, rows: 1, gap: 28, panels } } })
+  })
+  await expect(page.getByLabel('Открыть файл проекта', { exact: true })).toBeEnabled()
+  await page.getByLabel('Открыть файл проекта', { exact: true }).setInputFiles({ name: 'colors.viiiz', mimeType: 'application/json', buffer: Buffer.from(file) })
+  const charts = page.locator('.multiples-cell .chart-canvas-shell')
+  const selectColor = async (index: number, color: string) => {
+    await page.locator('.multiples-panel-name').nth(index).click()
+    const palette = page.locator('.palette-settings')
+    if (await palette.getAttribute('open') === null) await palette.locator(':scope > summary').click()
+    await page.getByRole('button', { name: 'Настроить цвет ряда value', exact: true }).click()
+    await page.getByRole('combobox', { name: 'Источник цвета', exact: true }).selectOption('custom')
+    await page.getByRole('button', { name: 'Свой цвет ряда', exact: true }).click()
+    await page.getByRole('button', { name: `Цвет ${color}`, exact: true }).click()
+    await page.keyboard.press('Escape')
+  }
+  const expectColor = async (color: string) => {
+    await expect(charts.nth(0).locator(`svg path[stroke="${color}" i]`).first()).toBeVisible()
+    await expect(charts.nth(1).locator(`svg path[fill="${color}" i]`).first()).toBeVisible()
+  }
+  await selectColor(0, '#36a476')
+  await expectColor('#36a476')
+  await selectColor(1, '#d53e4f')
+  await expectColor('#d53e4f')
+  await page.getByRole('button', { name: 'Отменить', exact: true }).click()
+  await expectColor('#36a476')
+  await page.getByRole('button', { name: 'Повторить', exact: true }).click()
+  await expectColor('#d53e4f')
+  await expect(page.locator('.project-name small')).toContainText('Сохранено в браузере')
+  await page.reload()
+  await expectColor('#d53e4f')
+  await page.getByRole('button', { name: 'Добавить график', exact: true }).click()
+  await expect(charts).toHaveCount(3)
+  await expect(charts.nth(2).locator('svg path[stroke="#d53e4f" i]').first()).toBeVisible()
+  await expect(page.locator('.project-name small')).toContainText('Сохранено в браузере')
+  await page.reload()
+  await expect(charts).toHaveCount(3)
+  await expect(charts.nth(2).locator('svg path[stroke="#d53e4f" i]').first()).toBeVisible()
+  await page.locator('.export-menu > summary').click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Скачать SVG', exact: true }).click()
+  const svg = (await readFile((await (await download).path())!, 'utf8')).toLowerCase()
+  expect(svg).toContain('stroke="#d53e4f"')
+  expect(svg).toContain('fill="#d53e4f"')
+  expect(svg).not.toContain('#36a476')
+})

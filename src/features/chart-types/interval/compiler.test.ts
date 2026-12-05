@@ -56,6 +56,21 @@ describe('native interval compiler', () => {
     expect(new Set(scene.plot.series.map((series) => series.id)).size).toBe(scene.plot.series.length)
   })
 
+  it('separates confidence values and bound names from bound visibility and fill color', () => {
+    const scene = compileNativeIntervalScene(table, config('confidence-line', {
+      showDirectLabels: true, showValues: true, valueLabelMode: 'all',
+      intervalShowMainValues: false, intervalShowBoundValues: true,
+      intervalGroups: [{ main: 'main', lower: 'low', upper: 'high', showBounds: true, showBoundNames: false }],
+      seriesStyles: { main: { color: '#168a72' }, low: { color: '#db5a5a' } },
+    }))
+    expect(scene.plot.series.map((series) => [series.name, series.stroke.color, series.points.some((point) => point.label.visible)])).toEqual([
+      ['main', '#168a72', false], ['low', '#db5a5a', true], ['high', '#168a72', true],
+    ])
+    const guide = scene.guides.find((item) => item.kind === 'direct-series')
+    expect(guide?.items.map((item) => item.label)).toEqual(['main'])
+    expect(scene.plot.bands[0].cells[0].fillColor).toBe('#168a72')
+  })
+
   it('keeps group identities stable across reorder and style changes', () => {
     const extra: DataTable = { ...table, columns: [...table.columns, 'main2', 'low2', 'high2'], rows: table.rows.map((row, index) => ({ ...row, main2: 20 + index, low2: 18 + index, high2: 23 + index })) }
     const groups = [{ main: 'main', lower: 'low', upper: 'high' }, { main: 'main2', lower: 'low2', upper: 'high2' }]
@@ -65,9 +80,13 @@ describe('native interval compiler', () => {
     expect(reordered.plot.groups.map((group) => group.id)).toEqual([...first.plot.groups.map((group) => group.id)].reverse())
   })
 
-  it('builds bands from prepared missing/percent values without connect bridging gaps', () => {
+  it('builds bands from prepared values and connects only the requested missing boundaries', () => {
     const gaps: DataTable = { name: 'gaps', columns: ['period', 'low', 'high'], rows: [{ period: 'A', low: 1, high: 3 }, { period: 'B', low: null, high: 4 }, { period: 'C', low: 2, high: 5 }] }
-    for (const missingMode of ['gap', 'connect'] as const) expect(compileNativeIntervalScene(gaps, config('range-line', { yField: 'low', yFields: ['low', 'high'], missingMode })).plot.bands[0].cells).toEqual([])
+    expect(compileNativeIntervalScene(gaps, config('range-line', { yField: 'low', yFields: ['low', 'high'], missingMode: 'gap' })).plot.bands[0].cells).toEqual([])
+    const connected = compileNativeIntervalScene(gaps, config('range-line', { yField: 'low', yFields: ['low', 'high'], missingMode: 'connect' }))
+    expect(connected.plot.bands[0].cells).toHaveLength(2)
+    expect(connected.plot.series[0].points[1].value).toBeNull()
+    expect(compileNativeIntervalScene(gaps, config('range-line', { yField: 'low', yFields: ['low', 'high'], missingMode: 'connect', seriesStyles: { low: { missingMode: 'gap' } } })).plot.bands[0].cells).toHaveLength(0)
     const zero = compileNativeIntervalScene(gaps, config('range-line', { yField: 'low', yFields: ['low', 'high'], missingMode: 'zero' }))
     expect(zero.plot.bands[0].cells).toHaveLength(2)
     const percent = compileNativeIntervalScene(table, config('range-line', { valueMode: 'percent' }))

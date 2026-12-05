@@ -33,6 +33,14 @@ for (const scope of ['composition', 'panel', 'annotation', 'single'] as const) {
       element.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }))
     })
     await page.getByRole('button', { name: 'Фон текста', exact: true }).click()
+    if (scope === 'composition') {
+      await page.getByRole('combobox', { name: 'Цветовая модель' }).selectOption('rgb')
+      const redField = page.locator('.hero-color-fields .color-input-group').first()
+      const input = redField.locator('input')
+      await input.focus()
+      await expect(redField).toHaveCSS('outline-style', 'solid')
+      await expect(input).toHaveCSS('outline-style', 'none')
+    }
     await page.getByRole('button', { name: 'Цвет #db5a5a', exact: true }).click()
     const slider = page.getByRole('slider', { name: 'Фон текста: прозрачность', exact: true })
     await slider.press('Home')

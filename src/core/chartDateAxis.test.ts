@@ -117,7 +117,9 @@ describe('calendar date labels', () => {
     const scene = getChartPlugin(kind).compile(table, setup)
     expect('categories' in scene.plot && scene.plot.categories.length).toBe(3)
     const option = getChartPlugin(kind).buildOption(table, setup) as { xAxis: { type: string; min: number; max: number } }
-    expect(option.xAxis).toMatchObject({ type: 'time', min: +new Date(2005, 0, 1), max: +new Date(2025, 0, 1) })
+    expect(option.xAxis.type).toBe('time')
+    expect(option.xAxis.min).toBeLessThan(+new Date(2005, 0, 1))
+    expect(option.xAxis.max).toBeGreaterThan(+new Date(2025, 0, 1))
   })
 
   it.each(['bar', 'horizontal-bar', 'waterfall', 'lollipop', 'horizontal-lollipop', 'dumbbell', 'heatmap'] as const)('%s renders January marks between observed categories without adding rows', (kind) => {

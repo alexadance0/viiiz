@@ -1,3 +1,4 @@
+import { containValueLabel } from '../../chart-layout/valueLabelBounds'
 import { denseValueLabelStride, showDenseValueLabel } from '../../../core/chartLabels'
 import { measureTextWidth } from '../../../core/textMetrics'
 import type { NativeComparisonStemChartScene, ResolvedComparisonStemGeometry, ResolvedSceneGeometry } from '../../../entities/chart/model/ChartScene'
@@ -51,7 +52,7 @@ export function resolveNativeComparisonStemScene(sourceScene: NativeComparisonSt
         : point.label.position === 'right' ? { x: x + distance, y, align: 'left' as const, verticalAlign: 'middle' as const, visible: labelVisible }
           : point.label.position === 'bottom' ? { x, y: y + distance, align: 'center' as const, verticalAlign: 'top' as const, visible: labelVisible }
             : { x, y: y - distance, align: 'center' as const, verticalAlign: 'bottom' as const, visible: labelVisible }
-      points[point.id] = { x, y, label }
+      points[point.id] = { x, y, label: containValueLabel(label, measureTextWidth(point.label.text, point.label.style.size, point.label.style.fontFamily, point.label.style.weight), Math.round(point.label.style.size * point.label.style.lineHeight / 100), plot) }
       const half = point.marker.size / 2
       scene.geometry.elements[point.id] = { x: x - half, y: y - half, width: point.marker.size, height: point.marker.size }
     })
@@ -79,10 +80,10 @@ export function resolveNativeComparisonStemScene(sourceScene: NativeComparisonSt
   })
   const directLabels: ResolvedComparisonStemGeometry['directLabels'] = {}
   const directGuide = scene.guides.find((guide) => guide.kind === 'direct-series')
-  const directCandidates = directGuide?.visible ? directGuide.items.filter((item) => item.visible).flatMap((item) => {
+  const directCandidates = directGuide?.visible && !directGuide.placement ? directGuide.items.filter((item) => item.visible).flatMap((item) => {
     const series = scene.plot.series.find((candidate) => candidate.id === item.seriesId)
     const point = series?.points.findLast((candidate) => candidate.value != null && Boolean(points[candidate.id])), resolved = point && points[point.id]
-    if (!point || !resolved) return []
+    if (!series || !point || !resolved) return []
     const distance = scene.compatibilityConfig.directLabelGap ?? 14
     const lineHeight = Math.round(item.style.size * item.style.lineHeight / 100), noteHeight = item.note ? Math.max(8, item.style.size - 2) * 1.25 + 3 : 0
     const width = Math.max(...[item.label, item.note ?? ''].flatMap((text) => text.split('\n').map((line) => measureTextWidth(line, item.style.size, item.style.fontFamily, item.style.weight))))
@@ -91,7 +92,7 @@ export function resolveNativeComparisonStemScene(sourceScene: NativeComparisonSt
       : scene.compatibilityConfig.yAxisPosition === 'right'
         ? { x: resolved.x - distance, y: resolved.y, align: 'right' as const, verticalAlign: 'middle' as const, collision: 'shift-y' as const }
         : { x: resolved.x + distance, y: resolved.y, align: 'left' as const, verticalAlign: 'middle' as const, collision: 'shift-y' as const }
-    return [{ item, point, resolved, initial, width, height: lineHeight + noteHeight, lineHeight }]
+    return [{ item, seriesName: series.name, point, resolved, initial, width, height: lineHeight + noteHeight, lineHeight }]
   }) : []
   directCandidates.sort((left, right) => horizontal ? left.initial.x - right.initial.x : left.initial.y - right.initial.y)
   const minimum = horizontal ? plot.x : plot.y, maximum = horizontal ? plot.x + plot.width : plot.y + plot.height
@@ -105,7 +106,8 @@ export function resolveNativeComparisonStemScene(sourceScene: NativeComparisonSt
     const adjusted = positions[index]
     const x = horizontal ? adjusted : candidate.initial.x, y = horizontal ? candidate.initial.y : adjusted
     const displacement = adjusted - natural
-    const leader = candidate.item.leaderLine || Math.abs(displacement) > .5 ? { points: [[candidate.resolved.x, candidate.resolved.y] as [number, number], [x, y] as [number, number]] } : undefined
+    const leader = candidate.item.leaderLine || scene.compatibilityConfig.seriesStyles[candidate.seriesName]?.showLegendLine !== false && Math.abs(displacement) > .5
+      ? { points: [[candidate.resolved.x, candidate.resolved.y] as [number, number], [x, y] as [number, number]] } : undefined
     directLabels[candidate.item.seriesId] = { pointId: candidate.point.id, anchorX: candidate.resolved.x, anchorY: candidate.resolved.y, x, y, width: candidate.width, height: candidate.height, noteY: candidate.item.note ? y + candidate.lineHeight / 2 + 3 : undefined, align: candidate.initial.align, verticalAlign: candidate.initial.verticalAlign, collision: candidate.initial.collision, displacement, leader }
   })
   const requestedStep = Math.max(1, Math.round(scene.compatibilityConfig.xAxisStep ?? 1))

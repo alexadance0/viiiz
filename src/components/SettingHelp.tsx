@@ -35,7 +35,7 @@ function SettingDemo({ clip }: { clip: SettingClip }) {
     : <video className="setting-demo" src={`${source}.webm`} poster={`${source}.webp`} autoPlay loop muted playsInline aria-hidden="true" onError={() => setFailed(true)}/>
 }
 
-type HelpProps = { text: string; clip: SettingClip }
+type HelpProps = { text: string; clip?: SettingClip }
 
 export function SettingHelp({ text, clip }: HelpProps) {
   const [open, setOpen] = useState(false)
@@ -59,7 +59,7 @@ export function SettingHelp({ text, clip }: HelpProps) {
       }}>?</Tooltip.Trigger>
     <Tooltip.Content className="setting-help-popover" placement={narrow ? 'top' : 'left'} offset={8} containerPadding={8}>
       <p>{text}</p>
-      <SettingDemo key={clip} clip={clip}/>
+      {clip && <SettingDemo key={clip} clip={clip}/>}
     </Tooltip.Content>
   </Tooltip>
 }

@@ -1,0 +1,6 @@
+.treemap-color-category + .treemap-color-category{border-top:1px solid var(--line)}
+.treemap-block-colors{margin:0 0 8px 4px;padding-inline-start:12px;border-inline-start:1px solid var(--line)}
+.settings-panel .treemap-color-disclosure{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;min-height:36px;padding:4px 0;border:0;background:none;color:var(--ink);text-align:left;cursor:pointer}
+.treemap-color-disclosure svg{flex-shrink:0;transition:transform .18s ease}
+.treemap-color-disclosure[aria-expanded=true] svg{transform:rotate(180deg)}
+@media(prefers-reduced-motion:reduce){.treemap-color-disclosure svg{transition:none}}

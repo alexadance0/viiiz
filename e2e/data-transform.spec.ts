@@ -62,7 +62,7 @@ test('shows why grouping is needed and handles calendar gaps in yearly compariso
   await dialog.getByRole('combobox', { name: 'Расчёт показателя', exact: true }).selectOption('percent-year')
   await expect(dialog.getByRole('button', { name: 'Создать столбец', exact: true })).toBeEnabled()
   await expect(dialog.locator('.transform-preview-table tbody tr').nth(2)).toContainText('50')
-  await dialog.getByRole('checkbox', { name: 'region', exact: true }).uncheck()
+  await dialog.getByRole('checkbox', { name: 'region', exact: true }).press('Space')
   await expect(dialog.getByRole('status')).toContainText('повторяющиеся периоды')
   await expect(dialog.getByRole('button', { name: 'Создать столбец', exact: true })).toBeDisabled()
 })

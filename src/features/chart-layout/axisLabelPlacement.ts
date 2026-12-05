@@ -17,7 +17,7 @@ export function labelsAboveGrid(axis: AxisSpec) {
   }
   return {
     inside: false,
-    margin: axisLabelRailSize(axis) - axis.labels.gap,
+    margin: axisLabelRailSize(axis),
     align: axis.placement.kind === 'side' && axis.placement.side === 'right' ? 'right' as const : 'left' as const,
     verticalAlign: 'bottom' as const,
     padding: [0, 0, 3, 0],
@@ -45,6 +45,7 @@ export function verticalAxisTopSpace(axis: AxisSpec) {
 export function reservedAxisLabelGap(axis: AxisSpec, plot: Rect, rail: Rect | undefined) {
   if (!rail || axis.placement.kind !== 'side') return axis.labels.gap
   const extra = axis.placement.side === 'left' ? plot.x - rail.x - rail.width
-    : axis.placement.side === 'right' ? rail.x - plot.x - plot.width : 0
+    : axis.placement.side === 'right' ? rail.x - plot.x - plot.width
+    : axis.placement.side === 'top' ? plot.y - rail.y - rail.height : rail.y - plot.y - plot.height
   return axis.labels.gap + Math.max(0, extra)
 }

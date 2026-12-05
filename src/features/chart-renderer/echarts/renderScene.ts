@@ -1,8 +1,11 @@
+import { isMarimekkoChart } from '../../../core/chartKinds'
+import { containNativeValueLabels } from '../../chart-layout/valueLabelBounds'
 import { resolveDualAxisScene, type ResolvedDualAxisScene } from '../../chart-types/dual-axis/layout'
 import { renderDualAxisScene } from './renderDualAxisScene'
 import type { NativeDualAxisScene } from '../../../entities/chart/model/ChartScene'
 import { styleChartTooltip } from './chartTooltip'
 import { applyCanvasTextOverrides } from './canvasTextOverrides'
+import { renderAxisRules } from './renderAxisRules'
 import { renderStreamScene } from './renderStreamScene'
 import { prepareDirectLabelLayout } from '../../chart-layout/directLabelLayout'
 import { resolveNativeMapScene } from '../../chart-types/map/layout'
@@ -51,6 +54,12 @@ export function resolveNativeScene(scene: ChartScene | ResolvedScene): ResolvedS
 export function renderScene(scene: ChartScene | ResolvedScene): Record<string, unknown> {
   const resolved = resolveNativeScene(scene)
   const option = renderResolvedScene(resolved)
+  // Grid alignment already reserves labels; ECharts must preserve those shared bounds.
+  if (resolved.compatibilityConfig.minimumPlotInsets && option.grid) {
+    for (const grid of (Array.isArray(option.grid) ? option.grid : [option.grid]) as Array<Record<string, unknown>>) grid.outerBoundsMode = 'none'
+  }
+  containNativeValueLabels(option, resolved.geometry.plot, resolved.compatibilityConfig.valueLabelHideOverlap ?? true)
+  renderAxisRules(option, resolved)
   styleChartTooltip(option)
   if (resolved.compatibilityConfig.legendLabelColorByCategory) {
     const legends = (Array.isArray(option.legend) ? option.legend : [option.legend]) as Array<{ data?: Array<{ itemStyle?: { color?: string }; textStyle?: Record<string, unknown> }> } | undefined>
@@ -66,7 +75,7 @@ function renderResolvedScene(resolved: ResolvedScene): Record<string, unknown> {
   if (resolved.plot.kind === 'sankey') return renderSankeyScene(resolved as ReturnType<typeof resolveNativeSankeyScene>)
   if (resolved.plot.kind === 'waffle') return renderWaffleScene(resolved as ResolvedScene & NativeWaffleChartScene)
   if (resolved.plot.kind === 'pie') return renderPieScene(resolved as ResolvedScene & NativePieChartScene)
-  if (resolved.plot.kind === 'bar') return resolved.compatibilityConfig.kind === 'marimekko' ? renderMarimekkoScene(resolved as ResolvedNativeBarScene) : renderNativeBarScene(resolved as ResolvedNativeBarScene)
+  if (resolved.plot.kind === 'bar') return isMarimekkoChart(resolved.compatibilityConfig.kind) ? renderMarimekkoScene(resolved as ResolvedNativeBarScene) : renderNativeBarScene(resolved as ResolvedNativeBarScene)
   if (resolved.compatibilityConfig.kind === 'stream-graph') return renderStreamScene(resolved as ResolvedPointScene)
   if (resolved.plot.kind === 'line' || resolved.plot.kind === 'area') return renderNativePointScene(resolved as ResolvedPointScene)
   if (resolved.plot.kind === 'smoothing') return renderSmoothingScene(resolved as ResolvedSmoothingScene)

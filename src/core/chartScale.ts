@@ -1,3 +1,4 @@
+import { withReferenceCategories } from './referenceLines'
 import { dualAxisSettings, dualAxisSide } from '../features/chart-types/dual-axis/config'
 import { chartDataValueKey, prepareChartData } from './chartData'
 import type { ChartConfig, DataTable, DataValue } from './types'
@@ -22,7 +23,7 @@ const applyCategoryRange = (prepared: ReturnType<typeof prepareChartData>, confi
   const dateAxis = prepared.categories.some((value) => value instanceof Date)
   // Continuous axes clip geometry at their bounds; removing observations
   // would lose the segment crossing the boundary and reset the axis extent.
-  if (dateAxis && (config.kind === 'indexed-line' || isLineLikeChart(config.kind) && config.kind !== 'bump' && config.kind !== 'slope')) return prepared
+  if (dateAxis && (config.kind === 'dual-axis' || config.kind === 'indexed-line' || isLineLikeChart(config.kind) && config.kind !== 'bump' && config.kind !== 'slope')) return prepared
   const [min, max] = orderedBounds(
     dateAxis ? dateValue(config.xAxisMin) : axisValue(config.xAxisMin),
     dateAxis ? dateValue(config.xAxisMax) : axisValue(config.xAxisMax),
@@ -35,11 +36,11 @@ const applyCategoryRange = (prepared: ReturnType<typeof prepareChartData>, confi
   })
   return {
     categories: indices.map((index) => prepared.categories[index]),
-    series: prepared.series.map((series) => ({ ...series, data: indices.map((index) => series.data[index]) })),
+    series: prepared.series.map((series) => ({ ...series, data: indices.map((index) => series.data[index]), absent: series.absent && indices.map((index) => series.absent![index]) })),
   }
 }
 
-const orderSeries = <T extends { name: string }>(series: T[], order?: string[]) => {
+export const orderChartSeries = <T extends { name: string }>(series: T[], order?: string[]) => {
   if (!order?.length) return series
   const positions = new Map(order.map((name, index) => [name, index]))
   return [...series].sort((left, right) =>
@@ -68,17 +69,17 @@ const sortBarCategories = (prepared: ReturnType<typeof prepareChartData>, config
   })
   return {
     categories: indices.map((index) => prepared.categories[index]),
-    series: prepared.series.map((series) => ({ ...series, data: indices.map((index) => series.data[index]) })),
+    series: prepared.series.map((series) => ({ ...series, data: indices.map((index) => series.data[index]), absent: series.absent && indices.map((index) => series.absent![index]) })),
   }
 }
 
 export const prepareVisibleChartData = (table: DataTable, config: ChartConfig) => {
-  const source = prepareChartData(table, isNormalizedStackedChart(config.kind) ? { ...config, valueMode: 'absolute' } : config)
+  const source = withReferenceCategories(table, config, prepareChartData(table, isNormalizedStackedChart(config.kind) ? { ...config, valueMode: 'absolute' } : config))
   let prepared = sortBarCategories(applyCategoryRange(source, config), config)
   if (config.categoryOrder?.length) {
     const order = new Map(config.categoryOrder.map((key, index) => [key, index]))
     const indices = prepared.categories.map((_, index) => index).sort((a, b) => (order.get(chartDataValueKey(prepared.categories[a])) ?? Infinity) - (order.get(chartDataValueKey(prepared.categories[b])) ?? Infinity))
-    prepared = { categories: indices.map((index) => prepared.categories[index]), series: prepared.series.map((series) => ({ ...series, data: indices.map((index) => series.data[index]) })) }
+    prepared = { categories: indices.map((index) => prepared.categories[index]), series: prepared.series.map((series) => ({ ...series, data: indices.map((index) => series.data[index]), absent: series.absent && indices.map((index) => series.absent![index]) })) }
   }
   if (isNormalizedStackedChart(config.kind)) {
     prepared.categories.forEach((_, categoryIndex) => {
@@ -90,7 +91,7 @@ export const prepareVisibleChartData = (table: DataTable, config: ChartConfig) =
       })
     })
   }
-  return { ...prepared, series: orderSeries(prepared.series, config.seriesOrder) }
+  return { ...prepared, series: orderChartSeries(prepared.series, config.seriesOrder) }
 }
 
 export const niceNumericScale = (values: Array<number | null>, includeZero = false) => {

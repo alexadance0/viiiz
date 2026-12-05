@@ -16,9 +16,11 @@ describe('native interval ECharts adapter', () => {
     const scene = resolveNativeCartesianScene(compileNativeIntervalScene(table, config('range-line'))) as ResolvedIntervalScene
     const option = renderIntervalScene(scene) as { series: Array<{ name: string; type: string; silent?: boolean; tooltip?: { show?: boolean }; z?: number; data: unknown[]; renderItem?: (params: { dataIndex: number; coordSys: { x: number; y: number; width: number; height: number } }, api: { coord(value: unknown[]): [number, number] }) => { type: string; shape: { points: number[][] } } }> }
     const band = option.series[0]
-    expect(band).toMatchObject({ name: expect.stringMatching(/^__interval-band:/), type: 'custom', silent: true, tooltip: { show: false }, z: 0 })
+    expect(band).toMatchObject({ name: expect.stringMatching(/^__interval-band:/), type: 'custom', silent: true, tooltip: { show: false } })
+    expect(band.z).toBeGreaterThan(0)
+    expect(option.series.filter((series) => series.type === 'line').every((series) => series.z! > band.z!)).toBe(true)
     expect(band.data).toHaveLength(scene.plot.bands[0].cells.length)
-    const polygon = band.renderItem!({ dataIndex: 0, coordSys: { x: 0, y: 0, width: 100, height: 100 } }, { coord: ([x, y]) => [String(x) === '0:A' ? 0 : String(x) === '1:B' ? 50 : 100, 100 - Number(y) * 10] })
+    const polygon = band.renderItem!({ dataIndex: 0, coordSys: { x: 0, y: 0, width: 100, height: 100 } }, { coord: ([x, y]) => [Number(x) * 50, 100 - Number(y) * 10] })
     expect(polygon.type).toBe('polygon')
     expect(polygon.shape.points).toHaveLength(4)
     expect(new Set(polygon.shape.points.map((point) => point.join(','))).size).toBeGreaterThan(2)

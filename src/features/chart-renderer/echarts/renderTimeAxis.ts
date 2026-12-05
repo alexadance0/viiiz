@@ -7,7 +7,10 @@ import { horizontalCategoryLabelPlacement, reservedAxisLabelGap, verticalAxisLab
 const textStyle = (style: ChartTextStyle) => ({ color: style.color, fontFamily: style.fontFamily, fontSize: style.size, fontWeight: style.weight, fontStyle: style.italic ? 'italic' : 'normal', lineHeight: Math.round(style.size * style.lineHeight / 100) })
 
 export function renderTimeAxis(axis: AxisSpec, config: ChartConfig, plot: Rect, rail?: Rect) {
-  const { min, max, ticks } = axis.timeScale!
+  const { min: start, max: end, ticks } = axis.timeScale!
+  const inset = axis.pointInset ?? 0
+  const padding = (end - start) * inset / (1 - 2 * inset)
+  const min = start === end ? start - 43200000 : start - padding, max = start === end ? end + 43200000 : end + padding
   const side = axis.placement.kind === 'side' ? axis.placement.side : axis.orientation === 'horizontal' ? config.xAxisPosition : config.yAxisPosition
   const values = ticks.map((tick) => tick.value), labels = new Map(ticks.map((tick) => [tick.value, tick.label]))
   const lineStyle = { color: config.axisLineColor, width: config.axisLineWidth, type: config.axisLineType }
@@ -16,7 +19,7 @@ export function renderTimeAxis(axis: AxisSpec, config: ChartConfig, plot: Rect, 
   const halfWidth = (label: string) => Math.max(...label.split('\n').map((line) => measureTextWidth(line, labelStyle.size, labelStyle.fontFamily, labelStyle.weight))) / 2
   const position = (value: number) => plot.x + (value - min) / Math.max(1, max - min) * plot.width
   const first = ticks[0], last = ticks.at(-1)
-  const insetEdges = axis.orientation === 'horizontal' && rotation === 0
+  const insetEdges = axis.orientation === 'horizontal' && rotation === 0 && !config.centerXAxisLabels
     ? { ...(first && position(first.value) < halfWidth(first.label) ? { alignMinLabel: 'left' as const } : {}),
         ...(last && config.canvasWidth != null && position(last.value) + halfWidth(last.label) > config.canvasWidth ? { alignMaxLabel: 'right' as const } : {}) }
     : {}

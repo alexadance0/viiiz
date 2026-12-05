@@ -3,8 +3,8 @@ import { nativeGraphicTextStyle, renderNativeBarScene } from './renderBarScene'
 import type { ResolvedHeatmapScene } from '../../chart-types/heatmap/layout'
 import { measureTextWidth } from '../../../core/textMetrics'
 import { verticalAxisLabelPlacement } from '../../chart-layout/axisLabelPlacement'
-
-const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!)
+import { formatDateLabel } from '../../../core/chartDateAxis'
+import { tooltipTable } from './chartTooltip'
 
 export function renderHeatmapScene(scene: ResolvedHeatmapScene): Record<string, unknown> {
   const calendar = scene.compatibilityConfig.kind === 'calendar-heatmap'
@@ -56,5 +56,13 @@ export function renderHeatmapScene(scene: ResolvedHeatmapScene): Record<string, 
   const rowLabelInterval = Math.max(0, Math.ceil(rowLineHeight / Math.max(1, rowHeight)) - 1)
   const rowLayouts = scene.plot.rows.flatMap((row) => { const bounds = scene.geometry.elements[`row-label:${row.id}`]; return bounds ? [{ axis: 'y' as const, category: row.sourceKey, left: bounds.x, top: bounds.y + (bounds.height - rowLineHeight) / 2, width: bounds.width, size: rowAxis.labels.style.size, rotation: 0, style: { ...rowAxis.labels.style, align: rowLabelPlacement.align } }] : [] })
   const rowHits = scene.plot.rows.flatMap((row) => { const bounds = scene.geometry.elements[`row-label:${row.id}`]; return bounds ? [{ rect: bounds, info: { elementKey: `category-label:y:${row.sourceKey}`, sourceSeriesName: '', displayCategory: row.sourceKey, displayValue: row.name, selectionTarget: 'category-label' as const, axis: 'y' as const } }] : [] })
-  return { ...option, legend: { show: false }, tooltip: { trigger: 'item', formatter: (params: { dataIndex?: number }) => { const cell = cells[params.dataIndex ?? -1]; return cell ? calendar ? `<b>${escapeHtml(cell.displayCategory)}</b><br/>${escapeHtml(scene.plot.rows[cell.rowIndex]?.name ?? '')}: <b>${escapeHtml(cell.displayValue)}</b>` : `<b>${escapeHtml(scene.plot.rows[cell.rowIndex]?.name ?? '')}</b><br/>${escapeHtml(scene.plot.categories[cell.columnIndex]?.label ?? '')}: <b>${escapeHtml(cell.displayValue)}</b>` : '' } }, yAxis: { type: 'category', data: scene.plot.rows.map((row) => row.name), inverse: true, position: side, name: '', axisLabel: { show: rowAxis.labels.visible, interval: rowLabelInterval, ...rowLabelPlacement, color: rowAxis.labels.style.color, fontFamily: rowAxis.labels.style.fontFamily, fontSize: rowAxis.labels.style.size, fontWeight: rowAxis.labels.style.weight }, axisLine: { show: rowAxis.line.visible }, axisTick: { show: rowAxis.ticks.visible, length: rowAxis.ticks.length, alignWithLabel: true }, splitLine: { show: false }, triggerEvent: true }, series: [cellSeries], graphic: [...((option.graphic as unknown[]) ?? []), ...rowGrid, ...calendarLabels, ...scaleGraphics], nativeCategoryLayouts: [...((option.nativeCategoryLayouts as unknown[]) ?? []), ...rowLayouts], nativeSelectionHits: [...((option.nativeSelectionHits as unknown[]) ?? []), ...rowHits] }
+  const tooltip = { trigger: 'item', formatter: ({ dataIndex }: { dataIndex?: number }) => {
+    const cell = cells[dataIndex ?? -1]
+    if (!cell) return ''
+    const category = scene.plot.categories[cell.columnIndex], row = scene.plot.rows[cell.rowIndex]
+    const config = scene.compatibilityConfig
+    const title = category?.label || (category?.value instanceof Date ? formatDateLabel(category.value, scene.document.data.table.timeProfiles?.[config.xField], config.dateLabelFormat, true).replace('\n', ' ') : String(category?.value ?? cell.displayCategory))
+    return tooltipTable(title, [{ name: row.sourceKey, label: row.name, value: cell.displayValue, color: cell.color }])
+  } }
+  return { ...option, legend: { show: false }, tooltip, yAxis: { type: 'category', data: scene.plot.rows.map((row) => row.name), inverse: true, position: side, name: '', axisLabel: { show: rowAxis.labels.visible, interval: rowLabelInterval, ...rowLabelPlacement, color: rowAxis.labels.style.color, fontFamily: rowAxis.labels.style.fontFamily, fontSize: rowAxis.labels.style.size, fontWeight: rowAxis.labels.style.weight }, axisLine: { show: rowAxis.line.visible }, axisTick: { show: rowAxis.ticks.visible, length: rowAxis.ticks.length, alignWithLabel: true }, splitLine: { show: false }, triggerEvent: true }, series: [cellSeries], graphic: [...((option.graphic as unknown[]) ?? []), ...rowGrid, ...calendarLabels, ...scaleGraphics], nativeCategoryLayouts: [...((option.nativeCategoryLayouts as unknown[]) ?? []), ...rowLayouts], nativeSelectionHits: [...((option.nativeSelectionHits as unknown[]) ?? []), ...rowHits] }
 }

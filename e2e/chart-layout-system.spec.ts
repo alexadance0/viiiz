@@ -64,6 +64,39 @@ test('side legends reserve complete names including multiline and long labels', 
   }
 })
 
+test('wrapped legends reserve the configured gap above and below the plot', async ({ page }) => {
+  await mount(page)
+  const chart = page.locator('#chart-audit-host .chart-canvas-shell')
+  for (const kind of ['marimekko', 'kde-plot', 'line'] as const) for (const position of ['top', 'bottom'] as const) {
+    await page.evaluate(async ({ kind, position }) => {
+      const { renderConfig } = await import('/src/test-fixtures/chartAudit.browser.tsx')
+      const fields = ['A', 'B', 'C', 'D', 'E', 'F']
+      const columns = ['year', ...fields]
+      const rows = Array.from({ length: 6 }, (_, i) => Object.fromEntries([['year', 2020 + i], ...fields.map((name, j) => [name, (i + 1) * (j + 1)])]))
+      renderConfig(kind, {
+        canvasWidth: 650, canvasHeight: 680, xField: 'year', yField: 'A', yFields: fields,
+        distributionGroupField: undefined, distributionLayoutMode: 'measures', showLegend: true, legendPosition: position, legendPlotGap: 24,
+        showHorizontalGrid: true, showVerticalGrid: false, showZeroLine: false, gridColor: '#1677a6', showDirectLabels: false, showValues: false,
+        seriesStyles: Object.fromEntries(fields.map((name) => [name, { legendLabel: `Ряд ${name} — длинное название` }])),
+      }, { name: 'Legend', columns, rows })
+    }, { kind, position })
+    await settled(page)
+    const layout = await chart.evaluate((element, position) => {
+      const labels = [...element.querySelectorAll('svg text')].filter((text) => /^Ряд [A-F]/.test(text.textContent ?? '')).map((text) => text.getBoundingClientRect())
+      const grid = [...element.querySelectorAll('svg [stroke="#1677a6"]')].map((path) => path.getBoundingClientRect()).filter((rect) => rect.width > 10)
+      const gap = position === 'top'
+        ? Math.min(...grid.map((rect) => rect.top)) - Math.max(...labels.map((rect) => rect.bottom))
+        : Math.min(...labels.map((rect) => rect.top)) - Math.max(...grid.map((rect) => rect.bottom))
+      return { labels: labels.length, grid: grid.length, rows: new Set(labels.map((rect) => Math.round(rect.top))).size, gap }
+    }, position)
+    const context = `${kind}, ${position}`
+    expect(layout.labels, context).toBe(6)
+    expect(layout.grid, context).toBeGreaterThan(0)
+    expect(layout.rows, context).toBeGreaterThanOrEqual(3)
+    expect(layout.gap, context).toBeGreaterThanOrEqual(23)
+  }
+})
+
 test('all point-category dynamics keep Y labels on the document margin', async ({ page }) => {
   test.setTimeout(90_000)
   await mount(page)
@@ -274,6 +307,56 @@ test('waterfall keeps numeric Y labels on the document line and exports the reso
   const download = page.waitForEvent('download')
   await page.evaluate(async () => (await import('/src/test-fixtures/chartAudit.browser.tsx')).exportSvg())
   await (await download).saveAs(`${output}/waterfall-countries-fit.svg`)
+})
+
+test('slope endpoints, ticks and leaders stay aligned with long series names', async ({ page }) => {
+  await mount(page)
+  await page.evaluate(async () => {
+    const { renderConfig } = await import('/src/test-fixtures/chartAudit.browser.tsx')
+    const columns = ['year', 'Торговая дебиторская задолженность и другие активы компании', 'Денежные средства и эквиваленты на конец финансового года']
+    const rows = [{ year: 'FY2021', [columns[1]]: 1350000, [columns[2]]: 520000 }, { year: 'FY2025', [columns[1]]: 1100000, [columns[2]]: 1099990 }]
+    renderConfig('slope', {
+      canvasWidth: 760, canvasHeight: 650, xField: 'year', yField: columns[1], yFields: columns.slice(1),
+      palette: ['#451982', '#c62279'], slopeXValues: [], seriesField: '', showXAxisTitle: false, showXTicks: true,
+      yAxisMin: 0, yAxisMax: 2000000, yAxisStep: 500000,
+    }, { name: 'Financial report', columns, rows })
+  })
+  await settled(page)
+  const chart = page.locator('#chart-audit-host .chart-canvas-shell')
+  const geometry = await chart.locator('svg').evaluate((svg) => {
+    const axisLabel = [...svg.querySelectorAll('text')].find((el) => el.textContent === 'FY2025')!.getBoundingClientRect()
+    const series = ['#451982', '#c62279'].map((color) => {
+      const paths = [...svg.querySelectorAll<SVGPathElement>(`path[stroke="${color}"][fill="none"]`)]
+      const path = paths.find((el) => el.getBoundingClientRect().width > 80)!
+      const end = path.getPointAtLength(path.getTotalLength()).matrixTransform(path.getScreenCTM()!)
+      const labels = [...svg.querySelectorAll(`text[fill="${color}"]`)].map((el) => ({ text: el.textContent, box: el.getBoundingClientRect() })).filter(({ box }) => box.x > end.x)
+      const leader = paths.find((el) => {
+        const { width, height } = el.getBoundingClientRect()
+        return el !== path && width > 3 && height > 3 && width < 80
+      })
+      const start = leader && leader.getPointAtLength(0).matrixTransform(leader.getScreenCTM()!)
+      return {
+        tickOffset: Math.abs(end.x - (axisLabel.left + axisLabel.right) / 2),
+        labelLeft: Math.min(...labels.map(({ box }) => box.left)) - end.x,
+        labelRight: Math.max(...labels.map(({ box }) => box.right)),
+        top: Math.min(...labels.map(({ box }) => box.top)), bottom: Math.max(...labels.map(({ box }) => box.bottom)),
+        text: labels.map(({ text }) => text).join(''),
+        leaderOffset: start ? Math.hypot(start.x - end.x, start.y - end.y) : null,
+      }
+    })
+    return { right: svg.getBoundingClientRect().right, series }
+  })
+  for (const item of geometry.series) {
+    expect(item.tickOffset).toBeLessThan(1)
+    expect(item.labelLeft).toBeGreaterThan(6)
+    expect(item.labelRight).toBeLessThan(geometry.right - 16)
+  }
+  expect(geometry.series[0].text).toContain('компании')
+  expect(geometry.series[1].text).toContain('финансового')
+  expect(geometry.series[0].bottom).toBeLessThan(geometry.series[1].top)
+  const leaders = geometry.series.flatMap(({ leaderOffset }) => leaderOffset == null ? [] : [leaderOffset])
+  expect(leaders.length).toBeGreaterThan(0)
+  for (const offset of leaders) expect(offset).toBeLessThan(1)
 })
 
 test('slope and seasonal category labels use the shared fitting rule', async ({ page }) => {

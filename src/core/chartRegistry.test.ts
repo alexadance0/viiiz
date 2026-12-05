@@ -47,7 +47,7 @@ describe('waterfall chart', () => {
     expect(option.xAxis.data).toHaveLength(4)
     expect(option.series[0]).toMatchObject({ name: 'change', type: 'custom' })
     expect(option.series[0].data.map((item) => item.displayValue)).toEqual(['100', '-30', '20', '90'])
-    expect(waterfallElementColor(data, { ...base('waterfall'), xField: 'factor', yField: 'change', yFields: ['change'] }, 'change\u001fstring:Выручка')).toBe('#36a476')
+    expect(waterfallElementColor(data, { ...base('waterfall'), xField: 'factor', yField: 'change', yFields: ['change'] }, 'change\u001fstring:Выручка')).toBe('#1923e3')
     expect(waterfallElementColor(data, { ...base('waterfall'), xField: 'factor', yField: 'change', yFields: ['change'] }, 'change\u001fstring:Расходы')).toBe('#db5a5a')
     expect(waterfallElementColor(data, { ...base('waterfall'), xField: 'factor', yField: 'change', yFields: ['change'] }, 'change\u001fstring:Итого')).toBe('#1923e3')
     expect(chartElementColor(data, { ...base('waterfall'), xField: 'factor', yField: 'change', yFields: ['change'] }, 'change\u001fstring:Итого')).toBe('#1923e3')
@@ -244,7 +244,7 @@ describe('individual chart element styles', () => {
     expect(kde.plot.layers.find((layer) => layer.kind === 'kde')?.groups[0].points[0].density).toBe(0)
     expect(kde.plot.layers.find((layer) => layer.kind === 'kde')?.groups[0].points.at(-1)?.density).toBe(0)
 
-    const ridgeline = resolveNativeDistributionScene(compileNativeDistributionScene(observations, { ...base('ridgeline'), yField: 'profit', yFields: ['profit'] }))
+    const ridgeline = resolveNativeDistributionScene(compileNativeDistributionScene(observations, { ...base('ridgeline'), yField: 'profit', yFields: ['profit'], distributionShowMedian: true }))
     expect(ridgeline.distributionGeometry.densityShapes[0]).toMatchObject({ polygon: expect.any(Array), outline: expect.any(Array), baseline: expect.any(Object) })
     expect(ridgeline.distributionGeometry.densitySummaries[0].lines).toHaveLength(1)
   })
@@ -276,7 +276,7 @@ describe('individual chart element styles', () => {
     const observations: DataTable = { name: 'metrics', columns: ['profit'], rows: [2, 3, 5].map((profit) => ({ profit })) }
     type BarcodeShape = { x1: number; y1: number; x2: number; y2: number }
     type BarcodeSeries = { name: string; type: string; silent?: boolean; data: unknown[]; renderItem?: (params: { dataIndex: number }, api: { coord(value: number[]): number[]; size(value: number[]): number[] }) => { shape?: BarcodeShape; children?: Array<{ type: string; shape: BarcodeShape; style: { lineWidth: number } }> } }
-    const option = getChartPlugin('barcode-plot').buildOption(observations, { ...base('barcode-plot'), yField: 'profit', yFields: ['profit'], distributionTickWidth: 3 }) as { series: BarcodeSeries[] }
+    const option = getChartPlugin('barcode-plot').buildOption(observations, { ...base('barcode-plot'), yField: 'profit', yFields: ['profit'], distributionTickWidth: 3, distributionShowMedian: true }) as { series: BarcodeSeries[] }
     const barcode = option.series.find((series) => series.name === 'profit' && series.type === 'custom')!
     expect(barcode.data).toHaveLength(3)
     const tick = barcode.renderItem!({ dataIndex: 0 }, { coord: ([value, lane]) => [value * 10, lane * 100], size: () => [10, 100] }).children![0]
@@ -329,7 +329,7 @@ describe('individual chart element styles', () => {
 
   it('shows the 1.5 IQR range on violins and can render quartiles as lines', () => {
     const observations: DataTable = { name: 'violin-summary', columns: ['value'], rows: [1, 2, 3, 4, 100].map((value) => ({ value })) }
-    const native = (mode: ChartConfig['distributionViolinSummaryMode'], whiskers = true) => resolveNativeDistributionScene(compileNativeDistributionScene(observations, { ...base('violinplot'), yField: 'value', yFields: ['value'], distributionViolinSummaryMode: mode, distributionViolinShowWhiskers: whiskers, distributionShowPoints: false })).distributionGeometry.densitySummaries[0]
+    const native = (mode: ChartConfig['distributionViolinSummaryMode'], whiskers = true) => resolveNativeDistributionScene(compileNativeDistributionScene(observations, { ...base('violinplot'), yField: 'value', yFields: ['value'], distributionViolinSummaryMode: mode, distributionViolinShowWhiskers: whiskers, distributionShowPoints: false, distributionShowMedian: true })).distributionGeometry.densitySummaries[0]
     expect(native('lines').lines).toHaveLength(4)
     expect(native('lines', false).lines).toHaveLength(3)
     expect(native('box').boxes).toHaveLength(1)
@@ -491,7 +491,7 @@ describe('individual chart element styles', () => {
       { region: 'A', value: 1 }, { region: 'A', value: 2 }, { region: 'A', value: 9 },
       { region: 'B', value: 10 }, { region: 'B', value: 11 }, { region: 'B', value: 30 },
     ] }
-    const summaries = (kind: 'strip-plot' | 'jitter-plot' | 'counts-plot' | 'beeswarm', distributionSummaryStatistic: ChartConfig['distributionSummaryStatistic'] = 'median', extra: Partial<ChartConfig> = {}) => resolveNativeDistributionScene(compileNativeDistributionScene(observations, { ...base(kind), yField: 'value', yFields: ['value'], distributionGroupField: 'region', distributionSummaryStatistic, ...extra }))
+    const summaries = (kind: 'strip-plot' | 'jitter-plot' | 'counts-plot' | 'beeswarm', distributionSummaryStatistic: ChartConfig['distributionSummaryStatistic'] = 'median', extra: Partial<ChartConfig> = {}) => resolveNativeDistributionScene(compileNativeDistributionScene(observations, { ...base(kind), yField: 'value', yFields: ['value'], distributionGroupField: 'region', distributionShowMedian: true, distributionSummaryStatistic, ...extra }))
     const median = summaries('strip-plot'), mean = summaries('strip-plot', 'mean')
     expect(median.plot.groups[0].summary.median).toBe(2)
     expect(mean.plot.layers.find((layer) => layer.kind === 'summaries')!.marks[0].value).toBe(4)
@@ -835,7 +835,7 @@ describe('individual chart element styles', () => {
     config.xAxisLabelOverflow = 'wrap'
     config.categoryLabelOverrides = { x: { '0:Янв': 'Первая строка\nВторая строка' } }
     const option = getChartPlugin('bar').buildOption(table, config) as { xAxis: { axisLabel: { formatter(value: string, index: number): string } } }
-    expect(option.xAxis.axisLabel.formatter('', 0)).toBe('Первая строка\nВторая строка')
+    expect(option.xAxis.axisLabel.formatter('0', 0)).toBe('Первая строка\nВторая строка')
     expect(config.categoryLabelOverrides.x?.['0:Янв']).toBe('Первая строка\nВторая строка')
   })
 
@@ -964,8 +964,8 @@ describe('individual chart element styles', () => {
     const option = getChartPlugin('line').buildOption(numericTable, config) as { xAxis: { axisLabel: { formatter(value: string, index: number): string } }; yAxis: { max: number; axisLabel: { formatter(value: number): string } } }
     expect(option.yAxis.axisLabel.formatter(option.yAxis.max)).toBe(`Y:${option.yAxis.max} ед.`)
     expect(option.yAxis.axisLabel.formatter(10)).toBe('Y:10 ед.')
-    expect(option.xAxis.axisLabel.formatter('', 0)).toBe('X:10 лет')
-    expect(option.xAxis.axisLabel.formatter('', 1)).toBe('X:20 лет')
+    expect(option.xAxis.axisLabel.formatter('0', 0)).toBe('X:10 лет')
+    expect(option.xAxis.axisLabel.formatter('1', 1)).toBe('X:20 лет')
   })
 
   it('limits numeric axis affixes to the selected edge labels', () => {
@@ -979,9 +979,9 @@ describe('individual chart element styles', () => {
     const rendered = overlay.renderItem!({ coordSys: { x: 100, y: 20, width: 300, height: 200 } }, { value: (index) => [0, option.yAxis.max, 1][index], coord: () => [100, 24] })
     expect(rendered).toMatchObject({ type: 'group', children: [{ style: { stroke: '#ffffff' } }, { style: { y: 24, text: `${String(option.yAxis.max).replace('.', ',')}% учеников`, align: 'left' } }] })
     expect(rendered.children[1].style.x).toBeLessThan(100)
-    expect(option.xAxis.axisLabel.formatter('', 0)).toBe('')
-    expect(option.xAxis.axisLabel.formatter('', 1)).toBe('4')
-    expect(option.xAxis.axisLabel.formatter('', 2)).toBe('11')
+    expect(option.xAxis.axisLabel.formatter('0', 0)).toBe('')
+    expect(option.xAxis.axisLabel.formatter('1', 1)).toBe('4')
+    expect(option.xAxis.axisLabel.formatter('2', 2)).toBe('11')
     const xOverlay = option.series.find((series) => series.name === '__x-axis-edge-affixes')!
     const renderedX = xOverlay.renderItem!({ coordSys: { x: 100, y: 20, width: 300, height: 200 } }, { value: (index) => ['0:1', option.yAxis.min, 1, 0][index], coord: () => [100, 220] })
     expect(renderedX.children[1]).toMatchObject({ style: { x: 100, y: 228, text: '1 класс', align: 'left', verticalAlign: 'top' } })
@@ -1045,7 +1045,7 @@ describe('individual chart element styles', () => {
     config.yAxisPosition = 'right'
     const rightAxisOption = getChartPlugin('line').buildOption(table, config) as { grid: { left: number; right: number }; series: Array<{ name: string; endLabel?: { show: boolean }; data: Array<{ directLegendLabel?: boolean; label?: { position?: string; formatter?: string; align?: string } }> }> }
     const line = rightAxisOption.series.find((series) => series.name === 'value')!
-    expect(line.endLabel).toBeUndefined()
+    expect(line.endLabel).toEqual({ show: false })
     expect(rightAxisOption.series.find((series) => series.name.startsWith('__point-direct-label:'))?.data[0]).toMatchObject({ directLegendLabel: true, label: { position: 'left', formatter: '{name|Продажи}\n{note|млн ₽}', align: 'right' } })
     expect(rightAxisOption.grid.left).toBeGreaterThan(rightAxisOption.grid.right)
   })
@@ -1175,8 +1175,8 @@ describe('individual chart element styles', () => {
     expect(segments).toHaveLength(2)
     expect(segments[0].lineStyle).toMatchObject({ color: '#ff0000', type: 'dashed', width: 4 })
     expect(segments[1].lineStyle).toMatchObject({ color: '#00aa00', type: 'dotted', width: 3 })
-    expect(segments[0].data).toEqual([['0:Янв', 10], ['1:Фев', 20], null])
-    expect(segments[1].data).toEqual([['1:Фев', 20], ['2:Мар', 15], null])
+    expect(segments[0].data).toEqual([[0, 10], [1, 20], null])
+    expect(segments[1].data).toEqual([[1, 20], [2, 15], null])
   })
 
   it('does not create a separate ECharts series for every line segment', () => {
@@ -1297,11 +1297,13 @@ describe('chart composition alignment', () => {
       ...config,
       scatterTrendline: true,
       scatterTrendBand: true,
-      seriesStyles: { Б: { scatterTrendColor: '#765432' } },
+      scatterTrendColor: '#a63535',
+      seriesStyles: { А: { color: '#146639' }, Б: { scatterTrendColor: '#765432' } },
     })
     if (withBands.plot.kind !== 'xy') throw new Error('Expected native XY scene')
     const bands = withBands.plot.analyticalLayers.filter((layer) => layer.kind === 'trend')
-    expect(bands.map((trend) => trend.confidenceBand?.fillColor)).toEqual([first.color, '#765432'])
+    expect(bands.map((trend) => trend.stroke.color)).toEqual(['#a63535', '#765432'])
+    expect(bands.map((trend) => trend.confidenceBand?.fillColor)).toEqual(['#146639', '#765432'])
   })
 
   it('keeps ordinary scatter markers uniform and scales bubble areas proportionally', () => {
@@ -1342,7 +1344,7 @@ describe('chart composition alignment', () => {
     }
     expect(option.legend.data).toEqual([{ name: 'А', icon: 'triangle', itemStyle: { color: '#1677a6' } }])
     const point = option.series.find((series) => series.type === 'scatter')!.data[0]
-    expect(option.tooltip.formatter({ seriesName: 'А', value: point.value, data: point })).toContain('population: <b>100</b>')
+    expect(option.tooltip.formatter({ seriesName: 'А', value: point.value, data: point })).toContain('population</span></span></td><td class="chart-tooltip-value">100</td>')
   })
 
   it('supports equality diagonals and editable quadrant labels', () => {
@@ -1611,7 +1613,7 @@ describe('chart composition alignment', () => {
     expect(option.title.left).toBe(32)
     expect(option.grid.left).toBeGreaterThan(option.title.left)
     expect(option.legend.left).toBe(32)
-    expect(option.graphic.map((item) => item.left)).toEqual([32, 32, 32])
+    expect(option.graphic.filter((item) => item.id?.startsWith('chart-')).map((item) => item.left)).toEqual([32, 32, 32])
     expect(option.graphic[0]).toMatchObject({ id: 'chart-y-axis-title', left: 32, rotation: Math.PI / 2, style: { text: 'value', fill: '#c2185b' } })
     expect(option.graphic[1]).toMatchObject({ id: 'chart-note', left: 32, style: { text: 'Комментарий', align: 'left', fill: '#1565c0' } })
     expect(option.graphic[1].bottom).toBeGreaterThan(option.graphic[2].bottom ?? 0)
@@ -1727,7 +1729,7 @@ describe('chart composition alignment', () => {
 
   it('keeps the complete registry order and compiles every chart kind natively', () => {
     expect(chartRegistry.map((plugin) => plugin.id)).toEqual([
-      'marimekko', 'bar', 'stacked-bar', 'normalized-stacked-bar', 'waterfall', 'horizontal-bar', 'butterfly', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'lollipop', 'horizontal-lollipop', 'dumbbell', 'dot-plot', 'arrow-plot',
+      'marimekko', 'marimekko-absolute', 'bar', 'stacked-bar', 'normalized-stacked-bar', 'waterfall', 'horizontal-bar', 'butterfly', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'lollipop', 'horizontal-lollipop', 'dumbbell', 'dot-plot', 'arrow-plot',
       'line', 'spline', 'step-line', 'indexed-line', 'seasonal-line', 'slope', 'bump', 'dual-axis', 'moving-average-line', 'moving-average-scatter', 'range-line', 'step-range-line', 'confidence-line',
       'stream-graph', 'area', 'stacked-area', 'normalized-stacked-area', 'scatter', 'connected-scatter', 'bubble', 'boxplot', 'violinplot', 'raincloud', 'histogram', 'kde-plot', 'ridgeline', 'beeswarm', 'strip-plot', 'jitter-plot', 'counts-plot', 'barcode-plot', 'calendar-heatmap', 'heatmap', 'pie', 'donut', 'waffle', 'treemap', 'map-russia', 'map-usa', 'map-europe', 'map-world', 'tilemap-russia', 'tilemap-usa', 'tilemap-europe', 'tilemap-world', 'sankey',
     ])
@@ -1777,7 +1779,7 @@ describe('chart composition alignment', () => {
     const slopeTable: DataTable = { name: 'slope', columns: ['period', 'value'], rows: [{ period: 'Было', value: 10 }, { period: 'Стало', value: 18 }] }
     const config = { ...base('slope'), xField: 'period', yField: 'value', yFields: ['value'], showValues: false }
     expect(getChartPlugin('slope').validate(slopeTable, config).ok).toBe(true)
-    const option = getChartPlugin('slope').buildOption(slopeTable, { ...config, showVerticalGrid: true }) as { legend: { show: boolean }; graphic: Array<{ id?: string; style?: { text?: string } }>; xAxis: { boundaryGap: boolean; axisLine: { show: boolean }; splitLine: { show: boolean } }; yAxis: { axisLabel: { show: boolean } }; series: Array<{ name?: string; type: string; showSymbol: boolean; symbolSize: number; data: Array<{ itemStyle?: { color?: string }; label?: { show?: boolean } }> }> }
+    const option = getChartPlugin('slope').buildOption(slopeTable, { ...config, showVerticalGrid: true }) as { legend: { show: boolean }; graphic: Array<{ id?: string; style?: { text?: string } }>; xAxis: { axisTick: { customValues: number[] }; axisLine: { show: boolean }; splitLine: { show: boolean } }; yAxis: { axisLabel: { show: boolean } }; series: Array<{ name?: string; type: string; showSymbol: boolean; symbolSize: number; data: Array<{ value: [number, number]; itemStyle?: { color?: string }; label?: { show?: boolean } }> }> }
     const series = option.series.find((item) => item.type === 'line')!
     expect(series).toMatchObject({ showSymbol: true, symbolSize: 11 })
     expect(series.data.every((point) => point.label?.show === false)).toBe(true)
@@ -1785,7 +1787,8 @@ describe('chart composition alignment', () => {
     expect(series.data.map((point) => point.itemStyle?.color)).toEqual([config.color, config.color])
     expect(option.legend.show).toBe(false)
     expect(option.yAxis.axisLabel.show).toBe(false)
-    expect(option.xAxis.boundaryGap).toBe(true)
+    expect(option.xAxis.axisTick.customValues).toEqual([0, 1])
+    expect(series.data.map((point) => point.value)).toEqual([[0, 10], [1, 18]])
     expect(option.xAxis.axisLine.show).toBe(false)
     expect(option.xAxis.splitLine.show).toBe(false)
     expect(option.series.some((series) => series.name === '__slope-guides__')).toBe(false)
@@ -1806,7 +1809,7 @@ describe('chart composition alignment', () => {
   })
 
   it('honours Y-axis settings for slope charts', () => {
-    const config = { ...base('slope'), slopeShowYAxis: true, showYAxisTitle: true, showYAxisLine: true, showYTicks: true }
+    const config = { ...base('slope'), showYAxisLabels: true, showYAxisTitle: true, showYAxisLine: true, showYTicks: true }
     const option = getChartPlugin('slope').buildOption(table, config) as { graphic: Array<{ id: string }>; yAxis: { axisLabel: { show: boolean }; axisLine: { show: boolean }; axisTick: { show: boolean }; splitLine: { show: boolean } } }
     expect(option.yAxis).toMatchObject({ axisLabel: { show: false }, axisLine: { show: true }, axisTick: { show: true }, splitLine: { show: false } })
     expect(option.graphic.some((item) => item.id === 'chart-y-axis-title')).toBe(true)
@@ -1816,7 +1819,7 @@ describe('chart composition alignment', () => {
     const label = above.graphic.find((item) => item.id.startsWith('slope-scale:'))!
     const gridLine = above.graphic.find((item) => item.id === label.id.replace('slope-scale:', 'slope-guide:h:'))!
     expect(label.style!.verticalAlign).toBe('bottom')
-    expect(gridLine.shape!.x1).toBeLessThan(label.style!.x)
+    expect(gridLine.shape!.x1).toBe(label.style!.x)
     expect(gridLine.shape!.y1).toBeGreaterThan(label.style!.y)
   })
 
@@ -1834,11 +1837,11 @@ describe('chart composition alignment', () => {
     expect(seasonalOption.series.find((series) => series.name === '2023')!.lineStyle).toMatchObject({ color: '#d9d7df', opacity: .45 })
     expect(seasonalOption.series.find((series) => series.name === '2024')!.lineStyle).toMatchObject({ color: seasonalConfig.color, opacity: 1 })
     expect(seasonalOption.series.find((series) => series.name === '2024')).toMatchObject({ z: 1001 })
-    expect(seasonalOption.series.find((series) => series.name === '2024')!.endLabel).toBeUndefined()
-    expect(seasonalOption.series.find((series) => series.name === '2023')!.endLabel).toBeUndefined()
+    expect(seasonalOption.series.find((series) => series.name === '2024')!.endLabel).toEqual({ show: false })
+    expect(seasonalOption.series.find((series) => series.name === '2023')!.endLabel).toEqual({ show: false })
     const directOption = getChartPlugin('seasonal-line').buildOption(seasonalTable, { ...seasonalConfig, showDirectLabels: true }) as typeof seasonalOption
     expect(directOption.series.find((series) => series.name === '2024')!.endLabel).toMatchObject({ show: true, formatter: '{name|2024}' })
-    expect(directOption.series.find((series) => series.name === '2023')!.endLabel).toBeUndefined()
+    expect(directOption.series.find((series) => series.name === '2023')!.endLabel).toEqual({ show: false })
     expect(directOption.grid.right).toBeGreaterThan(seasonalOption.grid.right)
   })
 
@@ -1860,9 +1863,9 @@ describe('chart composition alignment', () => {
     const smoothTable: DataTable = { name: 'smooth', columns: ['period', 'a', 'b'], rows: [1, 2, 3, 4].map((period) => ({ period, a: period, b: period * 10 })) }
     for (const kind of ['moving-average-line', 'moving-average-scatter'] as const) {
       const config = { ...base(kind), xField: 'period', yField: 'a', yFields: ['a', 'b'], movingAverageWindow: 3, movingAverageRawOpacity: .2 }
-      const option = getChartPlugin(kind).buildOption(smoothTable, config) as { series: Array<{ name: string; type: string; z: number; lineStyle?: { opacity?: number }; data: Array<{ value?: number | null; symbolSize?: number }> }> }
-      expect(option.series.find((series) => series.name === 'a · среднее (3)')!.data.map((point) => point.value)).toEqual([null, null, 2, 3])
-      expect(option.series.find((series) => series.name === 'b · среднее (3)')!.data.map((point) => point.value)).toEqual([null, null, 20, 30])
+      const option = getChartPlugin(kind).buildOption(smoothTable, config) as { series: Array<{ name: string; type: string; z: number; lineStyle?: { opacity?: number }; data: Array<{ value: [number, number | null]; symbolSize?: number }> }> }
+      expect(option.series.find((series) => series.name === 'a · среднее (3)')!.data.map((point) => point.value[1])).toEqual([null, null, 2, 3])
+      expect(option.series.find((series) => series.name === 'b · среднее (3)')!.data.map((point) => point.value[1])).toEqual([null, null, 20, 30])
       const raw = option.series.find((series) => series.name.startsWith('a · исходные'))!
       expect(raw.type).toBe(kind === 'moving-average-scatter' ? 'scatter' : 'line')
       if (kind === 'moving-average-scatter') expect(raw.data.every((point) => point.symbolSize === 7)).toBe(true)

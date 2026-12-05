@@ -8,6 +8,7 @@ import populationData from './data/gridPopulation.json'
 import electricityData from './data/gridElectricity.json'
 import designerPayData from './data/gridDesignerPay.json'
 import centralParkData from './data/gridCentralParkTemperature.json'
+import { gridExampleNames } from './gridExampleNames'
 
 interface GridExample {
   table: DataTable
@@ -48,7 +49,7 @@ function editorialGrid(table: DataTable, request: GridRequest, presentation: Par
 // Ipsos Predictions 2025, p. 24. Each percentage is a published survey result.
 const economyMeasures = ['Цены обгонят доходы', 'Налоги вырастут', 'Инфляция вырастет', 'Безработица вырастет', 'Ставки вырастут']
 const economyTable: DataTable = {
-  name: 'Ожидания стран G7 на 2025 год',
+  name: gridExampleNames.economy,
   columns: ['Страна', ...economyMeasures],
   rows: [
     ['FR', 82, 86, 69, 73, 60],
@@ -90,7 +91,7 @@ function economyConfig() {
 const population = populationData as Array<[string, number, Array<[string, number, number]>]>
 const sexes = ['Мужчины', 'Женщины']
 const populationTable: DataTable = {
-  name: 'Возрастные пирамиды Китая, Индии и США',
+  name: gridExampleNames.population,
   columns: ['Страна', 'Год', 'Возраст', ...sexes],
   textColumns: ['Возраст'],
   rows: population.flatMap(([country, year, groups]) => groups.map(([age, male, female]) => ({
@@ -129,7 +130,7 @@ function populationConfig() {
 const electricity = electricityData as Array<[string, Array<[string, number, number, number, number, number]>]>
 const fuels = ['Гидро', 'Газ', 'Уголь', 'Атом', 'Прочие']
 const electricityTable: DataTable = {
-  name: 'Источники электроэнергии в шести странах',
+  name: gridExampleNames.electricity,
   columns: ['Страна', 'Месяц', ...fuels],
   rows: electricity.flatMap(([country, months]) => months.map(([month, ...generation]) => ({
     Страна: country, Месяц: new Date(`${month}-01T00:00:00`),
@@ -161,7 +162,7 @@ const salaryBins = ['≤20', ...Array.from({ length: 14 }, (_, i) => `${20 * (i 
 const salaryAxisLabels = new Map([[0, '≤20'], [5, '100'], [10, '200'], [15, '≥300']])
 const shareField = 'Доля респондентов, %'
 const salaryTable: DataTable = {
-  name: 'Распределение зарплат дизайнеров',
+  name: gridExampleNames.salary,
   columns: ['Грейд', 'Зарплата, тыс. ₽', shareField],
   textColumns: ['Зарплата, тыс. ₽'],
   rows: salary.flatMap(([grade, shares]) => shares.map((share, index) => ({
@@ -200,7 +201,7 @@ const socialPlatforms = [
   { name: 'Snapchat', color: '#93600e', early: 41, recent: 55 },
 ]
 const socialUseTable: DataTable = {
-  name: 'Соцсети подростков США',
+  name: gridExampleNames.socialUse,
   columns: ['Период', 'Платформа', 'Ответ', 'Доля, %'],
   textColumns: ['Период'],
   rows: ['2014–2015', '2024'].flatMap((period, index) => socialPlatforms.flatMap(({ name, early, recent }) => {
@@ -242,7 +243,7 @@ const summerGames: Array<[string, number, number, number]> = [
 ]
 const medalTypes = ['Золото', 'Серебро', 'Бронза']
 const medalTable: DataTable = {
-  name: 'Медали США на летних Олимпиадах',
+  name: gridExampleNames.medals,
   columns: ['Игры', 'Медаль', 'Количество'],
   rows: summerGames.flatMap(([edition, ...counts]) => medalTypes.map((medal, index) => ({
     Игры: edition, Медаль: medal, Количество: counts[index],
@@ -278,7 +279,7 @@ function medalsConfig() {
 const donationGroups = ['Все', 'Мужчины', 'Женщины']
 const donationField = 'Направление помощи'
 const donationsTable: DataTable = {
-  name: 'Кому жертвовали через фонды',
+  name: gridExampleNames.donations,
   columns: [donationField, ...donationGroups],
   rows: [
     ['Дети, нуждающиеся в лечении', 29.7, 22.7, 35],
@@ -321,7 +322,7 @@ function donationsConfig() {
 // NOAA NCEI Daily Summaries, USW00094728, metric TMAX, 2022–2024.
 const temperatureField = 'Максимальная температура'
 const centralParkTable: DataTable = {
-  name: 'Температура в Нью-Йорке по дням',
+  name: gridExampleNames.centralPark,
   columns: ['Дата', 'Год', temperatureField],
   textColumns: ['Год'],
   rows: Object.entries(centralParkData).flatMap(([year, temperatures]) =>
@@ -353,13 +354,13 @@ function centralParkConfig() {
   return config
 }
 
-export const gridExamples: GridExample[] = [
-  { table: economyTable, createConfig: economyConfig },
-  { table: populationTable, createConfig: populationConfig },
-  { table: electricityTable, createConfig: electricityConfig },
-  { table: salaryTable, createConfig: salaryConfig },
-  { table: socialUseTable, createConfig: socialUseConfig },
-  { table: medalTable, createConfig: medalsConfig },
-  { table: donationsTable, createConfig: donationsConfig },
-  { table: centralParkTable, createConfig: centralParkConfig },
-]
+export const gridExamples: Record<keyof typeof gridExampleNames, GridExample> = {
+  economy: { table: economyTable, createConfig: economyConfig },
+  population: { table: populationTable, createConfig: populationConfig },
+  electricity: { table: electricityTable, createConfig: electricityConfig },
+  salary: { table: salaryTable, createConfig: salaryConfig },
+  socialUse: { table: socialUseTable, createConfig: socialUseConfig },
+  medals: { table: medalTable, createConfig: medalsConfig },
+  donations: { table: donationsTable, createConfig: donationsConfig },
+  centralPark: { table: centralParkTable, createConfig: centralParkConfig },
+}

@@ -46,7 +46,7 @@ describe('axis affix placement', () => {
       expect(foreground.style.backgroundColor).toBeUndefined()
       expect(halo.style.text).toBe(foreground.style.text)
     }
-    const label = kind === 'bar' || kind === 'line' ? option.xAxis.axisLabel.formatter('', 1) : option.xAxis.axisLabel.formatter(20)
+    const label = kind === 'bar' || kind === 'line' ? option.xAxis.axisLabel.formatter(kind === 'line' ? 1 : '', 1) : option.xAxis.axisLabel.formatter(20)
     expect(label).toBe('20')
   })
 })

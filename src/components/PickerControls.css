@@ -11,8 +11,8 @@
 }
 
 .hero-color-control:hover {
-  border-color: #bdbdbd;
-  background: #f7f7f7;
+  border-color: var(--chart-axis);
+  background: var(--surface-subtle);
 }
 
 .hero-color-control:focus-within {
@@ -114,21 +114,51 @@
 
 .hero-color-popover {
   display: grid;
-  gap: 9px;
-  width: 232px;
-  padding: 10px;
-  border: 1px solid #d4d4d4;
-  border-radius:0;
-  background: #fff;
+  grid-auto-rows: max-content;
+  gap: 8px;
+  box-sizing: border-box;
+  width: 260px;
+  max-width: calc(100vw - 24px);
+  max-height: var(--available-height, calc(100dvh - 24px));
+  overflow: auto;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 0;
+  background: var(--paper);
+  color: var(--ink);
+  font: 12px/1.4 'Wix Madefor Text', sans-serif;
   z-index: 1100;
-  box-shadow: 0 8px 18px #20202714;
+}
+.hero-color-popover:focus { outline: none; }
+.hero-color-popover :is(button, select, input, [data-focus-visible]):focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+.hero-color-popover .color-input-group:focus-within {
+  border-color: var(--ink);
+  outline: 1px solid var(--ink);
 }
 .hero-color-popover-content { display: contents; }
+
+.hero-color-mixer {
+  display: grid;
+  container-type: inline-size;
+  gap: 8px;
+}
+
+.hero-color-sliders {
+  display: grid;
+  min-width: 0;
+  /* Reuse the 10% removed from the color area to keep the menu height. */
+  gap: calc(6px + 3cqi);
+  padding-block: 3cqi 4cqi;
+}
 
 .hero-color-popover .color-area {
   position: relative;
   width: 100%;
-  height: 118px;
+  height: auto;
+  aspect-ratio: 10 / 9;
   border-radius:0;
   background: var(--color-area-background);
   box-shadow: inset 0 0 0 1px #d4d4d4;
@@ -151,14 +181,14 @@
 
 .hero-color-popover .color-slider {
   display: grid;
-  grid-template-columns: 38px minmax(0, 1fr);
+  grid-template-columns: 96px minmax(0, 1fr);
   align-items: center;
-  gap: 7px;
+  gap: 8px;
 }
 
 .hero-color-popover .color-slider > span {
-  color: #777580;
-  font: 700 8px Wix Madefor Text, sans-serif;
+  color: var(--chart-axis);
+  font: 600 11px/1.2 'Wix Madefor Text', sans-serif;
 }
 
 .hero-color-popover .color-slider__track {
@@ -175,23 +205,23 @@
 }
 
 .hero-color-actions button {
-  height: 30px;
+  min-height: 30px;
+  padding-inline: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 5px;
-  border: 1px solid #d4d4d4;
+  border: 1px solid var(--line);
   border-radius:0;
-  background: #f7f7f7;
-  color: #777580;
-  font: 700 8px Wix Madefor Text, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font: 500 11px/1.2 'Wix Madefor Text', sans-serif;
+  white-space: nowrap;
   cursor: pointer;
 }
 
 .hero-color-actions button:hover:not(:disabled) {
-  border-color: #bdbdbd;
-  background: #f3f3f3;
-  color: var(--accent);
+  background: var(--surface-subtle);
 }
 
 .hero-color-actions button:disabled {
@@ -202,21 +232,21 @@
 .hero-color-swatches {
   display: grid;
   grid-template-columns: repeat(9, 1fr);
-  gap: 5px;
+  gap: 4px;
 }
 
 .hero-color-swatches button {
-  width: 18px;
-  height: 18px;
+  width: 100%;
+  aspect-ratio: 1;
   padding: 2px;
   border: 1px solid #d4d4d4;
   border-radius:0;
   background: #fff;
 }
 
-.hero-color-swatches button.active {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 2px #20202717;
+.hero-color-swatches button:hover,
+.hero-color-swatches button[aria-pressed=true] {
+  border-color: var(--ink);
 }
 
 .hero-color-swatches i {
@@ -227,6 +257,12 @@
   box-shadow: inset 0 0 0 1px #20202718;
 }
 
+.hero-color-format {
+  display: grid;
+  grid-template-columns: minmax(72px, 1fr) minmax(0, 2fr);
+  gap: 6px;
+}
+
 .hero-color-space {
   height: 30px;
   border: 1px solid #d4d4d4;
@@ -234,7 +270,7 @@
   background: #fff;
   color: #202027;
   padding: 0 8px;
-  font: 700 9px Wix Madefor Text, sans-serif;
+  font: 500 12px/1.3 'Wix Madefor Text', sans-serif;
 }
 
 .hero-color-fields {
@@ -256,9 +292,10 @@
 }
 
 .hero-color-popover .color-input-group__prefix {
+  flex: none;
   padding-left: 7px;
-  color: #777580;
-  font: 700 8px Wix Madefor Text, sans-serif;
+  color: var(--chart-axis);
+  font: 600 11px/1.2 'Wix Madefor Text', sans-serif;
 }
 
 .hero-color-popover .color-input-group__input {
@@ -269,7 +306,12 @@
   background: transparent;
   color: #202027;
   padding: 0 6px;
-  font: 600 10px Wix Madefor Text, sans-serif;
+  font: 500 12px/1.3 'Wix Madefor Text', sans-serif;
+}
+
+.hero-color-popover .color-input-group__input:focus {
+  outline: none;
+  box-shadow: none;
 }
 
 .hero-date-picker { display: block; }
@@ -285,7 +327,8 @@
   border: 1px solid #d9d7df;
   border-radius:0;
   background: #fff;
-  color: #55515e;
+  color: var(--ink);
+  font: var(--settings-value-font, 400 12px/1.4 'Wix Madefor Text', sans-serif);
   overflow: hidden;
 }
 
@@ -297,26 +340,26 @@
 
 .hero-date-input {
   min-width: 0;
-  padding: 0 8px;
-  font: 600 9px Wix Madefor Text, sans-serif;
+  padding: 0 var(--settings-field-inline-padding, 9px);
+  font: inherit;
 }
 
 .hero-date-group.empty .hero-date-input { opacity: 0; }
 
 .hero-date-placeholder {
   position: absolute;
-  left: 8px;
+  inset-inline-start: var(--settings-field-inline-padding, 9px);
   top: 50%;
   transform: translateY(-50%);
-  color: #777580;
-  font: 600 9px Wix Madefor Text, sans-serif;
+  color: var(--chart-axis);
   pointer-events: none;
 }
 
-.hero-date-segment {
+.hero-date-input .hero-date-segment {
   padding: 1px;
   border-radius:0;
   outline: 0;
+  font: inherit;
 }
 
 .hero-date-segment[data-focused=true] {
@@ -402,7 +445,7 @@
 .hero-date-year-trigger:hover,
 .hero-date-month-trigger:hover,
 .hero-date-popover [data-slot=calendar-nav-button]:hover {
-  border-color: #bdbdbd;
+  border-color: var(--chart-axis);
   background: #f3f3f3;
   color: var(--accent);
 }
@@ -467,7 +510,7 @@
 .hero-date-month-grid button:hover,
 .hero-date-year-grid button:hover {
   background: #f3f3f3;
-  border-color: #d8d0ff;
+  border-color: var(--chart-axis);
 }
 
 .hero-date-month-grid button.active,

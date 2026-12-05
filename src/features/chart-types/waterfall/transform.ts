@@ -1,11 +1,12 @@
 import { formatChartNumber } from '../../../core/numberFormat'
 import type { ChartConfig } from '../../../core/types'
 
-export const waterfallSteps = (values: Array<number | null>) => {
+export const waterfallSteps = (values: Array<number | null>, input: ChartConfig['waterfallInput'] = 'changes') => {
   let running = 0
-  const steps = values.map((delta) => {
+  const steps = values.map((value) => {
     const start = running
-    if (delta != null && Number.isFinite(delta)) running += delta
+    const delta = value == null || !Number.isFinite(value) ? null : input === 'totals' ? value - running : value
+    if (delta != null) running += delta
     return { delta, start, end: running }
   })
   return { steps, total: running }

@@ -1,7 +1,11 @@
+import { chartTextPlaceholders } from '../../../core/textPlaceholders'
+import { CanvasResizeHandles, CanvasResizePlaceholder, type CanvasResizePreview } from '../../../components/CanvasResizeHandles'
 import { canvasObjectFrame, type ObjectLayoutFrame } from '../model/canvasObjectLayout'
 import { updateChartTextStyle, updateChartTextContent } from '../../../core/chartTextStyle'
-import { forwardRef, useEffect, useImperativeHandle, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefCallback } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefCallback } from 'react'
 import { CanvasTextOverlay, CanvasTextDisplay } from '../../../components/CanvasTextOverlay'
+import { CanvasTextInspector } from '../../../components/CanvasTextInspector'
+import { canvasTextStyle, type CanvasTextTarget } from '../model/canvasTextEditing'
 import { annotationTextHtml, sanitizeAnnotationHtml } from '../../../core/annotationHtml'
 import { appendAnnotationText } from '../../chart-export/annotationSvg'
 import { Plus } from 'lucide-react'
@@ -9,10 +13,10 @@ import type { ChartConfig, DataTable } from '../../../core/types'
 import { usesHorizontalAxes } from '../../../core/chartKinds'
 import { contrastText } from '../../../core/color'
 import type { ChartCanvasHandle } from '../../../components/ChartCanvas'
-import { invalidateTextLayoutCache, layoutText, plainTextDocument } from '../../chart-layout/textLayout'
+import { invalidateTextLayoutCache, layoutText, measureFontHeight, plainTextDocument } from '../../chart-layout/textLayout'
 import { collectFontFamilies, waitForChartFonts } from '../../../core/textFonts'
 import { exportChartAsPng, exportChartAsSvg } from '../../chart-export/chartExport'
-import { compatibleTrackHeadings, multiplesTrackSizes, resizeMultiplesTracks, resolveMultiplesPanels, resolveMultiplesRowHeights, sharedCategoryRows, sharedHeatmapScale, sharedLegendItems, type Multiples } from '../model/multiples'
+import { compatibleTrackHeadings, createMultiplesPlotMeasurer, resolveMultiplesColumnWidths, resizeMultiplesTracks, resolveMultiplesPanels, resolveMultiplesRowHeights, sharedCategoryRows, sharedHeatmapScale, sharedLegendItems, type Multiples } from '../model/multiples'
 import { getChartPlugin } from '../../../core/chartRegistry'
 import { resolveNativeScene } from '../../chart-renderer/echarts/renderScene'
 import { colorScaleReservation, layoutColorScale } from '../../chart-layout/guides/colorScale'
@@ -21,6 +25,11 @@ import { frameTask } from '../../../components/frameTask'
 import { bindCanvasWheel, type CanvasView } from '../../../components/canvasWheel'
 import './Multiples.css'
 
+// Match the standard chart legend's icon-to-text and item spacing.
+const legendMarkerGap = 5
+const legendItemGap = 18
+const legendLineThickness = 2
+
 interface Props {
   table: DataTable
   config: ChartConfig
@@ -28,10 +37,13 @@ interface Props {
   selectedText?: 'title' | 'subtitle' | 'note' | 'source' | null
   onTextSelect?(field: 'title' | 'subtitle' | 'note' | 'source'): void
   onTextChange?(config: Partial<ChartConfig>): void
+  sharedLegendSelected?: boolean
+  onSharedLegendSelect?(selected: boolean): void
   zoom: number
   disableViewGestures?: boolean
   onSelect(index: number | null): void
   onAdd(index: number): void
+  onCanvasResize?(size: { width: number; height: number }): void
   onResize?(values: Partial<Multiples>): void
   onObjectLayoutsReady?(frames: Record<string, ObjectLayoutFrame>): void
   onPanelSizeChange?(width: number, height: number, frame?: ObjectLayoutFrame): void
@@ -47,10 +59,34 @@ function headingLines(label: string, width: number, style: ChartConfig['titleTex
   return [lines[0], `${last.trimEnd()}…`]
 }
 
-export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function MultiplesCanvas({ table, config, selected, selectedText, onTextSelect, onTextChange, zoom, disableViewGestures = false, onSelect, onAdd, onPanelSizeChange, onObjectLayoutsReady, onResize, renderPanel }, ref) {
+export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function MultiplesCanvas({ table, config: committedConfig, onCanvasResize, selected, selectedText, onTextSelect, onTextChange, sharedLegendSelected, onSharedLegendSelect, zoom, disableViewGestures = false, onSelect, onAdd, onPanelSizeChange, onObjectLayoutsReady, onResize, renderPanel }, ref) {
+  const [canvasResizePreview, setCanvasResizePreview] = useState<CanvasResizePreview | null>(null)
+  const [legendTarget, setLegendTarget] = useState<CanvasTextTarget | null>(null)
+  const [legendScope, setLegendScope] = useState<'item' | 'group'>('group')
+  const selectedLegendId = legendTarget?.legend?.itemId
+  const config = committedConfig
   const viewport = useRef<HTMLDivElement>(null)
   const textSvg = useRef<SVGSVGElement>(null)
   const handles = useRef(new Map<string, ChartCanvasHandle>())
+  const hoverPanel = useRef<string | null>(null)
+  const hoverFrame = useRef<number | null>(null)
+  const pendingHover = useRef<{ clientX: number; clientY: number; relay: boolean; shared: boolean } | null>(null)
+  const clearPanelHover = useCallback(() => {
+    if (hoverFrame.current != null) cancelAnimationFrame(hoverFrame.current)
+    hoverFrame.current = null
+    pendingHover.current = null
+    if (!hoverPanel.current) return
+    handles.current.get(hoverPanel.current)?.relayPreviewPointer?.()
+    hoverPanel.current = null
+    handles.current.forEach((handle) => handle.showSharedXHover?.())
+  }, [])
+  useEffect(() => {
+    window.addEventListener('blur', clearPanelHover)
+    return () => {
+      window.removeEventListener('blur', clearPanelHover)
+      clearPanelHover()
+    }
+  }, [clearPanelHover])
   const [scale, setScale] = useState(1)
   const [view, setView] = useState<CanvasView>({ zoom, x: 0, y: 0 })
   const viewRef = useRef(view)
@@ -61,7 +97,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
     if (!target || disableViewGestures) return
     const unbindWheel = bindCanvasWheel(target, () => viewRef.current, (next) => { viewRef.current = next; setView(next) })
     const reset = (event: MouseEvent) => {
-      if (event.target instanceof Element && event.target.closest('button,input,textarea,select,[contenteditable=true],.chart-rich-editor,.category-label-editor,.canvas-annotation,.decoration-overlay,.multiples-divider')) return
+      if (event.target instanceof Element && event.target.closest('button,input,textarea,select,[contenteditable=true],[data-shared-legend-label],.chart-rich-editor,.category-label-editor,.canvas-annotation,.decoration-overlay,.multiples-divider')) return
       const next = { zoom: 1, x: 0, y: 0 }
       viewRef.current = next; setView(next)
       window.dispatchEvent(new CustomEvent('canvas-view-zoom', { detail: 1 }))
@@ -81,6 +117,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
   const heatmapScale = useMemo(() => sharedHeatmapScale(table, grid), [table, grid])
   const gradientId = useId()
   const legendStyle = config.legendText
+  const legendEditable = Boolean(onSharedLegendSelect && onTextChange)
   const legendPosition = grid.sharedLegendPosition ?? 'top'
   const sideLegend = legendPosition === 'left' || legendPosition === 'right'
   const legend = useMemo(() => {
@@ -88,33 +125,44 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
     const items = legendItems.flatMap((item) => {
       const override = grid.sharedLegendItemOverrides?.[item.id]
       if (override?.visible === false) return []
-      return [{ ...item, label: override?.label?.trim() || item.label,
-        marker: !grid.sharedLegendMarker || grid.sharedLegendMarker === 'auto' ? item.marker : grid.sharedLegendMarker }]
+      const target: CanvasTextTarget = { section: 'legend', x: 0, y: 0, legend: { shared: true, name: item.label, itemId: item.id, text: item.label, color: item.color } }
+      const marker = !grid.sharedLegendMarker || grid.sharedLegendMarker === 'auto' ? item.marker : grid.sharedLegendMarker
+      const markerWidth = marker === 'line' ? markerSize * 1.6 : markerSize
+      return [{ ...item, target, label: override?.label?.trim() || item.label, style: canvasTextStyle(config, target).style,
+        marker, markerWidth, textOffset: markerWidth + legendMarkerGap }]
     })
-    const markerWidth = items.some((item) => item.marker === 'line') ? markerSize * 1.6 : markerSize
-    const textOffset = markerWidth + 7
-    const longestLabel = sideLegend ? Math.max(0, ...items.flatMap(({ label }) =>
-      label.split('\n').map((line) => measureTextWidth(line, legendStyle.size, legendStyle.fontFamily, legendStyle.weight)))) : 0
+    const categoricalWidth = sideLegend ? Math.ceil(Math.max(0, ...items.map(({ label, style, textOffset }) =>
+      layoutText({ document: plainTextDocument(label, style), maxWidth: contentWidth, wrap: false }).size.width + textOffset))) : 0
     const guide = heatmapScale && { ...heatmapScale.guide, style: legendStyle }
-    const reservation = guide && colorScaleReservation(guide, config, contentWidth)
-    const categoricalWidth = items.length ? longestLabel + textOffset + 2 : 0
+    const reservation = guide && colorScaleReservation(guide, { ...config, ...heatmapScale?.appearance }, contentWidth)
     const railWidth = sideLegend ? Math.min(contentWidth, Math.max(Math.min(contentWidth * .35, categoricalWidth), reservation?.size ?? 0)) : contentWidth
     let x = 0, y = 0, rowHeight = 0
+    const rowCenters = new Map<number, number>()
     const entries = items.map((item) => {
-      const layout = layoutText({ document: plainTextDocument(item.label, legendStyle), maxWidth: Math.max(1, railWidth - textOffset) })
-      const width = Math.ceil(textOffset + layout.size.width)
-      if (x && (sideLegend || x + width > railWidth)) { x = 0; y += rowHeight + 6; rowHeight = 0 }
+      const layout = layoutText({ document: plainTextDocument(item.label, item.style), maxWidth: Math.max(1, railWidth - item.textOffset) })
+      const width = item.textOffset + layout.size.width
+      if (x && (sideLegend || x + width > railWidth)) { x = 0; y += rowHeight + legendItemGap; rowHeight = 0 }
       const entry = { ...item, x, y, layout }
-      x += width + 18
-      rowHeight = Math.max(rowHeight, layout.size.height, legendStyle.size)
+      x += width + legendItemGap
+      const textHeight = measureFontHeight(item.label, item.style) + (layout.lines.length - 1) * layout.lineHeight
+      rowHeight = Math.max(rowHeight, textHeight, item.marker === 'line' ? legendLineThickness : markerSize)
+      rowCenters.set(y, rowHeight / 2)
       return entry
     })
     const entriesHeight = y + rowHeight
     // A side scale gets its drawing height from the grid. Reserve room for its labels when fitting the legend.
     const scaleHeight = guide ? sideLegend ? legendStyle.size * 4 : reservation?.size ?? 0 : 0
     const scaleY = entriesHeight && scaleHeight ? entriesHeight + 12 : entriesHeight
-    return { entries, markerSize, markerWidth, textOffset, width: railWidth, height: scaleY + scaleHeight, guide, scaleY, scaleHeight }
+    return { entries: entries.map((entry) => ({ ...entry, centerY: rowCenters.get(entry.y)! })), markerSize, width: railWidth, height: scaleY + scaleHeight, guide, scaleY, scaleHeight }
   }, [legendItems, legendStyle, contentWidth, sideLegend, grid.sharedLegendMarker, grid.sharedLegendItemOverrides, fontRevision, heatmapScale, config])
+  const selectLegendLabel = (target: CanvasTextTarget, element: SVGTextElement) => {
+    if (!legendEditable) return
+    const { x, y, width, height } = element.getBoundingClientRect()
+    clearPanelHover()
+    setLegendTarget({ ...target, x, y, bounds: { x, y, width, height } })
+    setLegendScope('group')
+    onSharedLegendSelect?.(true)
+  }
   const textLayouts = useMemo(() => Object.fromEntries((['title', 'subtitle', 'note', 'source'] as const).map((field) => {
     const style = config[`${field}Text`]
     const layout = layoutText({ document: plainTextDocument(config[field], style), maxWidth: contentWidth })
@@ -188,7 +236,8 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
   const gridLeft = headingLeft + rowHeadingWidth + categoryRailWidth
   const columnHeadingBudget = visibleHeadings?.columns.some((label) => label.trim()) ? Math.min(headingLineHeight * 2 + headingGap, availablePlotHeight * .25) : 0
   const gap = Math.max(0, Math.min(grid.gap, (gridWidth - grid.columns) / Math.max(1, grid.columns - 1), (availablePlotHeight - columnHeadingBudget - grid.rows) / Math.max(1, grid.rows - 1)))
-  const columnWidths = useMemo(() => multiplesTrackSizes(grid.columnWeights, grid.columns, gridWidth - gap * (grid.columns - 1)), [grid.columnWeights, grid.columns, gridWidth, gap])
+  const measurePlot = useMemo(() => createMultiplesPlotMeasurer(table), [table, fontRevision])
+  const columnWidths = useMemo(() => resolveMultiplesColumnWidths(table, grid, gridWidth - gap * (grid.columns - 1), Math.max(1, (availablePlotHeight - columnHeadingBudget - gap * (grid.rows - 1)) / grid.rows), measurePlot), [table, grid, gridWidth, gap, availablePlotHeight, columnHeadingBudget, measurePlot])
   const columnOffsets = columnWidths.map((_, column) => columnWidths.slice(0, column).reduce((sum, width) => sum + width + gap, 0))
   const columnHeadingLines = visibleHeadings?.columns.map((label, index) => headingLines(label, columnWidths[index] - headingGap, headingStyle)) ?? []
   const maxHeadingLines = Math.max(0, Math.min(Math.floor((columnHeadingBudget - headingGap) / headingLineHeight), Math.max(0, ...columnHeadingLines.map((lines) => lines.length))))
@@ -199,7 +248,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
     x: 0, y: legend.scaleY, width: legend.width,
     height: sideLegend && legendScale > 0 ? Math.max(1, plotHeight / legendScale - legend.scaleY) : legend.scaleHeight,
   }
-  const legendColor = legend.guide && layoutColorScale(legend.guide, colorScaleRail, colorScaleRail, config)
+  const legendColor = legend.guide && layoutColorScale(legend.guide, colorScaleRail, colorScaleRail, { ...config, ...heatmapScale?.appearance })
   const scaleInset = sideLegend && legendColor ? legendColor.bar.y - legend.scaleY : 0
   const lastScaleMark = legendColor?.missing?.bar ?? legendColor?.bar
   const sideLegendHeight = lastScaleMark ? (lastScaleMark.y + lastScaleMark.height - scaleInset) * legendScale : legendHeight
@@ -208,15 +257,15 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
   const rowOffsets = rowHeights.map((_, row) => rowHeights.slice(0, row).reduce((sum, height) => sum + height + gap, 0))
   const activeWidth = Math.round(columnWidths[(selected ?? 0) % grid.columns]), activeHeight = selected !== null ? Math.round(rowHeights[Math.floor(selected / grid.columns)] ?? 0) : 0
 
-  const panelConfigs = useMemo(() => drag.current?.panelConfigs ?? resolveMultiplesPanels(table, grid, columnWidths, rowHeights, categoryRows, heatmapScale), [table, grid, columnWidths, rowHeights, categoryRows, heatmapScale, fontRevision])
+  const panelConfigs = useMemo(() => drag.current?.panelConfigs ?? resolveMultiplesPanels(table, grid, columnWidths, rowHeights, categoryRows, heatmapScale, measurePlot), [table, grid, columnWidths, rowHeights, categoryRows, heatmapScale, measurePlot])
   useEffect(() => {
-    if (!drag.current && activeHeight > 0 && selected !== null && panelConfigs[selected]) onPanelSizeChange?.(activeWidth, activeHeight, canvasObjectFrame(table, panelConfigs[selected]!))
-  }, [table, panelConfigs, selected, activeWidth, activeHeight, onPanelSizeChange])
+    if (!drag.current && !canvasResizePreview && activeHeight > 0 && selected !== null && panelConfigs[selected]) onPanelSizeChange?.(activeWidth, activeHeight, canvasObjectFrame(table, panelConfigs[selected]!))
+  }, [table, panelConfigs, selected, activeWidth, activeHeight, onPanelSizeChange, canvasResizePreview])
 
   useEffect(() => {
     const frames = Object.fromEntries(grid.panels.flatMap((panel, index) => panel && !panel.config.annotationLayout && (panel.config.annotations.length || panel.config.decorations?.length) && panelConfigs[index]?.annotationLayout ? [[panel.id, panelConfigs[index]!.annotationLayout!]] : []))
-    if (Object.keys(frames).length) onObjectLayoutsReady?.(frames)
-  }, [grid.panels, panelConfigs, onObjectLayoutsReady])
+    if (!canvasResizePreview && Object.keys(frames).length) onObjectLayoutsReady?.(frames)
+  }, [grid.panels, panelConfigs, onObjectLayoutsReady, canvasResizePreview])
 
   const categoryLayouts = useMemo(() => categoryRows.flatMap(({ row, indices, reference }) => {
     const panelConfig = panelConfigs[indices[0]]!
@@ -232,7 +281,10 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
   }), [table, categoryRows, panelConfigs, categoryRailWidth])
   const categoryLabels = categoryLayouts.map((item) => ({ ...item, y: plotTop + rowOffsets[item.row] + item.centerY * rowHeights[item.row] / item.panelHeight - item.layout.size.height / 2 }))
   // Keep charts mounted while the affected cells show lightweight size previews.
-  const panelRenderConfigs = useMemo(() => panelConfigs.map((panelConfig, index) => panelConfig ? { ...panelConfig, customFonts: [...(config.customFonts ?? []), ...(grid.panels[index]?.config.customFonts ?? [])] } : null), [panelConfigs, config.customFonts, grid.panels])
+  const panelRenderConfigs = useMemo(() => panelConfigs.map((panelConfig) => {
+    if (!panelConfig || !config.customFonts?.length) return panelConfig
+    return { ...panelConfig, customFonts: panelConfig.customFonts?.length ? [...config.customFonts, ...panelConfig.customFonts] : config.customFonts }
+  }), [panelConfigs, config.customFonts])
   const panelContents = useMemo(() => grid.panels.map((panel, index) => panel ? renderPanel(panelRenderConfigs[index]!, (handle) => {
     if (handle) handles.current.set(panel.id, handle); else handles.current.delete(panel.id)
   }, selected === index) : null), [grid.panels, panelRenderConfigs, selected, renderPanel])
@@ -244,18 +296,24 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
     return () => { active = false }
   }, [fontFamilies, customFonts])
 
+  const resizableCanvas = Boolean(onCanvasResize)
   useEffect(() => {
     if (!viewport.current) return
-    const observer = new ResizeObserver(([entry]) => setScale(Math.min((entry.contentRect.width - 24) / width, (entry.contentRect.height - 24) / height, 1)))
+    const gutter = resizableCanvas ? 40 : 24
+    const observer = new ResizeObserver(([entry]) => setScale(Math.max(.01, Math.min((entry.contentRect.width - gutter) / width, (entry.contentRect.height - gutter) / height, 1))))
     observer.observe(viewport.current)
     return () => observer.disconnect()
-  }, [width, height])
+  }, [width, height, resizableCanvas])
 
   const getSvg = async () => {
     await waitForChartFonts(collectFontFamilies(config), config.customFonts)
     if (!textSvg.current) throw new Error('Композиция ещё не готова к экспорту')
     const svg = textSvg.current.cloneNode(true) as SVGSVGElement
     svg.setAttribute('viewBox', `0 0 ${width} ${height}`)
+    svg.querySelector('[data-composition-legend]')?.setAttribute('role', 'img')
+    svg.querySelectorAll('[data-shared-legend-label]').forEach((text) => {
+      for (const attribute of ['role', 'tabindex', 'aria-label', 'data-shared-legend-label']) text.removeAttribute(attribute)
+    })
     textBlocks.forEach(({ field, y }) => {
       const style = config[`${field}Text`]
       appendAnnotationText(svg, [{ id: `composition-${field}`, x: left, y, width: contentWidth, fontFamily: style.fontFamily, fontSize: style.size, backgroundColor: 'transparent', borderColor: 'transparent', textAlign: style.align, fragments: [{ id: field, text: config[field], color: style.color, bold: style.weight >= 600, italic: style.italic }], html: config[`${field}Html`] }], { padding: '0', minHeight: '0', borderWidth: 0, fontWeight: style.weight, fontStyle: style.italic ? 'italic' : 'normal', lineHeight: `${Math.round(style.size * style.lineHeight / 100)}px` })
@@ -281,7 +339,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
     async exportPng(options) { await exportChartAsPng(await getSvg(), { ...config, customFonts: [...(config.customFonts ?? []), ...grid.panels.flatMap((panel) => panel?.config.customFonts ?? [])] }, options) },
   }))
 
-  const previewScale = Math.max(.05, scale) * view.zoom
+  const previewScale = canvasResizePreview?.scale ?? Math.max(.05, scale) * view.zoom
   const resizePatch = (axis: 'columns' | 'rows', sizes: number[]): Partial<Multiples> => axis === 'columns'
     ? { columnWeights: sizes }
     : { rowWeights: sizes, ...(!grid.panels.some((panel) => panel?.config.kind === 'waffle') || grid.panels.some((panel) => panel && usesHorizontalAxes(panel.config)) ? { equalCategorySpacing: false } : {}) }
@@ -342,15 +400,17 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
         onResize?.(resizePatch(axis, resizeMultiplesTracks(sizes, index, delta)))
       }}><span aria-hidden="true"/></div>
   }
-  return <div className="multiples-viewport" ref={viewport} onClick={(event) => {
+  return <div className="multiples-viewport" ref={viewport} onPointerLeave={clearPanelHover} onPointerCancel={clearPanelHover} onClick={(event) => {
     if (event.defaultPrevented) return
     const target = event.target
     if (target instanceof Element && target.matches('.multiples-viewport, .multiples-sized-paper, .multiples-paper, .multiples-grid')) onSelect(null)
   }}>
-    <div className="multiples-sized-paper" style={{ width: width * previewScale, height: height * previewScale, transform: `translate(calc(-50% + ${view.x}px), calc(-50% + ${view.y}px))` }}><div className="multiples-paper" style={{ width, height, transform: `scale(${previewScale})`, background: config.canvasBackground ?? '#fff', '--multiples-ink': contrastText(config.canvasBackground ?? '#fff') } as CSSProperties}>
+    <div className="multiples-sized-paper" style={{ width: (canvasResizePreview?.width ?? width) * previewScale, height: (canvasResizePreview?.height ?? height) * previewScale, transform: `translate(calc(-50% + ${view.x}px), calc(-50% + ${view.y}px))`, ...(canvasResizePreview ? { position: 'fixed', left: canvasResizePreview.left, top: canvasResizePreview.top, transform: 'none' } as const : {}) }}><div className={`multiples-paper ${canvasResizePreview ? 'canvas-is-resizing' : ''}`} style={{ width: canvasResizePreview?.width ?? width, height: canvasResizePreview?.height ?? height, transform: `scale(${previewScale})`, background: config.canvasBackground ?? '#fff', '--multiples-ink': contrastText(config.canvasBackground ?? '#fff'), '--canvas-ui-ink': contrastText(config.canvasBackground ?? '#fff'), '--canvas-ui-paper': config.canvasBackground ?? '#fff' } as CSSProperties}>
+      {onCanvasResize && <CanvasResizeHandles size={{ width, height }} plot={{ width: plotWidth, height: availablePlotHeight }} scale={previewScale} onPreview={setCanvasResizePreview} onChange={onCanvasResize}/>}
+      {canvasResizePreview && <CanvasResizePlaceholder size={canvasResizePreview} scale={previewScale}/>}
       <svg className="multiples-text" ref={textSvg} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-label="Текст и легенда композиции">
         <rect width={width} height={height} fill={config.canvasBackground ?? '#fff'}/>
-        {legendScale > 0 && <g data-composition-legend data-position={legendPosition} role="img" aria-label="Общая легенда" transform={`translate(${legendX} ${legendY}) scale(${legendScale})`}>
+        {legendScale > 0 && <g data-composition-legend data-position={legendPosition} role={legendEditable ? 'group' : 'img'} aria-label="Общая легенда" transform={`translate(${legendX} ${legendY}) scale(${legendScale})`}>
           {legend.guide && legendColor && <g data-composition-color-scale transform={scaleInset ? `translate(0 ${-scaleInset})` : undefined}>
             <defs><linearGradient id={gradientId} x1="0%" y1={sideLegend ? '100%' : '0%'} x2={sideLegend ? '0%' : '100%'} y2="0%">
               {legend.guide.stops?.map(({ offset, color }, index) => <stop key={index} offset={offset} stopColor={color}/>)}
@@ -368,10 +428,19 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
                 <text key={index} x={x} y={y} textAnchor={align === 'left' ? 'start' : align === 'right' ? 'end' : 'middle'} dominantBaseline={verticalAlign === 'top' ? 'hanging' : verticalAlign === 'bottom' ? 'auto' : 'central'}>{label}</text>)}
             </g>
           </g>}
-          {legend.entries.map(({ id, color, marker, x, y, layout }) => <g key={id} transform={`translate(${x} ${y})`}>
-            <LegendMarker kind={marker} size={legend.markerSize} width={legend.markerWidth} y={legendStyle.size / 2} color={color}/>
-            <text fill={grid.sharedLegendColorByCategory ? color : legendStyle.color} fontFamily={legendStyle.fontFamily} fontSize={legendStyle.size} fontWeight={legendStyle.weight} fontStyle={legendStyle.italic ? 'italic' : 'normal'}>
-              {layout.lines.map((line, index) => <tspan key={index} x={legend.textOffset} y={legendStyle.size + index * layout.lineHeight}>{line}</tspan>)}
+          {legend.entries.map(({ id, color, marker, markerWidth, textOffset, x, y, centerY, layout, label, style, target }) => <g key={id} transform={`translate(${x} ${y})`}>
+            <LegendMarker kind={marker} size={legend.markerSize} width={markerWidth} y={centerY} color={color}/>
+            <text data-shared-legend-label={id} dominantBaseline="central" role={legendEditable ? 'button' : undefined} tabIndex={legendEditable ? 0 : undefined}
+              aria-label={legendEditable ? `Оформить подпись «${label}»` : undefined}
+              onClick={legendEditable ? (event) => selectLegendLabel(target, event.currentTarget) : undefined}
+              onKeyDown={legendEditable ? (event) => {
+                if (event.key === 'Enter' || event.key === ' ') {
+                  event.preventDefault()
+                  selectLegendLabel(target, event.currentTarget)
+                }
+              } : undefined}
+              fill={style.color} fontFamily={style.fontFamily} fontSize={style.size} fontWeight={style.weight} fontStyle={style.italic ? 'italic' : 'normal'}>
+              {layout.lines.map((line, index) => <tspan key={index} x={textOffset} y={centerY + (index - (layout.lines.length - 1) / 2) * layout.lineHeight}>{line}</tspan>)}
             </text>
           </g>)}
         </g>}
@@ -394,7 +463,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
         {categoryLabels.map(({ label, style, layout, y }, index) => <text className="multiples-category-label" key={`${index}-${label}`} fill={style.color} fontFamily={style.fontFamily} fontSize={style.size} fontWeight={style.weight} fontStyle={style.italic ? 'italic' : 'normal'} textAnchor="end">{layout.lines.map((line, lineIndex) => <tspan key={lineIndex} x={gridLeft - 16} y={y + style.size + lineIndex * layout.lineHeight}>{line}</tspan>)}</text>)}
       </svg>
       {textBlocks.map(({ field, y }) => <div key={field} data-composition-text={field}>
-        {selectedText === field && onTextChange ? <CanvasTextOverlay id={`composition-${field}`} text={config[field]} html={config[`${field}Html`]} style={config[`${field}Text`]} left={left} top={y} width={contentWidth} customFonts={config.customFonts} canvasBackground={config.canvasBackground}
+        {selectedText === field && onTextChange ? <CanvasTextOverlay id={`composition-${field}`} text={config[field]} starterText={chartTextPlaceholders[field]} html={config[`${field}Html`]} style={config[`${field}Text`]} left={left} top={y} width={contentWidth} customFonts={config.customFonts} canvasBackground={config.canvasBackground}
           onChange={(html, text) => onTextChange(updateChartTextContent(config, field, text, html))}
           onStyleChange={(style) => onTextChange(updateChartTextStyle(config, `${field}Text`, style))}/>
           : <CanvasTextDisplay html={config[`${field}Html`] ?? annotationTextHtml(config[field])} style={config[`${field}Text`]} left={left} top={y} width={contentWidth} onSelect={() => onTextSelect?.(field)}/>}
@@ -406,7 +475,25 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
           const resizing = current && (track === current.index || track === current.index + 1)
           const sizes = current?.axis === 'columns' ? columnWidths : rowHeights
           const percent = Math.round(sizes[track] / sizes.reduce((sum, size) => sum + size, 0) * 100)
-          return <div className={`multiples-cell ${selected === index ? 'selected' : ''} ${panel ? 'filled' : 'empty'}`} key={panel?.id ?? `empty-${index}`} data-panel-index={index}>
+          return <div className={`multiples-cell ${selected === index ? 'selected' : ''} ${panel ? 'filled' : 'empty'}`} key={panel?.id ?? `empty-${index}`} data-panel-index={index}
+            onPointerLeave={() => { if (hoverPanel.current === panel?.id) clearPanelHover() }}
+            onPointerMove={(event) => {
+              if (!panel || resizing || drag.current || event.pointerType === 'touch' || selected === index && (event.target as Element).closest('.multiples-select')) { clearPanelHover(); return }
+              if (hoverPanel.current !== panel.id) clearPanelHover()
+              hoverPanel.current = panel.id
+              pendingHover.current = { clientX: event.clientX, clientY: event.clientY, relay: selected !== index, shared: Boolean(grid.sharedXScale) }
+              if (hoverFrame.current != null) return
+              hoverFrame.current = requestAnimationFrame(() => {
+                hoverFrame.current = null
+                const point = pendingHover.current
+                const panelId = hoverPanel.current
+                const handle = panelId && handles.current.get(panelId)
+                if (!point || !handle) return
+                if (point.relay) handle.relayPreviewPointer?.(point)
+                const hover = point.shared ? handle.getSharedXHover?.(point.clientX, point.clientY) : undefined
+                handles.current.forEach((peer, id) => peer.showSharedXHover?.(id === panelId ? undefined : hover))
+              })
+            }}>
           {panel ? <>
             <div className="multiples-chart" inert={selected !== index || Boolean(resizing)} style={resizePreview ? { width: panelConfigs[index]!.canvasWidth, height: panelConfigs[index]!.canvasHeight, visibility: resizing ? 'hidden' : undefined } : undefined}>{panelContents[index]}</div>
             <button hidden={Boolean(resizing)} className={`multiples-select ${selected === index ? 'is-selected' : ''}`} aria-label={`Выбрать график ${index + 1}: ${panel.config.title}`} onClick={() => onSelect(index)}><span>{index + 1}</span></button>
@@ -419,6 +506,12 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
         {rowHeights.slice(0, -1).map((_, index) => divider('rows', index, rowHeights, { left: gridLeft, top: plotTop + rowOffsets[index] + rowHeights[index] + gap / 2, width: gridWidth }))}
       </div>}
     </div></div>
+    {legendEditable && sharedLegendSelected && legendScale > 0 && legendTarget && selectedLegendId && legend.entries.some((entry) => entry.id === selectedLegendId) &&
+      <CanvasTextInspector target={legendTarget} config={config} canvas={viewport.current} ink={contrastText(config.canvasBackground ?? '#fff')}
+        scope={legendScope} onScopeChange={setLegendScope} groupSelector=".multiples-text [data-shared-legend-label]"
+        itemSelector={`.multiples-text [data-shared-legend-label="${CSS.escape(selectedLegendId)}"]`}
+        onChange={(next) => onTextChange?.({ legendText: next.legendText, multiples: next.multiples, canvasTextOverrides: next.canvasTextOverrides })}
+        onClose={() => { setLegendTarget(null); onSharedLegendSelect?.(false) }}/>}
     {columnWidths.some((width) => width < 180) || rowHeights.some((height) => height < 150) ? <p className="multiples-size-hint" role="status">Панели тесные — увеличьте холст или уменьшите число колонок и рядов.</p> : null}
   </div>
 })
@@ -426,7 +519,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
 function LegendMarker({ kind, size, width, y, color }: { kind: NonNullable<ChartConfig['legendMarker']>; size: number; width: number; y: number; color: string }) {
   const x = width / 2, half = size / 2
   if (kind === 'circle') return <circle cx={x} cy={y} r={half} fill={color}/>
-  if (kind === 'line') return <line x1={0} x2={width} y1={y} y2={y} stroke={color} strokeWidth={2}/>
+  if (kind === 'line') return <line x1={0} x2={width} y1={y} y2={y} stroke={color} strokeWidth={legendLineThickness}/>
   if (kind === 'diamond') return <polygon points={`${x},${y - half} ${x + half},${y} ${x},${y + half} ${x - half},${y}`} fill={color}/>
   if (kind === 'triangle') return <polygon points={`${x},${y - half} ${x + half},${y + half} ${x - half},${y + half}`} fill={color}/>
   return <rect x={x - half} y={y - half} width={size} height={size} fill={color}/>

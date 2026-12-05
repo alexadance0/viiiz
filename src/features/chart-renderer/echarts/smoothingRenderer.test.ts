@@ -28,12 +28,13 @@ describe('native ECharts smoothing adapter', () => {
     const scene = getChartPlugin('moving-average-scatter').compile(table, config('moving-average-scatter', { showLegend: true }))
     if (scene.plot.kind !== 'smoothing') throw new Error('Expected native smoothing scene')
     const plot = scene.plot
-    const option = renderScene(scene) as { series: Array<{ id?: string; name: string; type: string; data: Array<{ value: number | null }>; itemStyle?: { opacity?: number } }>; legend: { data: Array<{ name: string; icon: string; itemStyle: { opacity: number } }> }; tooltip: { formatter: (input: unknown) => string } }
+    const option = renderScene(scene) as { series: Array<{ id?: string; name: string; type: string; data: Array<{ value: [number, number | null] }>; itemStyle?: { opacity?: number } }>; legend: { data: Array<{ name: string; icon: string; itemStyle: { opacity: number } }> }; tooltip: { formatter: (input: unknown) => string } }
     const raw = option.series.find((series) => series.id === plot.layers[0].id)!
     const average = option.series.find((series) => series.id === plot.layers[1].id)!
     expect(raw).toMatchObject({ type: 'scatter', itemStyle: { opacity: .22 } })
+    expect(raw.data[0]).toMatchObject({ itemStyle: { opacity: .22 } })
     expect(average.type).toBe('line')
-    expect(average.data.map((point) => point.value)).toEqual([null, null, 2, 3])
+    expect(average.data.map((point) => point.value[1])).toEqual([null, null, 2, 3])
     expect(option.legend.data.map((item) => [item.icon, item.itemStyle.opacity])).toEqual([['circle', .22], ['path://M0 4H24V7H0Z', 1]])
     expect(option.tooltip.formatter([{ seriesName: raw.name, value: 1, dataIndex: 0, data: { displayCategory: '1', displayValue: '1' } }, { seriesName: average.name, value: null, dataIndex: 0, data: { displayCategory: '1', displayValue: 'пропуск' } }])).toContain('пропуск')
   })
@@ -59,18 +60,18 @@ describe('native ECharts smoothing adapter', () => {
   it('anchors direct labels after leading gaps to a valid endpoint during animation', () => {
     const source = config('moving-average-line', { showDirectLabels: true, showValues: true })
     const scene = getChartPlugin(source.kind).compile(table, source)
-    const option = renderScene(scene) as { series: Array<{ showSymbol?: boolean; endLabel?: unknown; data: Array<{ value: number | null; label?: { show: boolean; position: string }; directLegendLabel?: boolean }> }> }
+    const option = renderScene(scene) as { series: Array<{ showSymbol?: boolean; endLabel?: unknown; data: Array<{ value: [number, number | null]; label?: { show: boolean; position: string }; directLegendLabel?: boolean }> }> }
     const average = option.series[1]
-    expect(average.endLabel).toBeUndefined()
+    expect(average.endLabel).toEqual({ show: false })
     expect(average.showSymbol).toBe(true)
     expect(average.data.slice(0, 2).every((point) => !point.label?.show)).toBe(true)
-    expect(average.data.at(-1)).toMatchObject({ value: 3, label: { show: true, position: 'top' } })
+    expect(average.data.at(-1)).toMatchObject({ value: [3, 3], label: { show: true, position: 'top' } })
     expect(option.series.some((series) => series.data.some((point) => point.directLegendLabel && point.label?.position === 'right'))).toBe(true)
     const single = renderScene(getChartPlugin(source.kind).compile(table, { ...source, movingAverageWindow: 4 })) as typeof option
-    expect(single.series[1].data.at(-1)).toMatchObject({ value: 2.5, label: { position: 'top' } })
+    expect(single.series[1].data.at(-1)).toMatchObject({ value: [3, 2.5], label: { position: 'top' } })
     expect(single.series.some((series) => series.data.some((point) => point.directLegendLabel && point.label?.position === 'right'))).toBe(true)
     const empty = renderScene(getChartPlugin(source.kind).compile(table, { ...source, movingAverageWindow: 10 })) as typeof option
-    expect(empty.series[1].endLabel).toBeUndefined()
+    expect(empty.series[1].endLabel).toEqual({ show: false })
     expect(empty.series[1].data.every((point) => !point.label?.show)).toBe(true)
   })
 

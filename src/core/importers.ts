@@ -1,6 +1,6 @@
 import Papa from 'papaparse'
-import readWorkbook, { type SheetData } from 'read-excel-file/browser'
-import { parquetReadObjects } from 'hyparquet'
+import { tableFromMatrix } from './tableHeaders'
+import type { SheetData } from 'read-excel-file/browser'
 import type { DataTable, DataValue } from './types'
 
 export { categoricalDemoTable, demoTable, distributionDemoTable, dumbbellDemoTable } from './demoData'
@@ -13,17 +13,6 @@ const normalize = (value: unknown): DataValue => {
   try { return JSON.stringify(value) ?? String(value) } catch { return String(value) }
 }
 
-const uniqueHeaders = (headers: unknown[]): string[] => {
-  const used = new Set<string>()
-  return headers.map((header, index) => {
-    const base = String(header ?? '').trim() || `column_${index + 1}`
-    let name = base, suffix = 2
-    while (used.has(name)) name = `${base}_${suffix++}`
-    used.add(name)
-    return name
-  })
-}
-
 function makeTable(name: string, input: Record<string, unknown>[], importWarnings: string[] = []): DataTable {
   const columns = Array.from(new Set(input.flatMap(Object.keys)))
   const rows = input.map((row) => Object.fromEntries(columns.map((column) => [column, normalize(row[column])])))
@@ -31,30 +20,41 @@ function makeTable(name: string, input: Record<string, unknown>[], importWarning
 }
 
 function sheetToTable(fileName: string, sheetName: string, data: SheetData): DataTable {
-  const [headers = [], ...values] = data
-  const columns = uniqueHeaders(headers)
-  const rows = values.map((row) => Object.fromEntries(columns.map((column, index) => {
-    const value = row[index]
-    return [column, typeof value === 'string' ? value.trim() || null : value ?? null]
-  })))
-  return makeTable(`${fileName} · ${sheetName}`, rows)
+  return tableFromMatrix(`${fileName} · ${sheetName}`, data)
 }
 
 export async function importExcelSheets(file: File): Promise<Array<{ name: string; table: DataTable }>> {
   const extension = file.name.split('.').pop()?.toLowerCase()
   if (extension !== 'xlsx') throw new Error('Для выбора листов нужен файл XLSX')
+  const { default: readWorkbook } = await import('read-excel-file/browser')
   // Empty string/formula cells can have no cached value; the reader's trim assumes a string.
   const sheets = await readWorkbook(file, { trim: false })
   return sheets.map(({ sheet, data }) => ({ name: sheet, table: sheetToTable(file.name, sheet, data) }))
+}
+
+function parseTextTable(text: string, name: string): DataTable {
+  const delimiter = ['\t', ';', ',', '|'].find((candidate) => {
+    let width = 0
+    Papa.parse<string[]>(text, { delimiter: candidate, skipEmptyLines: 'greedy', step: ({ data }, parser) => { width = data.length; parser.abort() } })
+    return width > 1
+  }) ?? '\t'
+  const parsed = Papa.parse<string[]>(text, { delimiter, skipEmptyLines: false })
+  if (parsed.errors.some((error) => error.type === 'Quotes')) throw new Error('Проверьте кавычки во вставленной таблице.')
+  while (parsed.data.length && parsed.data.at(-1)!.every((value) => !value.trim())) parsed.data.pop()
+  return { ...tableFromMatrix(name, parsed.data), importWarnings: parsed.errors.map((error) => `Строка ${(error.row ?? 0) + 1}: ${error.message}`).slice(0, 20) }
+}
+
+export function importPastedTable(text: string): DataTable {
+  const table = parseTextTable(text, 'Вставленная таблица')
+  if (!table.columns.length || !table.rows.length) throw new Error('Вставьте строку с названиями столбцов и хотя бы одну строку данных.')
+  return table
 }
 
 export async function importFile(file: File): Promise<DataTable> {
   const extension = file.name.split('.').pop()?.toLowerCase()
   if (extension === 'csv') {
     const text = await file.text()
-    const parsed = Papa.parse<Record<string, unknown>>(text, { header: true, dynamicTyping: true, skipEmptyLines: true })
-    if (parsed.errors.length && !parsed.data.length) throw new Error(parsed.errors[0].message)
-    return makeTable(file.name, parsed.data, parsed.errors.map((error) => `Строка ${(error.row ?? 0) + 1}: ${error.message}`).slice(0, 20))
+    return parseTextTable(text, file.name)
   }
   if (extension === 'xlsx' || extension === 'xls') {
     if (extension === 'xls') throw new Error('Старый формат XLS пока не поддерживается — сохраните файл как XLSX')
@@ -63,7 +63,10 @@ export async function importFile(file: File): Promise<DataTable> {
     return sheets[0].table
   }
   if (extension === 'parquet') {
-    const { compressors } = await import('hyparquet-compressors')
+    const [{ parquetReadObjects }, { compressors }] = await Promise.all([
+      import('hyparquet'),
+      import('hyparquet-compressors'),
+    ])
     const rows = await parquetReadObjects({
       file: { byteLength: file.size, slice: (start, end) => file.slice(start, end).arrayBuffer() },
       rowFormat: 'object',
@@ -84,9 +87,7 @@ export async function importGoogleSheet(url: string): Promise<DataTable> {
   if (gid) exportUrl.searchParams.set('gid', gid)
   const response = await fetch(exportUrl.toString())
   if (!response.ok) throw new Error('Таблица должна быть доступна по ссылке')
-  const parsed = Papa.parse<Record<string, unknown>>(await response.text(), { header: true, dynamicTyping: true, skipEmptyLines: true })
-  if (parsed.errors.length && !parsed.data.length) throw new Error(parsed.errors[0].message)
-  return makeTable('Google Sheets', parsed.data, parsed.errors.map((error) => `Строка ${(error.row ?? 0) + 1}: ${error.message}`).slice(0, 20))
+  return parseTextTable(await response.text(), 'Google Sheets')
 }
 
 export async function importGoogleSheets(url: string): Promise<Array<{ name: string; table: DataTable }>> {

@@ -12,7 +12,7 @@ test('setting help plays a chart demo and respects reduced motion', async ({ pag
   await page.getByRole('button', { name: /Настроить оформление/ }).click()
   const layout = page.locator('.bar-settings')
   await layout.locator('summary').click()
-  const widthField = page.getByRole('spinbutton', { name: 'Ширина группы, %', exact: true })
+  const widthField = page.getByRole('spinbutton', { name: /Ширина (группы|столбцов), %/ })
   const field = layout.locator(widthField)
   const help = layout.locator('label').filter({ has: widthField }).getByRole('button', { name: 'Показать подсказку' })
   const originalWidth = await field.inputValue()
@@ -20,7 +20,7 @@ test('setting help plays a chart demo and respects reduced motion', async ({ pag
   const video = tip.locator('video')
 
   await help.hover()
-  await expect(tip).toContainText('Меняет общую ширину столбцов')
+  await expect(tip).toContainText('Доля места, отведённого категории')
   await expect.poll(() => video.evaluate((element) => (element as HTMLVideoElement).currentTime)).toBeGreaterThan(.35)
   await expect(video).toHaveJSProperty('loop', true)
   await video.evaluate((element: HTMLVideoElement) => { element.currentTime = element.duration - .15 })
@@ -33,7 +33,7 @@ test('setting help plays a chart demo and respects reduced motion', async ({ pag
 
   await page.setViewportSize({ width: 390, height: 844 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
-  await layout.getByRole('combobox', { name: 'Сортировка категорий' }).focus()
+  await layout.locator('summary').focus()
   await page.keyboard.press('Tab')
   await expect(help).toBeFocused()
   await expect(tip.locator('img')).toBeVisible()
@@ -62,19 +62,19 @@ test('grid help previews a composition setting without changing it', async ({ pa
   await page.getByRole('button', { name: 'Вся композиция', exact: true }).click()
   await page.getByRole('tab', { name: 'Общие шкалы', exact: true }).click()
   const shared = page.locator('.multiples-shared')
-  await shared.locator('summary').click()
+  await expect(shared.locator('summary')).toHaveCount(0)
   const setting = shared.getByRole('checkbox', { name: 'Общая шкала значений', exact: true })
   const help = shared.locator('label').filter({
     has: page.getByRole('checkbox', { name: 'Общая шкала значений', exact: true }),
   }).getByRole('button', { name: 'Показать подсказку' })
-  await expect(setting).not.toBeChecked()
+  const wasChecked = await setting.isChecked()
   await help.hover()
   const tip = page.getByRole('tooltip')
   await expect(tip).toContainText('общий диапазон')
   await expect(tip.locator('video')).toHaveAttribute('src', /multiples-value-scale\.webm$/)
   await page.keyboard.press('Escape')
   await expect(tip).toHaveCount(0)
-  await expect(setting).not.toBeChecked()
+  await expect(setting).toBeChecked({ checked: wasChecked })
 })
 
 test('violin and canvas theme show their own demo clips', async ({ page }) => {
@@ -99,12 +99,12 @@ test('violin and canvas theme show their own demo clips', async ({ page }) => {
 
   await page.getByRole('tab', { name: 'Холст', exact: true }).click()
   await page.locator('.canvas-settings summary').click()
-  const theme = page.getByRole('checkbox', { name: 'Тёмная тема холста', exact: true })
-  const themeHelp = page.locator('label').filter({ has: theme }).getByRole('button', { name: 'Показать подсказку' })
+  const theme = page.getByRole('button', { name: 'Тёмная тема холста', exact: true })
+  const themeHelp = page.locator('.canvas-theme-row').getByRole('button', { name: 'Показать подсказку' })
   await themeHelp.hover()
   await expect(tip).toContainText('Меняет фон холста')
   await expect(tip.locator('video')).toHaveAttribute('src', /canvas-theme\.webm$/)
-  await expect(theme).not.toBeChecked()
+  await expect(theme).toHaveAttribute('aria-pressed', 'false')
 })
 
 test('number affixes have demo clips and simple grid controls have no help icon', async ({ page }) => {
@@ -120,7 +120,9 @@ test('number affixes have demo clips and simple grid controls have no help icon'
   await page.getByRole('tab', { name: 'Оси и шкалы', exact: true }).click()
   const grid = page.locator('.grid-settings')
   await grid.locator('summary').click()
-  await expect(grid.getByRole('button', { name: 'Показать подсказку' })).toHaveCount(0)
+  const gridToggles = grid.locator('.settings-checkbox').filter({ hasText: /^(Горизонтальные|Вертикальные) линии$/ })
+  await expect(gridToggles).toHaveCount(2)
+  await expect(gridToggles.getByRole('button', { name: 'Показать подсказку' })).toHaveCount(0)
   const affixes = page.locator('.number-affix-settings')
   await affixes.locator('summary').click()
   const tip = page.getByRole('tooltip')

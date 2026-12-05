@@ -17,6 +17,16 @@ function rgba(color: string): number[] | undefined {
   return rgb ? [Number(rgb[1]), Number(rgb[2]), Number(rgb[3]), Number(rgb[4] ?? 1)] : undefined
 }
 
+export function interpolateColor(from: string, to: string, amount: number) {
+  if (amount <= 0) return from
+  if (amount >= 1) return to
+  const left = rgba(from), right = rgba(to)
+  if (!left || !right) return mixHexColors(from, to, amount)
+  const [r, g, b, a] = left.map((value, index) => value + (right[index] - value) * amount)
+  const rgb = [r, g, b].map(Math.round)
+  return a < 1 ? `rgba(${rgb.join(',')},${a})` : `#${rgb.map((channel) => channel.toString(16).padStart(2, '0')).join('')}`
+}
+
 export function softenColor(color: string, background = '#ffffff', strength = 1) {
   const fill = rgba(color)
   if (!fill) return color

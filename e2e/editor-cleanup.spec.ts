@@ -20,7 +20,8 @@ test('obsolete switches are removed and bar fill appears only once in its inspec
   await page.getByRole('tab', { name: 'Холст', exact: true }).click()
   await expect(page.getByRole('checkbox', { name: 'Вписывать холст в рабочую область', exact: true })).toHaveCount(0)
   await page.getByRole('tab', { name: 'Столбцы', exact: true }).click()
-  const appearance = page.locator('.bar-appearance-settings')
+  const appearance = page.locator('.bar-settings')
+  await expect(appearance.locator('summary')).toHaveText('Для всех столбцов')
   await open(appearance)
   await appearance.getByText('Рамка столбцов', { exact: true }).click()
   await appearance.getByRole('spinbutton', { name: 'Толщина рамки, px', exact: true }).fill('3')
@@ -30,7 +31,9 @@ test('obsolete switches are removed and bar fill appears only once in its inspec
   const editor = page.locator('.series-editor')
   await expect(editor.getByText('Цвет всего ряда', { exact: true })).toHaveCount(0)
   await expect(editor.locator('.bar-selection-fields')).toHaveCount(1)
-  await expect(editor).toContainText('Заливка')
+  await expect(editor.getByRole('spinbutton', { name: 'Ширина, %', exact: true })).toHaveCount(0)
+  await expect(editor.getByRole('spinbutton', { name: 'Непрозрачность заливки, %', exact: true })).toBeVisible()
+  await expect(editor.getByRole('spinbutton', { name: 'Толщина рамки, px', exact: true })).toHaveValue('3')
 })
 
 test('the full series block can be dragged and bottom list entries stay at the stack base', async ({ page }) => {
@@ -58,7 +61,7 @@ test('the full series block can be dragged and bottom list entries stay at the s
 
 test('scatter labels have one section and use the actual scatter visibility flag', async ({ page }) => {
   await csv(page, 'Точечный')
-  await expect(page.locator('.scatter-settings').getByText('Подписи точек', { exact: true })).toHaveCount(0)
+  await expect(page.locator('.series-settings').getByText('Подписи точек', { exact: true })).toHaveCount(0)
   const labels = page.locator('.value-label-settings')
   await open(labels)
   await labels.getByText('Показывать подписи значений', { exact: true }).click()
@@ -70,7 +73,7 @@ test('canvas interaction chrome follows custom dark backgrounds', async ({ page 
   await csv(page, 'Линия')
   await page.getByRole('tab', { name: 'Холст', exact: true }).click()
   await open(page.locator('.canvas-settings'))
-  await page.getByText('Тёмная тема холста', { exact: true }).click()
+  await page.getByRole('button', { name: 'Тёмная тема холста', exact: true }).click()
   const canvas = page.locator('.chart-canvas-shell')
   await expect.poll(() => canvas.evaluate((element) => getComputedStyle(element).getPropertyValue('--canvas-ui-ink').trim())).toBe('#ffffff')
   await canvas.locator('svg text').filter({ hasText: /^Заголовок графика$/ }).click()

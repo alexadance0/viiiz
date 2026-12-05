@@ -20,5 +20,5 @@ export const slopeConfig = (overrides: Partial<ChartConfig> = {}): ChartConfig =
   showTitle: false, showSubtitle: false, showNote: false, showSource: false,
   xField: 'period', yField: 'actual', yFields: ['actual', 'plan', 'risk'], seriesField: '',
   showXAxisTitle: false, showYAxisTitle: false, slopeShowValues: true,
-  slopeShowSeriesNames: true, slopeShowYAxis: false, ...overrides,
+  slopeShowSeriesNames: true, ...overrides,
 })

@@ -16,21 +16,27 @@
 .transform-description{margin:8px 0 22px;color:#56525f;font-size:12px;text-wrap:pretty}
 .transform-input{display:flex;flex-direction:column;gap:7px;margin-top:16px;font-size:12px;font-weight:600}
 .transform-input>input,.transform-input>select,.transform-measures select{width:100%;min-height:40px;min-width:0;padding:8px 10px;background:white;color:var(--ink);border:1px solid var(--line);border-radius:0;font:400 12px/1.4 'Wix Madefor Text',sans-serif}
-.data-transform-dialog input[type=checkbox],.data-transform-dialog input[type=radio]{width:16px;height:16px;flex-shrink:0;accent-color:var(--ink);margin:2px 0 0}
+.data-transform-dialog select {
+  appearance: none;
+  background-image: var(--editor-select-icon);
+  background-position: right 12px center;
+  background-repeat: no-repeat;
+  background-size: 16px;
+  padding-right: 36px;
+}
+.data-transform-dialog input[type=radio]{width:16px;height:16px;flex-shrink:0;accent-color:var(--ink);margin:2px 0 0}
 .data-transform-dialog button:focus-visible,.data-transform-dialog input:focus-visible,.data-transform-dialog select:focus-visible,.data-transform-dialog summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .data-transform-dialog :disabled{opacity:.5;cursor:not-allowed}
 .transform-context{margin:8px 0 0;color:#56525f;font-size:11px;line-height:1.6;text-wrap:pretty}
 .data-transform-dialog fieldset{border:0;padding:0;margin:22px 0 0;min-width:0}
 .data-transform-dialog legend{font-size:12px;font-weight:600;margin-bottom:10px;padding:0}
 .transform-measures>div{display:grid;grid-template-columns:minmax(0,1fr) 116px;align-items:center;gap:12px;padding:8px 0;border-bottom:1px solid var(--line)}
-.transform-measures label,.transform-checks label,.transform-radio{display:flex;gap:9px;align-items:start;font-size:12px;line-height:1.5}
-.transform-measures label span{overflow-wrap:anywhere}
-.transform-checks label+.transform-checks label,.transform-checks label+label,.transform-radio+.transform-radio{margin-top:10px}
-.transform-checks p,.transform-output p,.transform-additional p{margin:10px 0 0;color:#56525f;font-size:11px;line-height:1.6}
+.transform-radio{display:flex;gap:9px;align-items:start;font-size:12px;line-height:1.5}
+.data-transform-dialog .settings-checkbox .checkbox__content{gap:10px;min-height:32px;font-size:12px;line-height:1.45;overflow-wrap:anywhere}
+.data-transform-dialog .settings-checkbox:not([data-selected=true]) .checkbox__control{border-color:var(--chart-axis)}
+.transform-radio+.transform-radio{margin-top:10px}
+.transform-checks p,.transform-output p{margin:10px 0 0;color:#56525f;font-size:11px;line-height:1.6}
 .transform-grouping,.transform-output{padding-top:18px!important;border-top:1px solid var(--line)!important}
-.transform-additional{margin-top:20px;border-top:1px solid var(--line);padding-top:12px}
-.transform-additional summary{font-weight:600;font-size:12px;cursor:pointer}
-.transform-additional>div{padding-top:12px}
 .transform-methods label{display:flex;gap:10px;padding:12px 0;border-bottom:1px solid var(--line);cursor:pointer}
 .transform-methods label strong,.transform-methods label small{display:block}
 .transform-methods label strong{font-size:12px;font-weight:500}
@@ -43,12 +49,14 @@
 .transform-preview-empty{display:flex;flex-direction:column;align-items:start;justify-content:center;min-height:270px;max-width:45ch}
 .transform-preview-empty p{font-size:14px;line-height:1.6;margin:12px 0}
 .transform-preview-empty small{font-size:12px;color:#56525f}
-.transform-chart{margin:20px 0;padding:14px 16px;background:white;border:1px solid var(--line)}
+.transform-chart{--transform-before:var(--ink);--transform-after:var(--red);margin:20px 0;padding:14px 16px;background:white;border:1px solid var(--line)}
 .transform-chart figcaption{font-size:11px;line-height:1.5;margin-bottom:14px;overflow-wrap:anywhere}
-.transform-chart figcaption>span{display:flex;align-items:center;gap:5px;margin-top:6px;color:#56525f}
-.transform-chart i{display:inline-block;width:14px;border-top:2px solid var(--ink)}
-.transform-chart i.before{border-top-style:dashed;border-color:#777580}
-.transform-chart svg{width:100%;height:170px;display:block;overflow:visible}
+.transform-chart-group{display:block;margin-top:2px;color:var(--chart-axis)}
+.transform-chart-legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin-top:6px;color:var(--chart-axis)}
+.transform-chart-legend span{display:inline-flex;align-items:center;gap:5px}
+.transform-chart i{width:14px;border-top:2px solid var(--transform-after)}
+.transform-chart i.before{border-color:var(--transform-before)}
+.transform-chart svg{width:100%;height:auto;max-height:clamp(210px,36dvh,280px);display:block}
 .transform-chart text{font:11px 'Wix Madefor Text',sans-serif;fill:#56525f}
 .transform-preview-table{overflow:auto;max-width:100%;border:1px solid var(--line);background:white}
 .transform-preview-table table{width:100%;border-collapse:collapse;font-size:12px}
@@ -67,7 +75,7 @@
 .transform-mobile-navigation{display:none}
 @media(max-width:720px){.transform-operations{display:none}.transform-mobile-navigation{display:block;padding:0 16px;border-bottom:1px solid var(--line);flex-shrink:0}.transform-mobile-navigation .transform-input{margin-top:0}.transform-mobile-navigation>div{display:flex;gap:18px;margin-top:8px}.transform-mobile-navigation button{padding:10px 0;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--ink);font:500 12px 'Wix Madefor Text',sans-serif}.transform-mobile-navigation button[aria-pressed=true]{border-bottom-color:var(--ink);font-weight:700}.data-transform-body .transform-preview{display:none}.data-transform-body.mobile-preview .transform-preview{display:block}.data-transform-body.mobile-preview .transform-controls{display:none}}
 
-@media(max-width:720px){.transform-chart svg{height:auto}.transform-chart text{font-size:18px}}
+@media(max-width:720px){.transform-chart text{font-size:18px}}
 .transform-input>textarea{width:100%;min-width:0;resize:vertical;min-height:92px;padding:10px;border:1px solid var(--line);background:white;color:var(--ink);font:400 13px/1.6 'Wix Madefor Text',sans-serif;border-radius:0}
 .data-transform-dialog textarea:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 .table-filter-rule{position:relative;padding-bottom:18px!important;border-bottom:1px solid var(--line)!important}
@@ -80,8 +88,6 @@
 .filter-category-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:10px 0;font-size:11px}
 .filter-category-actions button{padding:0;border:0;background:none;color:var(--ink);font:500 11px 'Wix Madefor Text',sans-serif;text-decoration:underline;text-underline-offset:3px}
 .filter-category-list{max-height:180px;overflow:auto;border:1px solid var(--line);padding:4px 10px}
-.filter-category-list label{display:flex;gap:8px;align-items:start;padding:6px 0;font-size:12px;overflow-wrap:anywhere}
-.filter-category-list label span{min-width:0}
 .filter-category-list p{font-size:12px;color:#56525f;margin:8px 0}
 .formula-columns button{margin:0 6px 6px 0;padding:6px 9px;border:1px solid var(--line);background:white;color:var(--ink);font:400 12px 'Wix Madefor Text',sans-serif;max-width:100%;overflow-wrap:anywhere;text-align:left}
 .formula-columns button:hover{border-color:var(--ink);background:var(--selected)}

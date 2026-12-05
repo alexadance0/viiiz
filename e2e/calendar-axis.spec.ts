@@ -37,6 +37,37 @@ for (const kind of ['lollipop', 'horizontal-lollipop', 'dumbbell', 'dot-plot', '
   for (const year of years) expect(svg).toContain(`>${year}</text>`)
 })
 
+test('stack totals stay centered on dated bars in either orientation', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/src/main.tsx', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
+  await page.goto('/editor')
+  const canvas = page.locator('#chart-audit-host .chart-canvas-shell')
+  for (const kind of ['stacked-bar', 'horizontal-stacked-bar'] as const) {
+    const horizontal = kind === 'horizontal-stacked-bar'
+    const expected = await page.evaluate(async ({ kind, horizontal }) => {
+      await import('/src/index.css')
+      await import('/src/App.css')
+      const { renderConfig } = await import('/src/test-fixtures/chartAudit.browser.tsx')
+      const rows = Array.from({ length: 12 }, (_, index) => ({ date: new Date(2024, 0, 1 + index * 7 + index % 3), a: 101 + index * 4, b: 23 }))
+      renderConfig(kind, { xField: 'date', yField: 'a', yFields: ['a', 'b'], barOrientation: horizontal ? 'horizontal' : 'vertical', aggregation: 'none', showValues: false, showStackTotals: true, showYAxisLabels: false, showLegend: false, palette: ['#1923e3', '#36a476'] }, { name: 'Stack totals', columns: ['date', 'a', 'b'], rows })
+      return rows.map(({ a, b }) => String(a + b))
+    }, { kind, horizontal })
+    await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+    const positions = await canvas.locator('svg').evaluate((svg, { expected, horizontal }) => {
+      const center = (node: Element) => {
+        const box = node.getBoundingClientRect()
+        return horizontal ? box.y + box.height / 2 : box.x + box.width / 2
+      }
+      const bars = [...svg.querySelectorAll('path[fill="#36a476" i]')].map(center).sort((a, b) => a - b)
+      const labels = [...svg.querySelectorAll('text')].filter((text) => expected.includes(text.textContent ?? '')).map(center).sort((a, b) => a - b)
+      return { bars, labels }
+    }, { expected, horizontal })
+    expect(positions.bars, kind).toHaveLength(expected.length)
+    expect(positions.labels, kind).toHaveLength(expected.length)
+    for (const [index, center] of positions.bars.entries()) expect(Math.abs(center - positions.labels[index]), kind).toBeLessThan(1)
+  }
+})
+
 test('calendar bars retain custom borders, absorbed values and stacks', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.route('**/src/main.tsx', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
@@ -168,7 +199,8 @@ for (const example of [
   await page.getByRole('button', { name: /Выбрать график/ }).click()
   await page.getByRole('button', { name: 'Календарная теплокарта', exact: true }).click()
   const layout = page.getByRole('combobox', { name: 'Раскладка календаря', exact: true })
-  await expect(layout).toHaveValue('weeks')
+  await expect(layout).toHaveCount(0)
+  await page.getByRole('button', { name: /Настроить оформление/ }).click()
   await layout.selectOption(example.layout)
   const canvas = page.locator('.canvas-paper .chart-canvas-shell')
   await expect(canvas).toHaveAttribute('data-render-status', 'settled')
@@ -180,7 +212,21 @@ for (const example of [
     await expect(text.getByText(label, { exact: true })).toBeVisible()
   }
   await expect(text.getByText('пн', { exact: true })).toHaveCount(0)
-  await page.getByRole('button', { name: /Настроить оформление/ }).click()
+  const settings = page.locator('.visual-settings[data-chart-kind="calendar-heatmap"]')
+  const summaries = settings.locator(':scope > details > summary')
+  await expect(summaries).toHaveText(['Календарь', 'Цветовая шкала', 'Подписи'])
+  await expect(layout).toBeVisible()
+  await expect(layout).toHaveValue(example.layout)
+  const scaleSettings = settings.locator('.color-scale-settings')
+  const missing = scaleSettings.getByRole('group', { name: 'Пропуски' })
+  await expect(missing).toBeHidden()
+  await scaleSettings.locator('summary').click()
+  await expect(missing).toBeVisible()
+  const labelsSettings = page.locator('.value-label-settings')
+  await labelsSettings.locator('summary').click()
+  await expect(labelsSettings.getByRole('checkbox', { name: 'Подписи месяцев' })).toBeChecked()
+  await expect(labelsSettings.getByRole('checkbox', { name: example.layout === 'month-years' ? 'Подписи годов' : 'Подписи дней месяца' })).toBeChecked()
+  await page.locator('.heatmap-layout-settings > summary').click()
   await expect(layout).toHaveValue(example.layout)
   await page.locator('.export-menu > summary').click()
   const download = page.waitForEvent('download')
@@ -189,5 +235,6 @@ for (const example of [
   for (const label of example.labels) expect(svg).toContain(`>${label}</text>`)
   await expect(page.locator('.project-name')).toContainText('Сохранено в браузере')
   await page.reload()
+  await expect(layout).toBeVisible()
   await expect(layout).toHaveValue(example.layout)
 })

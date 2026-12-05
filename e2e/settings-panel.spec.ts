@@ -30,11 +30,19 @@ test('inspector navigation never covers its heading and every last control is re
   await expect.poll(() => panel.evaluate(element => element.scrollHeight - element.clientHeight - element.scrollTop)).toBeLessThan(2)
   const reset = panel.locator('.series-editor .reset-element').last()
   await expect(reset).toBeInViewport()
-  expect(['rgb(85, 81, 94)', 'rgb(32, 32, 39)']).toContain(await reset.evaluate(element => getComputedStyle(element).color))
+  await expect(reset).toHaveCSS('font-size', '12px')
+  await expect(reset).toHaveCSS('font-weight', '600')
+  await expect(reset).toHaveCSS('line-height', '16.8px')
+  const resetColor = await reset.evaluate(element => getComputedStyle(element).color)
+  await expect(reset).toHaveCSS('border-top-color', resetColor)
+  await expect(reset).toHaveCSS('border-top-width', '1px')
+  await expect(reset).toHaveCSS('text-decoration-line', 'none')
   await panel.screenshot({ path: '/tmp/viiiz-settings-bottom-final.png' })
   await panel.evaluate(element => { element.scrollTop = 0 })
   await expect(panel.locator('.panel-title h2')).toHaveCSS('font-size', '18px')
-  await expect(panel.locator('.series-editor>header strong')).toHaveCSS('font-size', '14px')
+  const expandedRow = panel.locator('.series-name-button[aria-expanded="true"]')
+  await expect(expandedRow).toHaveCSS('font-size', '12px')
+  await expect(expandedRow).toHaveCSS('font-weight', '600')
   await expect(panel.getByRole('group', { name: 'Столбцы', exact: true }).locator('label').first()).toHaveCSS('font-size', '12px')
   await page.screenshot({ path: '/tmp/viiiz-settings-refresh-final.png', fullPage: true })
 })
@@ -94,7 +102,10 @@ test('a narrow inspector stays inside the viewport and scrolls to the bottom', a
   await panel.scrollIntoViewIfNeeded()
   await panel.getByRole('tab', { name: 'Текст', exact: true }).click()
   await panel.locator('.heading-settings>summary').click()
-  await panel.locator('.heading-settings .text-style-editor>summary').first().click()
+  const textStyle = panel.locator('.heading-settings .text-style-editor>summary').first()
+  await expect(textStyle).toHaveCSS('border-top-width', '1px')
+  await expect(textStyle.locator('.text-style-chevron')).toBeVisible()
+  await textStyle.click()
   await panel.evaluate(element => { element.scrollTop = element.scrollHeight })
   const dimensions = await panel.evaluate(element => ({ overflow: element.scrollWidth - element.clientWidth, remaining: element.scrollHeight - element.clientHeight - element.scrollTop, width: element.getBoundingClientRect().width }))
   expect(dimensions.overflow).toBeLessThan(2)
@@ -106,13 +117,16 @@ test('a narrow inspector stays inside the viewport and scrolls to the bottom', a
 test('every category uses the same hierarchy and can reach its final controls', async ({ page }) => {
   await openEditor(page)
   const panel = page.locator('.settings-panel')
-  for (const [category, section] of [['Столбцы', 'Компоновка столбцов'], ['Оси и шкалы', 'Положение и подписи'], ['Текст', 'Заголовок и подзаголовок'], ['Холст', 'Размер и фон'], ['Аннотации и акценты', '']] as const) {
+  for (const [category, section] of [['Столбцы', 'Для всех столбцов'], ['Оси и шкалы', 'Положение и подписи'], ['Текст', 'Заголовок и подзаголовок'], ['Холст', 'Размер и фон'], ['Аннотации и акценты', '']] as const) {
     await panel.getByRole('tab', { name: category, exact: true }).click()
     if (section) {
       const summary = panel.locator('.settings-group>summary').filter({ hasText: new RegExp(`^${section}$`) }).first()
       if (await summary.count() && !await summary.evaluate(element => (element.parentElement as HTMLDetailsElement).open)) await summary.click()
     } else {
-      await panel.getByRole('button', { name: 'Текст', exact: true }).click()
+      const textTool = panel.getByRole('button', { name: 'Текст', exact: true })
+      await expect(textTool).toHaveCSS('font-size', '12px')
+      await expect(textTool).toHaveCSS('font-weight', '500')
+      await textTool.click()
       await panel.getByRole('button', { name: 'Добавить в центр', exact: true }).click()
       await expect(panel.getByRole('region', { name: 'Свойства аннотации' })).toBeVisible()
     }
@@ -122,6 +136,57 @@ test('every category uses the same hierarchy and can reach its final controls', 
     await expect(panel.locator('.settings-category-title')).toHaveCSS('font-size', '14px')
     await panel.screenshot({ path: `/tmp/viiiz-settings-${category.replaceAll(' ', '-')}-v3.png` })
   }
+})
+
+test('spacing diagram keeps large inputs and highlights a side gap on a narrow screen', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  await openEditor(page)
+  const panel = page.locator('.settings-panel')
+  const legend = panel.locator('.legend-settings')
+  await legend.locator(':scope > summary').click()
+  await legend.getByRole('tab', { name: 'Обычная', exact: true }).click()
+  await legend.getByRole('combobox', { name: 'Расположение' }).selectOption('right')
+  await panel.getByRole('tab', { name: 'Холст', exact: true }).click()
+  await panel.locator('.spacing-settings > summary').click()
+  const map = panel.locator('.spacing-map')
+  const gap = map.getByRole('spinbutton', { name: 'График → легенда', exact: true })
+  await expect(gap).toHaveCSS('height', '40px')
+  await gap.click()
+  const sideGap = map.locator('.spacing-plot-row > .spacing-control')
+  await expect(sideGap).toHaveCSS('box-shadow', /inset/)
+  await gap.fill('37')
+  await expect(page.locator('.canvas-spacing-value')).toHaveText('37 px')
+  await expect(page.locator('.canvas-spacing-band')).toHaveCSS('width', '37px')
+  expect(await panel.evaluate(node => node.scrollWidth - node.clientWidth)).toBeLessThan(2)
+})
+
+test('axis stroke options work by keyboard and keep width and color on one row', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 844 })
+  await openEditor(page)
+  await page.getByRole('tab', { name: 'Оси и шкалы', exact: true }).click()
+  const fields = page.locator('.axis-line-settings')
+  await fields.locator(':scope > summary').click()
+  const picker = fields.getByRole('group', { name: 'Тип линий осей' })
+  const solid = picker.getByRole('radio', { name: 'Сплошная' })
+  await expect(solid).toBeChecked()
+  await solid.focus()
+  await solid.press('ArrowRight')
+  await expect(picker.getByRole('radio', { name: 'Пунктирная' })).toBeChecked()
+  await expect(page.locator('.chart-canvas-shell svg path[stroke="#55515e"][stroke-dasharray]')).not.toHaveCount(0)
+  await picker.getByRole('radio', { name: 'Точечная' }).check()
+  await expect(picker.getByRole('radio', { name: 'Точечная' })).toBeChecked()
+  const [lastAxisToggle, stroke, width, color, firstTickToggle] = await Promise.all([
+    fields.getByText('Линия оси Y', { exact: true }).boundingBox(),
+    picker.boundingBox(),
+    fields.getByRole('spinbutton', { name: 'Толщина осей, px' }).boundingBox(),
+    fields.locator('.stroke-style-row .hero-color-control').boundingBox(),
+    fields.getByText('Засечки на оси X', { exact: true }).boundingBox(),
+  ])
+  expect(stroke!.y).toBeGreaterThan(lastAxisToggle!.y + lastAxisToggle!.height)
+  expect(firstTickToggle!.y).toBeGreaterThan(width!.y + width!.height)
+  expect(color!.x).toBeGreaterThan(width!.x + width!.width)
+  expect(Math.abs((width!.y + width!.height) - (color!.y + color!.height))).toBeLessThan(2)
+  expect(await fields.evaluate((node) => node.scrollWidth - node.clientWidth)).toBeLessThan(2)
 })
 
 test('search focuses the exact value beside an opacity slider', async ({ page }) => {

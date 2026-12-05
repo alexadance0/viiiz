@@ -88,7 +88,11 @@ export function fillTimeGaps(table: DataTable, types: Record<string, ColumnType>
   output.push(...undated)
   const observationFlags: DataTable['observationFlags'] = {}
   const imputedCells: NonNullable<DataTable['imputedCells']> = {}
+  const cellEdits: NonNullable<DataTable['cellEdits']> = {}
   output.forEach((record, newIndex) => {
+    if (record.oldIndex != null) for (const [column, cells] of Object.entries(table.cellEdits ?? {})) {
+      if (cells[record.oldIndex]) (cellEdits[column] ??= {})[newIndex] = cells[record.oldIndex]
+    }
     if (record.oldIndex != null) for (const [column, flags] of Object.entries(table.observationFlags ?? {})) {
       if (flags[record.oldIndex]) (observationFlags[column] ??= {})[newIndex] = flags[record.oldIndex]
     }
@@ -97,7 +101,7 @@ export function fillTimeGaps(table: DataTable, types: Record<string, ColumnType>
     }
     if (record.filled || record.generated) (imputedCells[options.valueColumn] ??= {})[newIndex] = { method: options.method, generatedPeriod: !!record.generated }
   })
-  return { table: { ...table, rows: output.map((item) => item.row), rawRows: output.map((item) => item.raw), observationFlags, imputedCells }, inserted, filled }
+  return { table: { ...table, rows: output.map((item) => item.row), rawRows: output.map((item) => item.raw), observationFlags, imputedCells, cellEdits }, inserted, filled }
 }
 
 function centeredMovingAverage(values: Array<number | null>, window: number): Array<number | null> {

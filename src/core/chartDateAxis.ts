@@ -47,7 +47,11 @@ const dateBounds = (dates: Date[], table: DataTable, config: ChartConfig) => {
     else if (frequency === 'quarterly') start.setMonth(Math.floor(start.getMonth() / 3) * 3, 1)
     else if (frequency === 'monthly') start.setDate(1)
   }
-  return { min: requestedMin ?? +start, max: requestedMax ?? dates.reduce((max, date) => Math.max(max, +date), -Infinity) }
+  const end = dates.reduce((max, date) => Math.max(max, +date), -Infinity)
+  const span = Math.max(86400000, end - +start)
+  const min = requestedMin ?? (requestedMax != null && requestedMax < +start ? requestedMax - span : +start)
+  const max = requestedMax ?? (requestedMin != null && requestedMin > end ? requestedMin + span : end)
+  return { min, max }
 }
 
 export const stackedContextFormat = (format?: ChartConfig['dateLabelFormat']) =>
@@ -200,7 +204,7 @@ export const planDateAxisTicks = (categories: DataValue[], table: DataTable, con
   }
   if (min === max && !tickDates.length) tickDates.push(start)
   const labels = moveDateContextToVisibleLabels(tickDates.map((day, index) => formatDateLabel(day, table.timeProfiles?.[config.xField], format, true, index)), tickDates, format, () => true)
-  return { min, max, frequency, ticks: tickDates.map((day, index) => ({ value: +day, label: config.categoryLabelOverrides?.x?.[day.toISOString()] ?? labels[index] })) }
+  return { min, max, frequency, step: { unit, count }, ticks: tickDates.map((day, index) => ({ value: +day, label: config.categoryLabelOverrides?.x?.[day.toISOString()] ?? labels[index] })) }
 }
 
 export type CalendarAxis = NonNullable<ReturnType<typeof planDateAxisTicks>>
@@ -232,6 +236,7 @@ export const planCategoryDateLabels = (
   categories: DataValue[],
   table: DataTable,
   config: ChartConfig,
+  { labelEveryDate = false }: { labelEveryDate?: boolean } = {},
 ) => {
   const firstNumericIndex = categories.findIndex((value) => typeof value === 'number')
   const lastNumericIndex = categories.findLastIndex((value) => typeof value === 'number')
@@ -249,6 +254,9 @@ export const planCategoryDateLabels = (
   let previousContextIsoYear: number | undefined
   let displayedIndex = 0
   return categories.map((value, index) => {
+    if (labelEveryDate && value instanceof Date) {
+      return formatDateLabel(value, table.timeProfiles?.[config.xField], format, true, displayedIndex++)
+    }
     if (unit && value instanceof Date) {
       if (validAnchor && value.getTime() < validAnchor.getTime()) return ''
       const bucket = calendarBucket(value, unit)

@@ -6,24 +6,24 @@ import type { ChartConfig, ChartKind, DataTable } from '../../../core/types'
 import { ChartTypeIcon } from './ChartTypeIcon'
 
 const categories = [
-  { id: 'composition', label: 'Состав', hint: 'Показать доли от целого', accent: '#e56b45' },
+  { id: 'trend', label: 'Динамика', hint: 'Изменения во времени', accent: '#36a476' },
   { id: 'comparison', label: 'Сравнение', hint: 'Сопоставить значения', accent: '#1923e3' },
   { id: 'bar-horizontal', label: 'Линейчатые', hint: 'Сравнить категории по горизонтали', accent: '#18aeda' },
   { id: 'point-comparison', label: 'Точки и изменения', hint: 'Сравнить значения и переходы между состояниями', accent: '#1923e3' },
-  { id: 'trend', label: 'Динамика', hint: 'Изменения во времени', accent: '#36a476' },
   { id: 'dual-axis', label: 'Двойные оси', hint: 'Сочетать показатели на двух шкалах', accent: '#1677a6' },
   { id: 'smoothing', label: 'Сглаживание', hint: 'Отделить тренд от колебаний', accent: '#e4a52c' },
   { id: 'area', label: 'Области', hint: 'Показать объём и структуру', accent: '#e033ab' },
+  { id: 'composition', label: 'Состав', hint: 'Показать доли от целого', accent: '#e56b45' },
   { id: 'relationship', label: 'Связи', hint: 'Найти зависимости', accent: '#4568e1' },
   { id: 'distribution', label: 'Распределения', hint: 'Показать форму и разброс данных', accent: '#db5a5a' },
   { id: 'heatmap', label: 'Тепловые карты', hint: 'Показать интенсивность цветом', accent: '#e4a52c' },
   { id: 'geography', label: 'Карты', hint: 'Сравнить территории по цвету', accent: '#1923e3' },
-  { id: 'hierarchy', label: 'Иерархия', hint: 'Показать категории и подкатегории площадью', accent: '#36a476' },
 ] as const
 
 const descriptions: Record<ChartKind, string> = {
   'dual-axis': 'Сопоставить показатели с разными единицами на двух шкалах',
   marimekko: 'Показать размер групп шириной, а их состав — высотой сегментов',
+  'marimekko-absolute': 'Задать ширину групп отдельным показателем и показать исходные значения сегментов',
   'map-russia': 'Регионы России, включая заявленные новые регионы',
   'map-usa': '50 штатов и округ Колумбия',
   'map-europe': 'Сравнить страны Европы',
@@ -91,14 +91,16 @@ interface Props {
   config: ChartConfig
   onChange: Dispatch<SetStateAction<ChartConfig>>
   onToggleField(field: string): void
+  sourceSelection?: boolean
+  onAddSource?(): void
   onChooseChart(kind: ChartKind): void
 }
 
-export function ChartTypePicker({ header, table, numericColumns, config, onChange, onToggleField, onChooseChart }: Props) {
+export function ChartTypePicker({ header, table, numericColumns, config, onChange, onToggleField, onChooseChart, onAddSource, sourceSelection }: Props) {
   return <aside className="chart-picker">
     {header}
     <div className="panel-title"><h2>Тип графика</h2><p>Выберите способ показать данные</p></div>
-    <ChartDataMapping table={table} numericColumns={numericColumns} config={config} onChange={onChange} onToggleField={onToggleField}/>
+    <ChartDataMapping sourceSelection={sourceSelection} table={table} numericColumns={numericColumns} config={config} onChange={onChange} onToggleField={onToggleField} onAddSource={onAddSource}/>
     {categories.map((category) => {
       const headingId = `chart-category-${category.id}`
       return <section className="chart-category" aria-labelledby={headingId} style={{ '--category-accent': category.accent } as CSSProperties} key={category.id}>

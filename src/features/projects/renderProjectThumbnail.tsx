@@ -3,9 +3,11 @@ import { ChartCanvas, type ChartCanvasHandle } from '../../components/ChartCanva
 import { createChartThumbnail } from '../chart-export/chartExport'
 import { MultiplesCanvas } from '../editor/ui/MultiplesCanvas'
 import type { EditorProject } from './project'
+import { tableForSelection } from '../../core/dataSelection'
 
-export async function renderProjectThumbnail({ table, config, multiplesMode }: EditorProject, signal: AbortSignal) {
+export async function renderProjectThumbnail({ table: source, dataSelection, config, multiplesMode }: EditorProject, signal: AbortSignal) {
   signal.throwIfAborted()
+  const table = tableForSelection(source, dataSelection)
   const grid = multiplesMode ? config.multiples : undefined
   const panelCount = grid ? grid.panels.filter(Boolean).length : 1
   if (!panelCount) return undefined

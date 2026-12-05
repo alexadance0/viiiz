@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { lineAreaFixtures } from '../../../test-fixtures/charts/lineArea'
 import { indexedTrendConfig, indexedTrendTable, seasonalTrendConfig, seasonalTrendTable } from '../../../test-fixtures/charts/specializedTrends'
 import { SEASONAL_OTHERS_LEGEND_ITEM_ID } from '../../../core/legend'
+import type { ChartConfig, LineColorDistribution } from '../../../core/types'
 import { resolveNativeCartesianScene } from '../bar/layout'
 import { compileNativeLineScene, NATIVE_LINE_KINDS } from './compiler'
 import { compileNativeAreaScene, NATIVE_AREA_KINDS } from '../area/compiler'
@@ -15,6 +16,83 @@ const specialized = (kind: 'indexed-line' | 'seasonal-line') => {
 const seasonalThreeYearTable = { ...seasonalTrendTable, rows: [{ date: new Date(2022, 0, 1), value: 8 }, { date: new Date(2022, 1, 1), value: 12 }, ...seasonalTrendTable.rows] }
 
 describe('native line and area compilers', () => {
+  it('colors the same line by Y or a separately aggregated metric without changing geometry', () => {
+    const table = { name: 'measures', columns: ['month', 'y', 'metric'], rows: [
+      { month: 'A', y: 8, metric: 0 }, { month: 'A', y: 12, metric: 10 },
+      { month: 'B', y: 2, metric: 25 }, { month: 'C', y: 7, metric: null },
+    ] }
+    const config: ChartConfig = {
+      ...indexedTrendConfig, kind: 'spline', xField: 'month', yField: 'y', yFields: ['y'], aggregation: 'average',
+      colorEncoding: { mode: 'bins', thresholds: [10, 20], binColors: ['#0000ff', '#808080', '#ff0000'], missingColor: '#111111' },
+    }
+    const compile = (field?: string) => compileNativeLineScene(table, { ...config, colorEncoding: { ...config.colorEncoding!, field } })
+    const own = compile(), separate = compile('metric')
+    const line = separate.plot.series[0]
+    expect(own.plot.series[0].colorChannel).toBe('y')
+    expect(line).toMatchObject({ colorChannel: 'x', interpolation: 'spline' })
+    expect(line.points.map((point) => point.value)).toEqual(own.plot.series[0].points.map((point) => point.value))
+    expect(line.points.map(({ colorValue, displayColor }) => [colorValue, displayColor]))
+      .toEqual([[5, '#0000ff'], [25, '#ff0000'], [null, '#111111']])
+    expect(separate.guides.find((guide) => guide.kind === 'color-scale')).toMatchObject({ stops: expect.any(Array), missing: { color: '#111111' } })
+  })
+
+  it('assigns line colors from visible observations and preserves fixed sources', () => {
+    const table = { name: 'change', columns: ['date', 'A', 'B', 'C', 'D', 'E', 'F'], rows: [
+      { date: new Date(2020, 0, 1), A: 100, B: 0, C: 100, D: 50, E: 0, F: 100 },
+      { date: new Date(2021, 0, 1), A: 10, B: 30, C: 20, D: 0, E: 35, F: null },
+      { date: new Date(2021, 6, 1), A: null, B: null, C: null, D: 5, E: 32, F: 40 },
+      { date: new Date(2022, 0, 1), A: 30, B: 10, C: 20, D: 5, E: 30, F: 40 },
+      { date: new Date(2023, 0, 1), A: 0, B: 100, C: 0, D: 50, E: 50, F: 0 },
+    ] }
+    const config: ChartConfig = {
+      ...indexedTrendConfig, kind: 'line', xField: 'date', yField: 'A', yFields: ['A', 'B', 'C', 'D', 'E', 'F'],
+      xAxisMin: '2021-01-01', xAxisMax: '2022-01-01', palette: ['#0000ff', '#808080', '#ff0000'],
+      axisLabelText: { ...indexedTrendConfig.axisLabelText, color: '#808080' },
+      seriesStyles: { E: { color: '#654321' }, F: { paletteColorIndex: 1 } },
+    }
+    const colors = (lineColorDistribution: LineColorDistribution) => {
+      const scene = compileNativeLineScene(table, { ...config, lineColorDistribution })
+      expect(scene.plot.series.map(({ name }) => name)).toEqual(config.yFields)
+      return Object.fromEntries(scene.plot.series.map(({ name, stroke }) => [name, stroke.color]))
+    }
+    expect(colors('first')).toMatchObject({ D: '#0000ff', A: '#0000ff', B: '#808080', E: '#654321', F: '#808080' })
+    expect(colors('last')).toMatchObject({ B: '#808080', A: '#ff0000', E: '#654321', F: '#808080' })
+    expect(colors('direction')).toEqual({ A: '#ff0000', B: '#0000ff', C: '#808080', D: '#ff0000', E: '#654321', F: '#808080' })
+    expect(colors('change')).toEqual({ A: '#ff0000', B: '#0000ff', C: '#808080', D: '#a06060', E: '#654321', F: '#808080' })
+
+    const shifted = compileNativeLineScene(table, {
+      ...config, xAxisMin: '2022-01-01', xAxisMax: '2023-01-01', lineColorDistribution: 'direction',
+    })
+    expect(Object.fromEntries(shifted.plot.series.map(({ name, color }) => [name, color]))).toMatchObject({
+      A: '#0000ff', B: '#ff0000', E: '#654321', F: '#808080',
+    })
+  })
+
+  it('uses the visible date range for automatic Y limits and endpoint labels while retaining crossing segments', () => {
+    const table = { name: 'range', columns: ['date', 'value'], rows: [
+      { date: new Date(2020, 0, 1), value: 1000 }, { date: new Date(2021, 0, 1), value: 10 },
+      { date: new Date(2022, 0, 1), value: 20 }, { date: new Date(2023, 0, 1), value: 2000 },
+    ] }
+    const config = { ...indexedTrendConfig, kind: 'line' as const, xField: 'date', yField: 'value', yFields: ['value'], xAxisMin: '2021-01-01', xAxisMax: '2022-01-01', yAxisMin: null, yAxisMax: null, showValues: true, valueLabelMode: 'ends' as const }
+    const scene = compileNativeLineScene(table, config)
+    expect(scene.plot.series[0].points.map((point) => point.label.visible)).toEqual([false, true, true, false])
+    expect(scene.plot.series[0].points.slice(1, 3).map((point) => point.label.position)).toEqual(['left', 'right'])
+    expect(scene.plot.valueDomain.min).toBeLessThanOrEqual(10)
+    expect(scene.plot.valueDomain.max).toBeLessThan(100)
+    expect(scene.plot.series[0].points).toHaveLength(4)
+    const manual = compileNativeLineScene(table, { ...config, yAxisMin: 0, yAxisMax: 500 })
+    expect(manual.plot.valueDomain).toMatchObject({ min: 0, max: 500 })
+  })
+
+  it('includes the visible part of a segment when the date range lies between observations', () => {
+    const table = { name: 'crossing', columns: ['date', 'value'], rows: [{ date: new Date(2020, 0, 1), value: 0 }, { date: new Date(2020, 0, 11), value: 100 }] }
+    const config = { ...indexedTrendConfig, kind: 'line' as const, xField: 'date', yField: 'value', yFields: ['value'], xAxisMin: '2020-01-04', xAxisMax: '2020-01-08', yAxisMin: null, yAxisMax: null, missingMode: 'connect' as const }
+    const scene = compileNativeLineScene(table, config)
+    expect(scene.plot.valueDomain.min).toBeLessThanOrEqual(30)
+    expect(scene.plot.valueDomain.min).toBeGreaterThan(0)
+    expect(scene.plot.valueDomain.max).toBeGreaterThanOrEqual(70)
+    expect(scene.plot.valueDomain.max).toBeLessThan(100)
+  })
   it.each(NATIVE_LINE_KINDS)('%s produces a semantic line plot', (kind) => {
     const source = kind === 'indexed-line' || kind === 'seasonal-line' ? specialized(kind) : { table: lineAreaFixtures[0].table, config: { ...lineAreaFixtures[0].config, kind } }
     const scene = compileNativeLineScene(source.table, source.config)

@@ -57,7 +57,7 @@ describe('ChartDataMapping', () => {
     expect(markup).toContain('Подкатегория')
     expect(markup).toContain('Размер блоков')
     expect(markup).toContain('Как объединять одинаковые ветви')
-    expect(markup).toContain('Какие категории показывать · ')
+    expect(markup).toContain('Какие категории показывать (')
     expect(markup).toMatch(/2<!-- --> из <!-- -->2/)
     expect(markup).toContain('Россия')
     expect(markup).toContain('Казахстан')

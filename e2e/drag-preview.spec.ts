@@ -10,23 +10,24 @@ test('text drag previews locally, retains its glyphs, cancels and undoes one lon
   await page.getByRole('button', { name: 'Текст', exact: true }).click()
   await page.getByRole('button', { name: 'Добавить в центр', exact: true }).click()
   await page.getByRole('textbox', { name: 'Текст аннотации', exact: true }).fill('Плавное перемещение')
-  await page.getByText('Положение и размер', { exact: true }).click()
+  await expect(page.getByText('Положение и размер', { exact: true })).toHaveCount(0)
   const annotation = page.locator('.canvas-annotation.selected')
   const chart = page.locator('.chart-canvas-shell').first()
-  const position = () => annotation.evaluate((element) => [(element as HTMLElement).style.left, (element as HTMLElement).style.top])
+  const position = () => annotation.evaluate((element: HTMLElement) => {
+    const offset = new DOMMatrix(element.style.transform || undefined)
+    return [parseFloat(element.style.left) + offset.m41, parseFloat(element.style.top) + offset.m42]
+  })
   await expect(chart).toHaveAttribute('data-render-status', 'settled')
   await expect(page.locator('.project-name')).toContainText('Сохранено в браузере')
   const original = await position()
-  const originalX = await page.getByRole('spinbutton', { name: 'X, px', exact: true }).inputValue()
   const revision = await chart.getAttribute('data-render-revision')
   const glyphs = (await annotation.locator('.annotation-halo svg').elementHandle())!
-  const box = (await annotation.locator('.annotation-content').boundingBox())!
+  const box = (await annotation.getByRole('button', { name: 'Переместить аннотацию' }).boundingBox())!
   const start = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
   await page.keyboard.down('Shift')
   await page.mouse.move(start.x, start.y); await page.mouse.down()
   await page.mouse.move(start.x + 35, start.y + 20, { steps: 6 })
   await expect.poll(position).not.toEqual(original)
-  await expect(page.getByRole('spinbutton', { name: 'X, px', exact: true })).toHaveValue(originalX)
   await expect(chart).toHaveAttribute('data-render-revision', revision!)
   expect(await glyphs.evaluate((element) => element.isConnected)).toBe(true)
   await page.keyboard.press('Escape'); await page.mouse.up()
@@ -38,7 +39,6 @@ test('text drag previews locally, retains its glyphs, cancels and undoes one lon
   await page.mouse.move(start.x + 70, start.y + 40, { steps: 6 })
   await page.mouse.up(); await page.keyboard.up('Shift')
   await expect.poll(position).not.toEqual(original)
-  await expect(page.getByRole('spinbutton', { name: 'X, px', exact: true })).not.toHaveValue(originalX)
   await page.getByRole('button', { name: 'Отменить', exact: true }).click()
   await expect.poll(position).toEqual(original)
 })

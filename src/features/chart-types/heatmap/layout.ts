@@ -1,4 +1,4 @@
-import { colorScaleReservation, layoutColorScale } from '../../chart-layout/guides/colorScale'
+import { layoutColorScale } from '../../chart-layout/guides/colorScale'
 import { measureTextWidth } from '../../../core/textMetrics'
 import type { ChartConfig } from '../../../core/types'
 import type { NativeHeatmapChartScene, ResolvedHeatmapGeometry, ResolvedScene } from '../../../entities/chart/model/ChartScene'
@@ -6,7 +6,6 @@ import type { Rect } from '../../chart-layout/geometry'
 import type { LayoutReservation } from '../../chart-layout/reservations'
 import { resolveNativeCartesianScene } from '../bar/layout'
 import { calendarDayMs, calendarWeekday, calendarYearStart } from './calendar'
-import { categoryAxisFraction } from '../../chart-layout/axisLayout'
 
 export type ResolvedHeatmapScene = ResolvedScene & NativeHeatmapChartScene & { geometry: ResolvedScene['geometry'] & { heatmap: ResolvedHeatmapGeometry } }
 
@@ -134,26 +133,43 @@ export function resolveNativeHeatmapScene(scene: NativeHeatmapChartScene): Resol
   const reservations: LayoutReservation[] = []
   if (rowWidth && scene.plot.rowAxis.placement.kind === 'side') reservations.push({ id: 'axis:row', side: scene.plot.rowAxis.placement.side, size: rowWidth, gap: 0, mode: 'outside', priority: 50 })
   const guide = scene.guides.find((item) => item.kind === 'color-scale')
-  if (guide) {
-    const reservation = colorScaleReservation(guide, scene.compatibilityConfig, scene.compatibilityConfig.canvasWidth ?? 1000)
-    if (reservation) reservations.push(reservation)
-  }
   const hiddenValueAxis = { ...rowAxis, id: 'value', channel: 'value' as const, labels: { ...rowAxis.labels, visible: false }, line: { visible: false }, ticks: { ...rowAxis.ticks, visible: false }, title: rowAxis.title ? { ...rowAxis.title, visible: false } : undefined }
-  const fake = { ...scene, guides: scene.guides.filter((guide) => guide.kind === 'categorical-legend'), plot: { kind: 'bar' as const, categoryPlacement: 'band' as const, orientation: 'vertical' as const, stacking: 'none' as const, categories: calendar ? [] : scene.plot.categories, categoryAxis: scene.plot.categoryAxis, valueAxis: hiddenValueAxis, valueDomain: { min: 0, max: 1, step: 1 }, barWidth: 100, seriesGap: 0, series: [] } }
+  const fake = { ...scene, guides: scene.guides.filter((guide) => guide.kind === 'categorical-legend' || guide.kind === 'color-scale'), plot: { kind: 'bar' as const, categoryPlacement: 'band' as const, orientation: 'vertical' as const, stacking: 'none' as const, categories: calendar ? [] : scene.plot.categories, categoryAxis: scene.plot.categoryAxis, valueAxis: hiddenValueAxis, valueDomain: { min: 0, max: 1, step: 1 }, barWidth: 100, seriesGap: 0, series: [] } }
   const base = resolveNativeCartesianScene(fake, reservations)
   const plot = base.geometry.plot, rows = Math.max(1, scene.plot.rows.length)
   const layout = scene.compatibilityConfig.calendarHeatmapLayout
   const calendarGeometry = calendar ? layout === 'month-days' || layout === 'month-years' ? layoutCalendarMatrix(scene, plot) : layoutCalendar(scene, plot) : undefined
   const cells: Record<string, Rect> = calendarGeometry?.cells ?? {}
+  let categoryAxis = base.plot.categoryAxis
   if (!calendar) {
     const columns = Math.max(1, scene.plot.categories.length)
-    const centers = scene.plot.categories.map((_category, index) => categoryAxisFraction(scene.plot.categories, base.plot.categoryAxis, index))
-    const widths = centers.map((center, index) => base.plot.categoryAxis.timeScale
-      ? Math.min(1 / columns, index ? Math.abs(center - centers[index - 1]) : Infinity, index + 1 < centers.length ? Math.abs(centers[index + 1] - center) : Infinity)
-      : 1 / columns)
+    const bands = scene.plot.categories.map((_, index) => ({ start: index / columns, end: (index + 1) / columns }))
+    const timeScale = categoryAxis.timeScale
+    if (timeScale) {
+      const dates = scene.plot.categories.map(({ value }, index) => ({ time: Number(value), index })).sort((a, b) => a.time - b.time)
+      const maxWidth = dates.length > 1 ? (timeScale.max - timeScale.min) / (dates.length - 1) : calendarDayMs
+      let { min, max } = timeScale
+      dates.forEach(({ time, index }, order) => {
+        const before = dates[order - 1]?.time ?? -Infinity
+        const after = dates[order + 1]?.time ?? Infinity
+        const half = Math.min(maxWidth, time - before, after - time) / 2
+        const start = time - half, end = time + half
+        bands[index] = { start, end }
+        min = Math.min(min, start)
+        max = Math.max(max, end)
+      })
+      // The dates are cell centers. Extend the display domain without changing the calendar tick plan.
+      categoryAxis = { ...categoryAxis, timeScale: { ...timeScale, min, max } }
+      const span = Math.max(1, max - min)
+      bands.forEach((band, index) => {
+        band.start = (band.start - min) / span
+        band.end = (band.end - min) / span
+        const label = base.geometry.elements[`category-label:${scene.plot.categories[index].id}`]
+        if (label) label.x = plot.x + plot.width * (band.start + band.end) / 2 - label.width / 2
+      })
+    }
     scene.plot.rows.forEach((row, rowIndex) => row.cells.forEach((cell, columnIndex) => {
-      const center = centers[columnIndex], half = widths[columnIndex] / 2
-      const start = Math.max(0, center - half), end = Math.min(1, center + half)
+      const { start, end } = bands[columnIndex]
       cells[cell.id] = { x: plot.x + plot.width * start, y: plot.y + plot.height * rowIndex / rows, width: plot.width * (end - start), height: plot.height / rows }
     }))
   }
@@ -164,5 +180,5 @@ export function resolveNativeHeatmapScene(scene: NativeHeatmapChartScene): Resol
   let scale: ResolvedHeatmapGeometry['scale']
   const rail = guide ? base.geometry.reservations[`guide:${guide.id}`] : undefined
   if (guide?.visible && rail) scale = layoutColorScale(guide, plot, rail, scene.compatibilityConfig)
-  return { ...scene, plot: { ...scene.plot, categoryAxis: base.plot.categoryAxis, rowAxis }, resolvedReservations: base.resolvedReservations, geometry: { ...base.geometry, axes: { ...base.geometry.axes, row: rowRail ?? { x: plot.x, y: plot.y, width: 0, height: plot.height } }, elements: { ...base.geometry.elements, ...cells }, heatmap: { cells, scale, calendarLabels: calendarGeometry?.calendarLabels } } }
+  return { ...scene, plot: { ...scene.plot, categoryAxis, rowAxis }, resolvedReservations: base.resolvedReservations, geometry: { ...base.geometry, axes: { ...base.geometry.axes, row: rowRail ?? { x: plot.x, y: plot.y, width: 0, height: plot.height } }, elements: { ...base.geometry.elements, ...cells }, heatmap: { cells, scale, calendarLabels: calendarGeometry?.calendarLabels } } }
 }

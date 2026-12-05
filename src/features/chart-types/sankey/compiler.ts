@@ -1,33 +1,9 @@
 import type { ChartConfig, DataTable } from '../../../core/types'
 import { formatChartNumber } from '../../../core/numberFormat'
-import { getSeriesColor } from '../../../core/seriesColor'
+import { sankeyGraph, sankeyNodeColor, sankeyNodeKey } from './model'
 import { chartDocumentFromLegacy } from '../../../entities/chart/model/legacyChartConfigAdapter'
 import { markElementId, seriesId, syntheticDatumId } from '../../../entities/chart/model/ChartElement'
 import type { NativeSankeyChartScene } from '../../../entities/chart/model/ChartScene'
-
-export function sankeyGraph(table: DataTable, config: ChartConfig) {
-  const weights = new Map<string, { source: string; target: string; value: number }>()
-  for (const row of table.rows) {
-    const source = String(row[config.xField] ?? '').trim(), target = String(row[config.sankeyTargetField ?? ''] ?? '').trim(), value = row[config.yField]
-    if (!source || !target || typeof value !== 'number' || !Number.isFinite(value) || value <= 0) continue
-    const key = JSON.stringify([source, target])
-    weights.set(key, { source, target, value: (weights.get(key)?.value ?? 0) + value })
-  }
-  const links = [...weights.values()], names = [...new Set(links.flatMap((link) => [link.source, link.target]))]
-  const incoming = new Map(names.map((name) => [name, 0])), outgoing = new Map(names.map((name) => [name, [] as typeof links]))
-  links.forEach((link) => { incoming.set(link.target, incoming.get(link.target)! + 1); outgoing.get(link.source)!.push(link) })
-  const queue = names.filter((name) => !incoming.get(name)), depths = new Map(names.map((name) => [name, 0]))
-  for (let index = 0; index < queue.length; index++) {
-    const name = queue[index]
-    for (const link of outgoing.get(name)!) {
-      depths.set(link.target, Math.max(depths.get(link.target)!, depths.get(name)! + 1))
-      incoming.set(link.target, incoming.get(link.target)! - 1)
-      if (!incoming.get(link.target)) queue.push(link.target)
-    }
-  }
-  const values = new Map(names.map((name) => [name, Math.max(links.filter((link) => link.source === name).reduce((sum, link) => sum + link.value, 0), links.filter((link) => link.target === name).reduce((sum, link) => sum + link.value, 0))]))
-  return { names, links, depths, values, overflow: !Number.isFinite(links.reduce((sum, link) => sum + link.value, 0)), cyclic: queue.length !== names.length }
-}
 
 export function validateNativeSankeyMapping(table: DataTable, config: ChartConfig) {
   const errors: Array<{ field: string; message: string }> = []
@@ -50,20 +26,20 @@ export function compileNativeSankeyScene(table: DataTable, config: ChartConfig):
   if (graph.cyclic) throw new Error('Sankey flows must be acyclic.')
   const total = graph.links.filter((link) => graph.depths.get(link.source) === 0).reduce((sum, link) => sum + link.value, 0)
   const nodes = graph.names.map((name, index) => {
-    const legacyKey = `sankey-node:${name}`, override = config.elementStyles[legacyKey], sid = seriesId('sankey', name), datumId = syntheticDatumId('sankey-node', name)
+    const legacyKey = sankeyNodeKey(name), override = config.elementStyles[legacyKey], sid = seriesId('sankey', name), datumId = syntheticDatumId('sankey-node', name)
     const value = graph.values.get(name)!
     const parents = [...new Set(graph.links.filter((link) => link.target === name).map((link) => link.source))]
     const denominator = config.sankeyPercentBase === 'parent' && parents.length ? parents.reduce((sum, parent) => sum + graph.values.get(parent)!, 0) : total
     const percent = formatChartNumber(denominator ? value / denominator * 100 : 0, { ...config, valueMode: 'percent', numberOperation: 'none', numberFactor: 1, numberPrefix: '', numberSuffix: '', valueLabelAffixesLinked: true })
     const displayValue = config.sankeyValueFormat === 'percent' ? percent : config.sankeyValueFormat === 'both' ? `${formatChartNumber(value, config)} / ${percent}` : formatChartNumber(value, config)
     const displayLabel = override?.label ?? name
-    return { id: markElementId(sid, datumId), seriesId: sid, datumId, legacyKey, name, depth: graph.depths.get(name)!, value, displayCategory: name, displayValue, displayLabel, color: override?.color ?? getSeriesColor(config, name, index), label: { visible: override?.showLabel !== false, text: [override?.showName ?? config.sankeyShowNames ?? true ? displayLabel : '', override?.showValue ?? config.showValues ? displayValue : ''].filter(Boolean).join('\n'), style: override?.valueText ?? config.valueText } }
+    return { id: markElementId(sid, datumId), seriesId: sid, datumId, legacyKey, name, depth: graph.depths.get(name)!, value, displayCategory: name, displayValue, displayLabel, color: sankeyNodeColor(config, name, index), label: { visible: override?.showLabel !== false, text: [override?.showName ?? config.sankeyShowNames ?? true ? displayLabel : '', override?.showValue ?? config.showValues ? displayValue : ''].filter(Boolean).join('\n'), style: override?.valueText ?? config.valueText } }
   })
   const links = graph.links.map((link) => {
     const legacyKey = `sankey-link:${JSON.stringify([link.source, link.target])}`, sid = seriesId('sankey-link', link.source), datumId = syntheticDatumId('sankey-link', legacyKey)
     const override = config.elementStyles[legacyKey]
     const node = nodes.find((node) => node.name === (config.sankeyLinkColor === 'target' ? link.target : link.source))!
-    return { ...link, id: markElementId(sid, datumId), seriesId: sid, datumId, legacyKey, color: override?.color ?? (config.sankeyLinkColor === 'single' ? config.color : node.color), displayCategory: `${link.source} → ${link.target}`, displayValue: formatChartNumber(link.value, config) }
+    return { ...link, id: markElementId(sid, datumId), seriesId: sid, datumId, legacyKey, color: override?.color ?? (config.sankeyLinkColor === 'single' ? config.sankeyUniformLinkColor ?? config.color : node.color), displayCategory: `${link.source} → ${link.target}`, displayValue: formatChartNumber(link.value, config) }
   })
   const elements = [...nodes, ...links].map((item) => ({ id: item.id, role: 'mark' as const, coordinateSpace: 'data' as const, selectable: true, seriesId: item.seriesId, datumId: item.datumId, legacyKey: item.legacyKey }))
   const frameElements = ([['title', config.title, config.titleText], ['subtitle', config.subtitle, config.subtitleText], ['note', config.note, config.noteText], ['source', config.source, config.sourceText]] as const).filter(([, text], index) => Boolean(text) && (index === 0 ? config.showTitle !== false : index === 1 ? config.showSubtitle !== false : index === 2 ? config.showNote !== false : config.showSource !== false)).map(([role, text, style]) => ({ id: `frame:${role}`, role, text, style }))

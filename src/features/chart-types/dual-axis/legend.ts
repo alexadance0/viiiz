@@ -1,5 +1,5 @@
-import { measureTextWidth, wrapMeasuredText } from '../../../core/textMetrics'
 import type { NativeDualAxisScene } from '../../../entities/chart/model/ChartScene'
+import { horizontalLegendLayout, legendMarkerWidth } from '../../chart-layout/legendLayout'
 import { dualAxisSettings } from './config'
 
 export function planDualAxisLegend(scene: NativeDualAxisScene, availableWidth: number) {
@@ -10,20 +10,15 @@ export function planDualAxisLegend(scene: NativeDualAxisScene, availableWidth: n
   const groups = scene.plot.layers.map((layer, index) => {
     const guide = layer.guides.find((guide) => guide.kind === 'categorical-legend')!
     const names = new Map(layer.plot.series.map((series) => [series.id, series.name]))
-    const items = guide.items.flatMap((item) => {
+    const entries = guide.items.flatMap((item) => {
       if (!item.visible || item.target.kind !== 'series') return []
       const label = settings.legendLabels === 'series' ? `${item.label} · ${index ? 'правая' : 'левая'}` : item.label
-      return [{ name: names.get(item.target.seriesId)!, label: wrapMeasuredText(label, config.legendText.size, Math.max(20, width - 38), config.legendText.fontFamily, config.legendText.weight, true).text }]
+      return [{ name: names.get(item.target.seriesId)!, label, marker: item.marker }]
     })
-    let height = 0, occupied = 0, rowHeight = 0
-    items.forEach(({ label }) => {
-      const lines = label.split('\n'), itemWidth = Math.max(...lines.map((line) => measureTextWidth(line, config.legendText.size, config.legendText.fontFamily, config.legendText.weight))) + 38
-      if (occupied && occupied + itemWidth > width) { height += rowHeight + 18; occupied = 0; rowHeight = 0 }
-      occupied += itemWidth + 18
-      rowHeight = Math.max(rowHeight, lines.length * lineHeight)
-    })
-    height += rowHeight
-    return { side: index ? 'right' as const : 'left' as const, items, width, height: items.length ? height + headingHeight : 0, headingHeight, offsetY: 0 }
+    const markerWidth = layer.plot.kind === 'bar' ? 10 : legendMarkerWidth(config.legendMarker, entries.some((item) => item.marker?.kind !== 'point'))
+    const layout = horizontalLegendLayout(entries.map(({ label }) => label), config.legendText, width, markerWidth, 0)
+    const items = entries.map(({ name }, itemIndex) => ({ name, label: layout.items[itemIndex].text }))
+    return { side: index ? 'right' as const : 'left' as const, items, width, height: items.length ? layout.height + headingHeight : 0, headingHeight, offsetY: 0 }
   })
   if (!split) groups[1].offsetY = groups[0].height ? groups[0].height + 12 : 0
   return { groups, split, height: split ? Math.max(...groups.map((group) => group.height)) : groups[0].height + groups[1].height + (groups.every((group) => group.height) ? 12 : 0) }

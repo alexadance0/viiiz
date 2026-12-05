@@ -3,7 +3,7 @@ import { isNormalizedStackedChart } from '../../../core/chartKinds'
 import { calendarDay } from '../../chart-types/heatmap/calendar'
 import { getChartPlugin } from '../../../core/chartRegistry'
 import type { ChartConfig, ChartKind, DataTable, DataValue } from '../../../core/types'
-import { createPanelConfig, MAX_MULTIPLES_COLUMNS, type Multiples } from './multiples'
+import { DEFAULT_MULTIPLES_SETTINGS, createPanelConfig, MAX_MULTIPLES_COLUMNS, type Multiples } from './multiples'
 
 export const gridChartKinds = [
   'bar', 'horizontal-bar', 'stacked-bar', 'normalized-stacked-bar', 'line', 'area',
@@ -94,7 +94,6 @@ export function createGridFromData(table: DataTable, base: ChartConfig, request:
   const normalized = isNormalizedStackedChart(kind)
   const histogram = kind === 'histogram'
   const calendar = kind === 'calendar-heatmap'
-  const horizontal = kind === 'horizontal-bar' || kind === 'butterfly'
   const plugin = getChartPlugin(kind)
   let minimum = Infinity, maximum = -Infinity
   if (histogram) for (const row of table.rows) for (const field of request.measures) {
@@ -136,9 +135,9 @@ export function createGridFromData(table: DataTable, base: ChartConfig, request:
   })
   if (!panels.some(Boolean)) throw new Error('В выбранных группах нет числовых данных.')
   const multiples: Multiples = {
-    columns, rows, gap, panels, trackHeadings: plan.trackHeadings, alignPlots: kind !== 'waffle' && !calendar, sharedValueScale: kind !== 'waffle' && !calendar,
-    sharedXScale: kind !== 'waffle' && !calendar, sharedScaleLabels: histogram ? 'outer' : horizontal ? 'all' : 'left',
-    sharedLegend, equalCategorySpacing: kind === 'waffle',
+    ...DEFAULT_MULTIPLES_SETTINGS, columns, rows, gap, panels, trackHeadings: plan.trackHeadings,
+    sharedXScale: kind !== 'waffle' && !calendar,
+    sharedLegend,
     ...(normalized ? {
       valueMin: table.rows.some((row) => request.measures.some((field) => typeof row[field] === 'number' && row[field] < 0)) ? -100 : 0,
       valueMax: 100, valueStep: 25,

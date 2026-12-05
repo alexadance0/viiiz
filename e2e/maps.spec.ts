@@ -110,9 +110,10 @@ for (const [name, count, file] of [['Карта России', 89, 'russia'], ['
       await expect(canvas.locator('svg text').filter({ hasText: /^Гавайи$/ })).toBeVisible()
     }
     await page.screenshot({ path: `/tmp/viiiz-map-${file}.png`, fullPage: true })
-    await page.locator('details.map-settings > summary').click()
+    await page.locator('.value-label-settings > summary').click()
     await page.getByRole('checkbox', { name: 'Подписывать территории' }).press('Space')
     await expect(canvas.locator('svg text').filter({ hasText: file === 'usa' ? /^TX$/ : file === 'europe' ? /^DE$/ : file === 'world' ? /^BR$/ : /^KYA$/ })).toBeVisible()
+    await expect(canvas).toHaveAttribute('data-render-status', 'settled')
     await page.locator('.export-menu > summary').click()
     const svgDownload = page.waitForEvent('download')
     await page.getByRole('button', { name: 'Скачать SVG' }).click()

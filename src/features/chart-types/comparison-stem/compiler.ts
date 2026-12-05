@@ -1,4 +1,4 @@
-import { isPairedComparisonChart, isPointComparisonChart } from '../../../core/chartKinds'
+import { isLollipopChart, isPairedComparisonChart, isPointComparisonChart } from '../../../core/chartKinds'
 import { describeChange, changeColor, formatChange } from '../../../core/changeSemantics'
 import type { ChartConfig, ChartKind, DataTable } from '../../../core/types'
 import { chartDocumentFromLegacy } from '../../../entities/chart/model/legacyChartConfigAdapter'
@@ -72,6 +72,7 @@ export function compileNativeComparisonStemScene(table: DataTable, sourceConfig:
       }
       const endpointLabelsEnabled = !dumbbell || (role === 'start' ? sourceConfig.dumbbellShowStartValue : sourceConfig.dumbbellShowEndValue) !== false
       const point = pointFromBar(mark, sourceConfig, source.name, color, sourceConfig.showValues, position)
+      if (isLollipopChart(sourceConfig.kind)) point.label.position = position
       point.label.visible &&= endpointLabelsEnabled
       return [{ ...point, categoryIndex: indexMap.get(sourceIndex)! }]
     })
@@ -89,19 +90,25 @@ export function compileNativeComparisonStemScene(table: DataTable, sourceConfig:
     ? categories.map((category, categoryIndex) => {
       const first = series[0].points[categoryIndex], second = series[1].points[categoryIndex]
       const descriptor = describeChange(first.value!, second.value!)
-      const color = sourceConfig.dumbbellColorByChange
+      const defaultColor = sourceConfig.dumbbellColorByChange
         ? changeColor(descriptor, sourceConfig.dumbbellIncreaseColor ?? '#168a72', sourceConfig.dumbbellDecreaseColor ?? '#db5a5a', sourceConfig.dumbbellNeutralColor ?? '#777580')
         : sourceConfig.dumbbellConnectorColor ?? sourceConfig.gridColor
+      const color = sourceConfig.kind === 'arrow-plot'
+        ? sourceConfig.elementStyles[second.legacyKey]?.color ?? sourceConfig.elementStyles[first.legacyKey]?.color ?? defaultColor
+        : defaultColor
       const endpointIds = [first.id, second.id]
       return { id: layerId(endpointIds), categoryId: category.id, categoryIndex, endpointIds, fromValue: first.value!, toValue: second.value!, stroke: { color, width: sourceConfig.dumbbellConnectorWidth ?? 3, type: sourceConfig.dumbbellConnectorType ?? 'solid', opacity: sourceConfig.dumbbellConnectorOpacity ?? 1 }, change: { descriptor, visible: Boolean(sourceConfig.dumbbellShowDifference), label: formatChange(descriptor, sourceConfig.dumbbellDifferenceFormat ?? 'absolute', sourceConfig, sourceConfig.dumbbellPercentDecimals ?? 0), position: sourceConfig.dumbbellDifferencePosition ?? 'middle', color: sourceConfig.dumbbellColorByChange ? color : sourceConfig.valueText.color } }
     })
     : series.flatMap((item) => item.points.map((point) => ({ id: layerId([point.id]), categoryId: categories[point.categoryIndex].id, categoryIndex: point.categoryIndex, endpointIds: [point.id], fromValue: sourceConfig.yAxisScaleType === 'log' ? valueDomain.min : 0, toValue: point.value!, stroke: { color: item.color, width: Math.max(1, sourceConfig.seriesStyles[item.name]?.lineWidth ?? 2), type: 'solid', opacity: .72 } })))
   if (sourceConfig.kind === 'arrow-plot') series.forEach((item) => item.points.forEach((point) => {
-    const color = sourceConfig.elementStyles[point.legacyKey]?.color ?? connectors[point.categoryIndex]?.stroke.color ?? point.marker.fill
+    const color = connectors[point.categoryIndex]?.stroke.color ?? point.marker.fill
     point.marker = { ...point.marker, fill: color, stroke: color }
   }))
   const pointIds = new Set(series.flatMap((item) => item.points.map((point) => point.id)))
   const categoryIds = new Set(categories.map((category) => `category-label:${category.id}`))
   const elements: ChartElement[] = base.elements.filter((element) => element.role === 'mark' ? pointIds.has(element.id) : element.role === 'category-label' ? categoryIds.has(element.id) : 'seriesId' in element && series.some((item) => item.id === element.seriesId))
-  return { ...base, document: chartDocumentFromLegacy(table, sourceConfig), compatibilityConfig: sourceConfig, elements, plot: { kind: 'comparison-stem', variant: sourceConfig.kind === 'arrow-plot' ? 'arrow' : sourceConfig.kind === 'dot-plot' ? 'dot' : dumbbell ? 'dumbbell' : 'lollipop', categoryPlacement: 'band', orientation, categories, categoryAxis: base.plot.categoryAxis, valueAxis: base.plot.valueAxis, valueDomain, series, connectors } }
+  const hasPointGuides = sourceConfig.kind === 'dumbbell' || sourceConfig.kind === 'dot-plot'
+  const placement = orientation === 'horizontal' ? 'above' as const : 'outside-axis' as const
+  const guides = base.guides.map((guide) => guide.kind === 'direct-series' && hasPointGuides ? { ...guide, placement } : guide)
+  return { ...base, guides, document: chartDocumentFromLegacy(table, sourceConfig), compatibilityConfig: sourceConfig, elements, plot: { kind: 'comparison-stem', variant: sourceConfig.kind === 'arrow-plot' ? 'arrow' : sourceConfig.kind === 'dot-plot' ? 'dot' : dumbbell ? 'dumbbell' : 'lollipop', categoryPlacement: 'band', orientation, categories, categoryAxis: base.plot.categoryAxis, valueAxis: base.plot.valueAxis, valueDomain, series, connectors } }
 }

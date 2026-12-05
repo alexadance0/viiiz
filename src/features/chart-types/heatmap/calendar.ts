@@ -31,6 +31,14 @@ export function calendarDay(value: DataValue, layout?: ChartConfig['calendarHeat
   return day.getTime()
 }
 
+export function resolveCalendarLayout(table: DataTable, dateField: string, valueField: string, layout: NonNullable<ChartConfig['calendarHeatmapLayout']> = 'weeks') {
+  if (layout === 'month-years') return layout
+  const rows = table.rows.filter((row) => typeof row[valueField] === 'number' && Number.isFinite(row[valueField]))
+  return !rows.some((row) => calendarDay(row[dateField]) != null) && rows.some((row) => calendarDay(row[dateField], 'month-years') != null)
+    ? 'month-years'
+    : layout
+}
+
 export function prepareCalendarData(table: DataTable, config: ChartConfig): PreparedChartData {
   const field = config.yFields[0] ?? config.yField
   const values = new Map<number, number[]>()

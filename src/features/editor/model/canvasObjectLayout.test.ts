@@ -11,6 +11,13 @@ const curve: ChartDecoration = { id: 'curve', type: 'curved-line', x: 500, y: 45
 const table: DataTable = { name: 'test', columns: ['Category', 'Value'], rows: [{ Category: 'A', Value: 20 }, { Category: 'B', Value: 40 }] }
 
 describe('canvas object layout', () => {
+  it('contains legacy annotation frames inside narrow panels without changing the source', () => {
+    const source = { ...createDefaultChartConfig(), annotations: [{ ...annotation, x: 10, width: 600 }] }
+    const view = { ...source, canvasWidth: 300 }
+    const projected = projectCanvasObjects(table, source, view, to)
+    expect(projected.annotations[0]).toMatchObject({ x: 28, width: 244 })
+    expect(source.annotations[0].width).toBe(600)
+  })
   it('preserves plot-relative positions, sizes and both explicit curve handles', () => {
     const result = remapCanvasObjects([annotation], [curve], from, to)
     expect(result.annotations[0]).toMatchObject({ x: 270, y: 340, width: 120, fontSize: 18 })

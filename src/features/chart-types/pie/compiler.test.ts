@@ -42,7 +42,7 @@ describe('pie and donut charts', () => {
     const option = renderScene(scene) as { series: Array<{ type: string; radius: number[]; data: Array<{ name: string }> }>; xAxis: unknown; legend: { data: Array<{ name: string }> } }
     expect(option.xAxis).toBeUndefined()
     expect(option.series[0].type).toBe('pie')
-    expect(option.series[0]).toMatchObject({ minShowLabelAngle: 0, labelLayout: { hideOverlap: false } })
+    expect(option.series[0]).toMatchObject({ minShowLabelAngle: 0, avoidLabelOverlap: false })
     expect(option.series[0].radius[0] > 0).toBe(kind === 'donut')
     expect(option.legend.data.map((item) => item.name)).toEqual(['А', 'Б'])
     expect(scene.geometry.plot.y).toBeGreaterThan(scene.geometry.content.y)

@@ -1,11 +1,11 @@
-.canvas-text-selection{position:fixed;z-index:119;box-sizing:border-box;border:1px solid var(--ink,#202027);background:rgba(32,32,39,.035);pointer-events:none}
+.canvas-text-selection{position:fixed;z-index:119;height:1px;background:currentColor;opacity:.7;pointer-events:none}
 .canvas-text-inspector{position:fixed;z-index:120;display:grid;gap:14px;width:288px;max-width:calc(100vw - 24px);overflow:auto;padding:16px;background:#fff;border:1px solid var(--line,#d4d4d4);color:var(--ink,#202027);font:12px/1.4 'Wix Madefor Text',sans-serif;box-sizing:border-box}
 .canvas-text-inspector>header{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
 .canvas-text-inspector>header div{display:grid;gap:3px}.canvas-text-inspector>header strong{font-size:14px;font-weight:700}.canvas-text-inspector>header span{color:var(--chart-axis,#55515e);font-size:11px}
-:is(.canvas-text-inspector,.canvas-text-sidebar) button{display:grid;place-items:center;min-height:34px;border:1px solid var(--line,#d4d4d4);background:#fff;color:inherit;font:500 12px/1.2 'Wix Madefor Text',sans-serif;cursor:pointer}
+.canvas-text-inspector button{display:grid;place-items:center;min-height:34px;border:1px solid var(--line,#d4d4d4);background:#fff;color:inherit;font:500 12px/1.2 'Wix Madefor Text',sans-serif;cursor:pointer}
 .canvas-text-inspector>header button{width:28px;min-height:28px;border:0}
-:is(.canvas-text-inspector,.canvas-text-sidebar) button:hover{background:var(--surface-subtle,#f7f7f7)}
-:is(.canvas-text-inspector,.canvas-text-sidebar) button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:#fff}
+.canvas-text-inspector button:hover{background:var(--surface-subtle,#f7f7f7)}
+.canvas-text-inspector button[aria-pressed=true]{border-color:var(--ink);background:var(--ink);color:#fff}
 .canvas-text-controls label{display:grid;gap:6px;font-size:11px;font-weight:600;min-width:0}
 .canvas-text-controls input,.canvas-text-controls select,.canvas-text-controls textarea{width:100%;height:36px;padding:7px 9px;border:1px solid var(--line,#d4d4d4);background:#fff;color:inherit;box-sizing:border-box;font:400 12px/1.3 'Wix Madefor Text',sans-serif;min-width:0;border-radius:0}
 .canvas-text-controls textarea{height:auto;min-height:58px;resize:vertical;white-space:pre-wrap}
@@ -20,14 +20,10 @@
 @media(max-width:600px){.canvas-text-inspector :is(input,select,button){min-height:40px}.canvas-text-inspector>header button{min-height:28px}}
 
 .canvas-text-controls{display:grid;gap:14px}
-.canvas-text-sidebar{padding:16px;border-bottom:1px solid var(--line);font:12px/1.4 'Wix Madefor Text',sans-serif}
-.canvas-text-sidebar h3{margin:0 0 14px;font-size:14px}
 .canvas-text-controls .hero-color-control .hero-color-trigger{border:0;box-shadow:none;padding:6px;height:36px;min-height:36px}
 
-.canvas-text-sidebar{flex-shrink:0}
-.canvas-text-sidebar footer>span:last-child{display:none}
 
-:is(.canvas-text-inspector,.settings-panel) .canvas-text-controls .hero-color-control{box-sizing:border-box;height:36px;min-height:36px;overflow:hidden}
-:is(.canvas-text-inspector,.settings-panel) .canvas-text-controls .hero-color-control .hero-color-trigger{height:34px;min-height:34px}
+.canvas-text-inspector .canvas-text-controls .hero-color-control{box-sizing:border-box;height:36px;min-height:36px;overflow:hidden}
+.canvas-text-inspector .canvas-text-controls .hero-color-control .hero-color-trigger{height:34px;min-height:34px}
 .canvas-text-controls .hero-color-trigger code{font-size:10px;min-width:0}
 .canvas-text-controls .hero-color-trigger :is(.color-swatch,[data-slot=color-swatch]){position:static;width:20px;height:20px;border-radius:0}

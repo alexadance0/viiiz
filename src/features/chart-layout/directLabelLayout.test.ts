@@ -1,10 +1,40 @@
 import { describe, expect, it } from 'vitest'
-import { wrapSeriesLabel, prepareDirectLabelLayout } from './directLabelLayout'
+import { directLeaderShape, wrapSeriesLabel, prepareDirectLabelLayout } from './directLabelLayout'
 import { createDefaultChartConfig } from '../../entities/chart/model/defaultChartConfig'
 import { getChartPlugin } from '../../core/chartRegistry'
+import { routeDirectLeaders } from './directLeaderRouting'
+import { segmentIntersectsRect } from './geometry'
 
 const style = createDefaultChartConfig().directLabelText!
 describe('shared direct label layout', () => {
+  it('uses short horizontal or vertical ends on a straight-segment leader', () => {
+    expect(directLeaderShape([10, 20], [60, 50], 0)).toEqual({ points: [[10, 20], [18, 20], [52, 50], [60, 50]], smooth: 0, leaderAxis: 0 })
+    expect(directLeaderShape([10, 50], [40, 0], 1).points).toEqual([[10, 50], [10, 42], [40, 8], [40, 0]])
+    expect(directLeaderShape([10, 20], [60, 20], 0).points).toHaveLength(2)
+  })
+  it('uses common bend coordinates for crossing leaders with staggered starts', () => {
+    const upper = { bounds: { x: 103, y: 33, width: 50, height: 14 }, pinned: false, leaders: [{ ...directLeaderShape([0, 0], [100, 40], 0), axis: 0 as const }] }
+    const lower = { bounds: { ...upper.bounds, y: 53 }, pinned: false, leaders: [{ ...directLeaderShape([50, 20], [100, 60], 0), axis: 0 as const }] }
+    const routes = routeDirectLeaders([upper, lower])
+    expect(routes.get(upper)).toEqual([[[0, 0], [56, 0], [94, 40], [100, 40]]])
+    expect(routes.get(lower)).toEqual([[[50, 20], [56, 20], [94, 60], [100, 60]]])
+  })
+  it('routes around neighbouring text and omits an automatic pair if its endpoint is blocked', () => {
+    const points = directLeaderShape([0, 0], [100, 40], 0).points
+    const label = { bounds: { x: 103, y: 33, width: 50, height: 14 }, pinned: false, leaders: [{ points, axis: 0 as const }] }
+    const neighbour = { bounds: { x: 40, y: 15, width: 20, height: 10 }, pinned: true, leaders: [] }
+    const route = routeDirectLeaders([label, neighbour]).get(label)?.[0]
+    expect(route).toBeDefined()
+    expect(route).not.toEqual(points)
+    expect(route!.slice(1).some(([x, y], index) => segmentIntersectsRect(neighbour.bounds, { x: route![index][0], y: route![index][1] }, { x, y }))).toBe(false)
+    expect(routeDirectLeaders([label, { ...neighbour, bounds: { x: 90, y: 30, width: 11, height: 20 } }]).has(label)).toBe(false)
+  })
+  it('lets two leaders fan out from a common point without a shared segment', () => {
+    const labels = [20, 45].map((y) => ({ bounds: { x: 83, y: y - 7, width: 50, height: 14 }, pinned: false, leaders: [{ points: directLeaderShape([0, 0], [80, y], 0).points, axis: 0 as const }] }))
+    const routes = routeDirectLeaders(labels)
+    expect(routes.size).toBe(2)
+    expect(routes.get(labels[1])?.[0][1][1]).toBeGreaterThan(0)
+  })
   it('balances a long name over two lines without splitting words', () => {
     const text = 'Выручка от цифровой музыки'
     const result = wrapSeriesLabel(text, style, 100)

@@ -11,6 +11,8 @@ const rows: Preview[][] = [
     { title: 'Линейный', note: 'Динамика во времени', kind: 'line', color: '#1677a6', id: '02' },
     { title: 'Рыночная капитализация ASML и Novo Nordisk', note: 'Линейный · 2024–2026', kind: 'line', color: '#4568e1', id: '16', image: '/chart-gallery/16.png' },
     { title: 'ИИ и закон Мура', note: 'Точечный · логарифмическая шкала', kind: 'scatter', color: '#e033ab', id: '03', image: '/chart-gallery/03.png' },
+    { title: 'Сакура в Киото стала зацветать раньше', note: 'Точки + среднее · 812–2025', kind: 'scatter', color: '#b83765', id: '18', image: '/chart-gallery/18.png' },
+    { title: 'Пуффендуй по характеру, Гриффиндор по выбору', note: 'Санкей · опрос фанатов Гарри Поттера', kind: 'area', color: '#9b6a17', id: '19', image: '/chart-gallery/19.png' },
     { title: 'Гонка моделей ИИ', note: 'Соединённая диаграмма рассеивания', kind: 'scatter', color: '#146b59', id: '17', image: '/chart-gallery/17.png' },
     { title: 'Lollipop', note: 'Компактное сравнение', kind: 'lollipop', color: '#4568e1', id: '04' },
     { title: 'Тепловая карта', note: 'Плотность значений', kind: 'heatmap', color: '#e4a52c', id: '05' },

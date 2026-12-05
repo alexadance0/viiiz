@@ -33,6 +33,7 @@ describe('grid from data', () => {
     expect(b?.yFields).toEqual(['B'])
     expect(a?.yAxisMax).toBe(b?.yAxisMax)
     expect(config.multiples?.alignPlots).toBe(true)
+    expect(config.multiples).toMatchObject({ equalCategorySpacing: true, sharedValueScale: true, sharedScaleLabels: 'left', sharedCategoryLabels: true })
   })
 
   it('filters each matrix panel, orders numeric levels and keeps empty intersections across project saves', () => {

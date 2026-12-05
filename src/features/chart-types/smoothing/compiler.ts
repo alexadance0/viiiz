@@ -1,10 +1,11 @@
+import { selectPointLabels } from '../../../core/smartLabels'
 import type { ChartConfig, ChartKind, DataTable } from '../../../core/types'
 import { formatChartNumber } from '../../../core/numberFormat'
 import { markElementId, syntheticDatumId, type ChartElement, type DatumId, type SeriesId } from '../../../entities/chart/model/ChartElement'
 import type { LayerId, NativeSmoothingChartScene, SmoothingLayerScene, SmoothingPointScene } from '../../../entities/chart/model/ChartScene'
 import type { CategoricalLegendItem } from '../../chart-layout/guides/types'
 import { compilePreparedPointScene } from '../line/compiler'
-import { prepareVisibleChartData } from '../../../core/chartScale'
+import { niceNumericScale, orderedBounds, prepareVisibleChartData } from '../../../core/chartScale'
 import { movingAverage, normalizeMovingAverageWindow } from './movingAverage'
 
 export const NATIVE_SMOOTHING_KINDS = ['moving-average-line', 'moving-average-scatter'] as const
@@ -21,6 +22,7 @@ export function compileNativeSmoothingScene(table: DataTable, config: ChartConfi
   const prepared = prepareVisibleChartData(table, config)
   const base = compilePreparedPointScene(table, config, 'line', prepared)
   if (base.plot.kind !== 'line') throw new Error('Smoothing requires the shared Cartesian point contract.')
+  const dateAxis = base.plot.dateAxis
   const window = normalizeMovingAverageWindow(config.movingAverageWindow)
   const rawOpacity = config.movingAverageRawOpacity ?? .22
   const layers = base.plot.series.flatMap((source, sourceIndex): SmoothingLayerScene[] => {
@@ -29,12 +31,19 @@ export function compileNativeSmoothingScene(table: DataTable, config: ChartConfi
     const rawPoints = source.points.map((point): SmoothingPointScene => ({
       ...point, id: markElementId(rawId, point.datumId), seriesId: rawId, layerId: rawId, role: 'observed', editable: true,
       marker: config.kind === 'moving-average-scatter'
-        ? { ...point.marker, visible: true, size: config.elementStyles[point.legacyKey]?.markerSize ?? config.seriesStyles[source.name]?.markerSize ?? 7, fill: config.elementStyles[point.legacyKey]?.markerFill ?? config.elementStyles[point.legacyKey]?.color ?? source.color, stroke: config.elementStyles[point.legacyKey]?.markerBorder ?? config.elementStyles[point.legacyKey]?.color ?? source.color, strokeWidth: config.elementStyles[point.legacyKey]?.markerBorderWidth ?? 0 }
+        ? { ...point.marker, visible: true, opacity: (point.marker.opacity ?? 1) * rawOpacity, size: config.elementStyles[point.legacyKey]?.markerSize ?? config.seriesStyles[source.name]?.markerSize ?? 7, fill: config.elementStyles[point.legacyKey]?.markerFill ?? config.elementStyles[point.legacyKey]?.color ?? source.color, stroke: config.elementStyles[point.legacyKey]?.markerBorder ?? config.elementStyles[point.legacyKey]?.color ?? source.color, strokeWidth: config.elementStyles[point.legacyKey]?.markerBorderWidth ?? 0 }
         : { ...point.marker, visible: config.elementStyles[point.legacyKey]?.showMarker ?? false },
       label: { ...point.label, visible: config.elementStyles[point.legacyKey]?.showLabel ?? false },
       provenance: { transform: 'moving-average', sourceSeriesId: source.id, sourceDatumId: point.datumId, window },
     }))
-    const averages = movingAverage(prepared.series[sourceIndex].data, window)
+    const averages = movingAverage(prepared.series[sourceIndex].data, window, config.movingAverageMinObservations)
+    const visibleAverages = averages.map((value, index) => {
+      const category = source.points[index].category
+      return dateAxis && category instanceof Date && (+category < dateAxis.min || +category > dateAxis.max) ? null : value
+    })
+    const selectedLabels = config.showValues ? selectPointLabels(visibleAverages, config, source.name) : new Set<number>()
+    const endsOnly = (config.seriesStyles[source.name]?.valueLabelMode ?? config.valueLabelMode) === 'ends'
+    const firstAverage = visibleAverages.findIndex((value) => value != null), lastAverage = visibleAverages.findLastIndex((value) => value != null)
     const averagePoints = source.points.map((point, index): SmoothingPointScene => {
       const datumId = derivedDatumId(averageId, point.datumId)
       const value = averages[index]
@@ -42,7 +51,7 @@ export function compileNativeSmoothingScene(table: DataTable, config: ChartConfi
         ...point, id: markElementId(averageId, datumId), datumId, seriesId: averageId, layerId: averageId, role: 'derived', value, editable: false,
         displayValue: value == null ? 'пропуск' : formatChartNumber(value, config),
         marker: { ...point.marker, visible: config.elementStyles[point.legacyKey]?.showMarker ?? false, fill: config.elementStyles[point.legacyKey]?.markerFill ?? config.elementStyles[point.legacyKey]?.color ?? source.color, stroke: config.elementStyles[point.legacyKey]?.markerBorder ?? config.elementStyles[point.legacyKey]?.color ?? source.color, strokeWidth: config.elementStyles[point.legacyKey]?.markerBorderWidth ?? 0 },
-        label: { ...point.label, visible: config.elementStyles[point.legacyKey]?.showLabel ?? config.showValues, text: config.elementStyles[point.legacyKey]?.label || formatChartNumber(value, config) },
+        label: { ...point.label, position: config.elementStyles[point.legacyKey]?.labelPosition ?? (endsOnly && index === firstAverage ? 'left' : endsOnly && index === lastAverage ? 'right' : config.valueLabelPosition ?? 'auto'), visible: config.elementStyles[point.legacyKey]?.showLabel ?? (config.showValues && selectedLabels.has(index)), text: config.elementStyles[point.legacyKey]?.label || formatChartNumber(value, config) },
         provenance: { transform: 'moving-average', sourceSeriesId: source.id, sourceDatumId: point.datumId, window },
       }
     })
@@ -59,6 +68,22 @@ export function compileNativeSmoothingScene(table: DataTable, config: ChartConfi
     }
     return [raw, average]
   })
+  let valueDomain = base.plot.valueDomain
+  if (dateAxis && (config.xAxisMin || config.xAxisMax)) {
+    const averages = { ...prepared, series: prepared.series.map((source) => ({ ...source, data: movingAverage(source.data, window, config.movingAverageMinObservations) })) }
+    if (averages.series.some((source) => source.data.some((value) => value != null))) {
+      const averageScene = compilePreparedPointScene(table, { ...config, showValues: false }, 'line', averages)
+      if (averageScene.plot.kind !== 'line') throw new Error('Smoothing requires the shared Cartesian point contract.')
+      const rawDomain = base.plot.valueDomain, averageDomain = averageScene.plot.valueDomain
+      if (averageDomain.min < rawDomain.min || averageDomain.max > rawDomain.max) {
+        const [min, max] = orderedBounds(config.yAxisMin, config.yAxisMax)
+        const combined = config.yAxisScaleType === 'log'
+          ? { min: Math.min(rawDomain.min, averageDomain.min), max: Math.max(rawDomain.max, averageDomain.max), step: rawDomain.step }
+          : niceNumericScale([rawDomain.min, rawDomain.max, averageDomain.min, averageDomain.max])
+        valueDomain = { min: min ?? combined.min, max: max ?? combined.max, step: config.yAxisStep ?? combined.step }
+      }
+    }
+  }
   const sourceGroups = base.plot.series.map((source) => ({ sourceSeriesId: source.id, sourceName: source.name, color: source.color, rawLayerId: smoothingLayerId(source.id, 'raw'), averageLayerId: smoothingLayerId(source.id, 'moving-average') }))
   const legendItems: CategoricalLegendItem[] = layers.map((layer) => {
     const sourceName = sourceGroups.find((group) => group.sourceSeriesId === layer.sourceSeriesId)!.sourceName
@@ -79,5 +104,5 @@ export function compileNativeSmoothingScene(table: DataTable, config: ChartConfi
     ...layers.filter((layer) => layer.role === 'raw').flatMap((layer) => layer.points.map((point): ChartElement => ({ id: point.id, role: 'mark', coordinateSpace: 'data', selectable: true, seriesId: layer.sourceSeriesId, datumId: point.datumId, legacyKey: point.legacyKey }))),
     ...layers.map((layer): ChartElement => ({ id: `legend-item:${layer.id}`, role: 'legend-item', coordinateSpace: 'canvas', selectable: true, seriesId: layer.id, text: layer.name })),
   ]
-  return { ...base, elements, guides, plot: { kind: 'smoothing', variant: config.kind, window, categoryPlacement: 'point', categories: base.plot.categories, dateAxis: base.plot.dateAxis, categoryLabelPlan: base.plot.categoryLabelPlan, categoryAxis: base.plot.categoryAxis, valueAxis: base.plot.valueAxis, valueDomain: base.plot.valueDomain, sourceGroups, layers } }
+  return { ...base, elements, guides, plot: { kind: 'smoothing', variant: config.kind, window, categoryPlacement: 'point', categories: base.plot.categories, dateAxis: base.plot.dateAxis, categoryLabelPlan: base.plot.categoryLabelPlan, categoryAxis: base.plot.categoryAxis, valueAxis: base.plot.valueAxis, valueDomain, sourceGroups, layers } }
 }

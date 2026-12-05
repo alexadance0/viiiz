@@ -8,8 +8,51 @@ import type { ChartConfig, DataTable } from '../../../core/types'
 import { chartDocumentFromLegacy } from '../../../entities/chart/model/legacyChartConfigAdapter'
 import { aggregateDatumId, markElementId, seriesId } from '../../../entities/chart/model/ChartElement'
 import type { NativeMapChartScene, MapRegionScene } from '../../../entities/chart/model/ChartScene'
-import { compileNativeHeatmapScene } from '../heatmap/compiler'
-import { createColorEncoding, validateColorEncoding } from '../../../core/colorEncoding'
+import { compileNativeHeatmapScene, heatmapColorScale } from '../heatmap/compiler'
+import { aggregateColorValue, createColorEncoding, validateColorEncoding } from '../../../core/colorEncoding'
+import { numericColorDomain, numericColorSettings } from '../../../core/numericColorScale'
+
+function mapRowGroups(matches: ReturnType<typeof matchMapRows>['matched']) {
+  const groups = new Map<string, DataTable['rows']>()
+  for (const { row, region } of matches) {
+    const rows = groups.get(region!.id) ?? []
+    rows.push(row)
+    groups.set(region!.id, rows)
+  }
+  return groups
+}
+
+function regionalValues(groups: Map<string, DataTable['rows']>, config: ChartConfig) {
+  return [...groups.values()].flatMap((rows) => {
+    const value = aggregateColorValue(rows, config.colorEncoding?.field ?? config.yField, config.aggregation)
+    return value != null && Number.isFinite(value) ? [value] : []
+  })
+}
+
+function regionalColorDomain(config: ChartConfig, groups: Map<string, DataTable['rows']>) {
+  const scale = numericColorSettings(config)
+  if (!scale) return undefined
+  const values = regionalValues(groups, config)
+  if (!scale.legacy) return numericColorDomain(scale, values)
+  const min = values.reduce((result, value) => Math.min(result, value), Infinity)
+  const max = values.reduce((result, value) => Math.max(result, value), -Infinity)
+  const legacy = heatmapColorScale({ ...config, heatmapScaleMode: scale.legacy, heatmapScaleMin: scale.min, heatmapScaleMax: scale.max }, { min, max, missing: false }).domain
+  return numericColorDomain({ mode: scale.mode }, values, legacy)
+}
+
+export function editableMapColorConfig(config: ChartConfig): ChartConfig {
+  if (config.colorEncoding) return config
+  const legacy = config.heatmapScaleMode ?? 'diverging'
+  const palette = [config.heatmapLowColor ?? '#2c6aa8', ...(legacy === 'sequential' ? [] : [config.heatmapMidColor ?? '#f5f5f2']), config.heatmapHighColor ?? '#c83e4d']
+  return {
+    ...config, palette, paletteName: 'custom', paletteOriginal: undefined, paletteReversed: false, color: palette[0],
+    showLegend: config.heatmapShowScale ?? true, legendPosition: config.heatmapScalePosition ?? 'right',
+    colorEncoding: {
+      mode: 'bins', mapTransition: 'smooth', missingColor: config.heatmapMissingColor, missingLabel: config.heatmapMissingLabel ?? '—',
+      numericScale: { mode: legacy === 'logarithmic' ? 'symlog' : 'linear', min: config.heatmapScaleMin, max: config.heatmapScaleMax, count: palette.length, legacy },
+    },
+  }
+}
 
 export function validateMapMapping(table: DataTable, config: ChartConfig) {
   const errors: Array<{ field: string; message: string }> = []
@@ -33,12 +76,12 @@ export function compileNativeMapScene(table: DataTable, config: ChartConfig): Na
   const geometry: { width: number; height: number; regions: Record<string, { polygons: number[][][][]; claimedPolygons?: number[][][][]; center: number[]; area: number }> } = tiled ? tileGeometry(preset, config.mapTileGap) : { russia, usa, europe, world }[preset]
   const definitions = mapRegions(preset)
   const matches = matchMapRows(table, config.xField, preset)
-  const encoding = config.colorEncoding ? createColorEncoding(table, config) : null
-  const colorRows = new Map<string, DataTable['rows']>()
-  for (const { row, region } of matches.matched) { const rows = colorRows.get(region!.id) ?? []; rows.push(row); colorRows.set(region!.id, rows) }
+  const colorRows = mapRowGroups(matches.matched)
   const matched = matches.matched.map(({ row, region }) => ({ region: region!.id, value: row[config.yField] }))
   // Reuse the heatmap's aggregation, missing colors, overrides-independent domain and scale guide.
   const matrix = compileNativeHeatmapScene({ name: table.name, columns: ['region', 'value'], rows: matched }, { ...config, kind: 'heatmap', xField: 'region', yField: 'value', yFields: ['value'], seriesField: '', missingMode: 'gap', valueMode: 'absolute', xAxisMin: '', xAxisMax: '', categoryOrder: undefined, seriesOrder: undefined, elementStyles: {}, categoryLabelOverrides: {}, showValues: false })
+  const colorDomain = regionalColorDomain(config, colorRows)
+  const encoding = config.colorEncoding ? createColorEncoding(table, config, 'map', colorDomain) : null
   const cells = new Map(matrix.plot.rows[0]?.cells.map((cell) => [matrix.plot.categories[cell.columnIndex].value, cell]) ?? [])
   const sid = seriesId('map', config.yField)
   const regions: MapRegionScene[] = definitions.map((region) => {

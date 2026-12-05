@@ -3,14 +3,20 @@ import { readFile } from 'node:fs/promises'
 
 async function addText(page: Page, text: string, x: number, y: number) {
   await page.getByRole('button', { name: 'Текст', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить в центр', exact: true }).click()
+  const overlay = page.locator('.annotation-placement-overlay')
+  const scale = await overlay.evaluate((node) => node.getBoundingClientRect().width / (node as SVGSVGElement).viewBox.baseVal.width)
+  await overlay.click({ position: { x: x * scale, y: y * scale } })
   await page.getByRole('textbox', { name: 'Текст аннотации', exact: true }).fill(text)
-  const position = page.locator('details.annotation-position').filter({ has: page.getByText('Положение и размер', { exact: true }) })
-  if (!(await position.evaluate((node) => node.hasAttribute('open')))) await position.locator('summary').click()
-  for (const [name, value] of [['X, px', x], ['Y, px', y], ['Ширина, px', 100]] as const) {
-    await position.getByRole('spinbutton', { name, exact: true }).fill(String(value))
-    await position.getByRole('spinbutton', { name, exact: true }).press('Tab')
-  }
+  const selected = page.locator('.canvas-annotation.selected')
+  const width = await selected.evaluate((node) => (node as HTMLElement).offsetWidth)
+  const handle = (await selected.locator('.annotation-resize.right').boundingBox())!
+  const hx = handle.x + handle.width / 2, hy = handle.y + handle.height / 2
+  await page.keyboard.down('Shift')
+  await page.mouse.move(hx, hy)
+  await page.mouse.down()
+  await page.mouse.move(hx + (100 - width) * scale, hy, { steps: 4 })
+  await page.mouse.up()
+  await page.keyboard.up('Shift')
 }
 
 test('annotation guides align neighbors, show equal gaps, bypass with Shift and stay out of exports', async ({ page }) => {
@@ -24,10 +30,13 @@ test('annotation guides align neighbors, show equal gaps, bypass with Shift and 
   await addText(page, 'Второй', 400, 220)
   await addText(page, 'Третий', 600, 400)
   const selected = page.locator('.canvas-annotation.selected')
-  const state = () => selected.evaluate((node) => ({ x: Number.parseFloat((node as HTMLElement).style.left), y: Number.parseFloat((node as HTMLElement).style.top) }))
+  const state = () => selected.evaluate((node: HTMLElement) => {
+    const offset = new DOMMatrix(node.style.transform || undefined)
+    return { x: Math.round(parseFloat(node.style.left) + offset.m41), y: Math.round(parseFloat(node.style.top) + offset.m42) }
+  })
   const shell = page.locator('.chart-canvas-shell')
   const scale = await shell.evaluate((node) => node.getBoundingClientRect().width / (node as HTMLElement).offsetWidth)
-  const start = (await selected.locator('.annotation-content').boundingBox())!
+  const start = (await selected.getByRole('button', { name: 'Переместить аннотацию' }).boundingBox())!
   const from = { x: start.x + start.width / 2, y: start.y + start.height / 2 }
   await page.mouse.move(from.x, from.y)
   await page.mouse.down()
@@ -62,13 +71,13 @@ test('annotation guides align neighbors, show equal gaps, bypass with Shift and 
   await expect.poll(() => selected.evaluate((node) => Number.parseFloat((node as HTMLElement).style.width))).toBe(100)
   await expect(page.locator('.annotation-alignment-guides')).toHaveCount(0)
   await page.getByRole('button', { name: 'Область', exact: true }).click()
-  await page.getByRole('button', { name: 'Добавить в центр', exact: true }).click()
-  const position = page.locator('details.annotation-position').filter({ has: page.getByText('Положение и размер', { exact: true }) })
-  if (!(await position.evaluate((node) => node.hasAttribute('open')))) await position.locator('summary').click()
-  for (const [name, value] of [['X, px', 100], ['Y, px', 100], ['Ширина, px', 140], ['Высота, px', 80]] as const) {
-    await position.getByRole('spinbutton', { name, exact: true }).fill(String(value))
-    await position.getByRole('spinbutton', { name, exact: true }).press('Tab')
+  const overlay = page.locator('.annotation-placement-overlay')
+  await overlay.click({ position: { x: 100 * scale, y: 100 * scale } })
+  for (const [name, value] of [['Ширина, px', 140], ['Высота, px', 80]] as const) {
+    await page.getByRole('spinbutton', { name, exact: true }).fill(String(value))
+    await page.getByRole('spinbutton', { name, exact: true }).press('Tab')
   }
+  await expect(page.getByText('Положение и размер', { exact: true })).toHaveCount(0)
   const center = await shell.evaluate((node) => ({ x: (node as HTMLElement).offsetWidth / 2 - 70, y: (node as HTMLElement).offsetHeight / 2 - 40 }))
   const area = page.locator('.decoration-overlay rect.decoration-selection')
   const areaBox = (await area.boundingBox())!

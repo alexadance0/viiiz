@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createDefaultChartConfig } from '../../../entities/chart/model/defaultChartConfig'
-import { seriesTooltip, activeTooltipHtml, styleChartTooltip } from './chartTooltip'
+import { seriesTooltip, activeTooltipHtml, styleChartTooltip, tooltipTable } from './chartTooltip'
 
 const config = { ...createDefaultChartConfig(), numberSuffix: ' млрд $' }
 const series = [{ name: 'Загрузки', color: '#c65356' }, { name: 'CD', color: '#084f91' }]
@@ -39,11 +39,14 @@ describe('chart tooltip presentation', () => {
     expect(activeTooltipHtml(html, 'CD')).toContain('data-series="CD" data-active="true"')
     expect(activeTooltipHtml(html, 'CD')).toContain('Диски')
   })
-  it('preserves specialized tooltip information when applying the shared shell', () => {
-    const option = { tooltip: { trigger: 'item', formatter: () => '<b>Медиана</b><br/>12' } }
+  it('uses the shared table for specialized metrics without adding series markers', () => {
+    const option = { tooltip: { trigger: 'item', formatter: () => tooltipTable('Распределение', [{ label: 'Медиана', value: '12' }]) } }
     styleChartTooltip(option)
-    expect(option.tooltip.formatter()).toContain('Медиана')
-    expect(option.tooltip.formatter()).toContain('chart-tooltip-content')
+    const html = option.tooltip.formatter()
+    expect(html).toContain('<strong>Распределение</strong>')
+    expect(html).toContain('Медиана</span></span></td><td class="chart-tooltip-value">12</td>')
+    expect(html).not.toContain('chart-tooltip-swatch')
+    expect(tooltipTable('Распределение', [])).toBe('')
     expect(option.tooltip).toMatchObject({ trigger: 'item', className: 'chart-tooltip', padding: 0 })
   })
 })

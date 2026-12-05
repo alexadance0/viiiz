@@ -5,6 +5,7 @@ import type { ChartConfig, DataTable } from '../../../core/types'
 import { chartDocumentFromLegacy } from '../../../entities/chart/model/legacyChartConfigAdapter'
 import type { NativeLineChartScene } from '../../../entities/chart/model/ChartScene'
 import { compilePreparedPointScene } from '../line/compiler'
+import { missingCalendarPeriod } from '../../../core/chartDateAxis'
 
 // Competition ranking: tied leaders are 1, 1, 3. Missing observations have no rank.
 export function rankBumpData(prepared: PreparedChartData, mode: 'rank' | 'value', direction: 'desc' | 'asc'): PreparedChartData {
@@ -45,10 +46,40 @@ export function compileNativeBumpScene(table: DataTable, config: ChartConfig): N
     numberDecimals: 0, numberOperation: 'none', numberFactor: 1, numberPrefix: '', numberSuffix: '',
     seriesStyles: Object.fromEntries(prepared.series.map((item) => [item.name, { showMarker: true, ...config.seriesStyles[item.name] }])),
   }
-  const scene = compilePreparedPointScene(table, effective, config.bumpSmooth ? 'spline' : 'line', ranked, { directSide: 'right' }) as NativeLineChartScene
+  const scene = compilePreparedPointScene(table, effective, config.bumpSmooth === false ? 'line' : 'spline', ranked, { directSide: 'right' }) as NativeLineChartScene
   scene.document = chartDocumentFromLegacy(table, config)
   scene.plot.valueAxisInverse = true
-  const maximum = Math.max(2, ...ranked.series.flatMap((item) => item.data.filter((value): value is number => value != null)))
+  const axis = scene.plot.dateAxis
+  const visibleRanks = scene.plot.series.flatMap((item) => item.points.flatMap((point) => point.value != null && (!axis || !(point.category instanceof Date) || +point.category >= axis.min && +point.category <= axis.max) ? [point.value] : []))
+  if (axis) for (const item of scene.plot.series) {
+    const runs: typeof item.points[] = []
+    let run: typeof item.points = []
+    for (const point of item.points) {
+      if (point.absent) continue
+      if (point.value == null || !(point.category instanceof Date)) { if (item.missing !== 'connect' && run.length) { runs.push(run); run = [] }; continue }
+      const previous = run.at(-1)
+      if (previous && item.missing === 'gap' && missingCalendarPeriod(previous.category, point.category, item.frequency ?? axis.frequency)) { runs.push(run); run = [] }
+      run.push(point)
+    }
+    if (run.length) runs.push(run)
+    for (const points of runs) for (let i = 1; i < points.length; i++) {
+      const a = points[i - 1], b = points[i], x0 = +(a.category as Date), x1 = +(b.category as Date)
+      if (x1 <= x0) continue
+      for (const edge of [axis.min, axis.max]) {
+        if (edge <= x0 || edge >= x1) continue
+        let t = (edge - x0) / (x1 - x0)
+        if (item.interpolation === 'spline') {
+          const c1 = i === 1 ? 0 : .45, c2 = i === points.length - 1 ? 1 : .55
+          let lo = 0, hi = 1
+          for (let step = 0; step < 30; step++) { const mid = (lo + hi) / 2, x = 3 * (1 - mid) ** 2 * mid * c1 + 3 * (1 - mid) * mid ** 2 * c2 + mid ** 3; if (x < t) lo = mid; else hi = mid }
+          t = (lo + hi) / 2
+          t = t * t * (3 - 2 * t)
+        }
+        visibleRanks.push(a.value! + (b.value! - a.value!) * t)
+      }
+    }
+  }
+  const maximum = Math.max(2, Math.ceil(Math.max(0, ...visibleRanks)))
   scene.plot.valueDomain = { min: 1, max: maximum, step: Math.max(1, Math.ceil((maximum - 1) / 12)) }
   scene.plot.series.forEach((item, seriesIndex) => item.points.forEach((point, index) => {
     const source = prepared.series[seriesIndex].data[index]

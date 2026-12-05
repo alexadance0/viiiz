@@ -4,6 +4,7 @@ import { getChartPlugin } from '../../../core/chartRegistry'
 import type { DataTable } from '../../../core/types'
 import { compileNativeSankeyScene, validateNativeSankeyMapping } from './compiler'
 import { resolveNativeSankeyScene } from './layout'
+import { clearSankeyColors } from './model'
 
 const table: DataTable = { name: 'flows', columns: ['from', 'to', 'value'], rows: [
   { from: 'All', to: 'Available', value: 70 }, { from: 'All', to: 'Unavailable', value: 30 },
@@ -51,6 +52,36 @@ describe('Sankey flows', () => {
     const option = getChartPlugin('sankey').buildOption(table, overridden)
     expect(option.xAxis).toBeUndefined()
     expect(option.series).toMatchObject([{ type: 'custom', coordinateSystem: 'none' }])
+  })
+  it('keeps old uniform flow colors and can clear overrides without dropping other styles', () => {
+    const legacy = { ...config, sankeyLinkColor: 'single' as const, color: '#888888' }
+    const changed = { ...legacy, sankeyUniformLinkColor: '#bbbbbb', elementStyles: {
+      'sankey-node:All': { color: '#aa0000', label: 'Total' },
+      'sankey-link:["All","Available"]': { color: '#00aa00', fillOpacity: .2 },
+    } }
+    expect(compileNativeSankeyScene(table, legacy).plot.links.every(({ color }) => color === '#888888')).toBe(true)
+    expect(clearSankeyColors(changed, 'node')).toEqual({ 'sankey-node:All': { label: 'Total' }, 'sankey-link:["All","Available"]': { color: '#00aa00', fillOpacity: .2 } })
+    const cleared = clearSankeyColors(changed, 'link')
+    expect(cleared['sankey-link:["All","Available"]']).toEqual({ fillOpacity: .2 })
+    const plot = compileNativeSankeyScene(table, { ...changed, elementStyles: cleared }).plot
+    expect(plot.nodes[0].color).toBe('#aa0000')
+    expect(plot.links.every(({ color }) => color === '#bbbbbb')).toBe(true)
+  })
+  it('joins vertical nodes at their lower and upper edges and preserves flow proportions', () => {
+    const scene = compileNativeSankeyScene(table, { ...config, sankeyOrientation: 'vertical' })
+    const { sankey } = resolveNativeSankeyScene(scene).geometry
+    const node = (name: string) => sankey.nodes[scene.plot.nodes.find((node) => node.name === name)!.id]
+    const start = node('All'), middle = node('Available'), end = node('Current')
+    const link = scene.plot.links.find((link) => link.source === 'All' && link.target === 'Available')!
+    const ribbon = sankey.linkHits[link.id]
+
+    expect(middle.rect.y).toBeGreaterThan(start.rect.y + start.rect.height)
+    expect(end.rect.y).toBeGreaterThan(middle.rect.y + middle.rect.height)
+    expect(end.rect.width / start.rect.width).toBeCloseTo(.4)
+    expect(ribbon[0][1]).toBeCloseTo(start.rect.y + start.rect.height)
+    expect(ribbon[ribbon.length / 2 - 1][1]).toBeCloseTo(middle.rect.y)
+    expect(start.label.y + start.label.height / 2).toBeLessThan(start.rect.y)
+    expect(end.label.y - end.label.height / 2).toBeGreaterThan(end.rect.y + end.rect.height)
   })
   it('keeps multistage branches in order without crossed ribbons when endpoints share the last stage', () => {
     const scene = compileNativeSankeyScene({ name: 'Early endpoints', columns: ['Откуда', 'Куда', 'Значение'], rows: [

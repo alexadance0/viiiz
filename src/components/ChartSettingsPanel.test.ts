@@ -31,6 +31,8 @@ describe('gradientPalette', () => {
     expect(even).toEqual(['#000000', '#aa0000', '#ff5555', '#ffffff'])
     expect(gradientPalette(['#000000', '#ffffff'], 24)).toHaveLength(24)
     expect(gradientPalette(['#000000', '#ffffff'], 0)).toHaveLength(2)
+    expect(gradientPalette(['#000000', '#ffffff'], 1)).toEqual(['#808080'])
+    expect(gradientPalette(['#000000', '#ffffff'], 31)).toHaveLength(31)
   })
 
 })

@@ -1,12 +1,13 @@
-import { ChevronDown } from 'lucide-react'
+import { SeriesColorSettings } from './SeriesColorSettings'
+import { StrokeStylePicker } from './StrokeStylePicker'
 import { PercentControl } from './PercentControl'
 import { Fragment, useState, type ReactNode } from 'react'
 import { Tabs } from '@heroui/react'
 import type { ChartConfig, ChartSeriesSelection, DualAxisSide, TimeFrequency } from '../core/types'
 import { dualAxisLayerConfig, dualAxisSettings, dualAxisSide, updateDualAxisOverrides } from '../features/chart-types/dual-axis/config'
-import { AxisScaleFields } from './AxisScaleSettings'
+import { AxisLabelLayoutFields, AxisScaleFields } from './AxisScaleSettings'
 import { NumberInput, OptionalNumberInput } from './NumberInput'
-import { NumberAffixSettings, NumberFormatSettings } from './NumberFormatSettings'
+import { NumberAffixSettings, NumberFormatSettings, XAxisAffixFields } from './NumberFormatSettings'
 import { ColorControl } from './PickerControls'
 import { TextStyleEditor } from './TextStyleEditor'
 import { SettingsCheckbox } from './SettingsCheckbox'
@@ -32,20 +33,16 @@ interface AppearanceProps {
 export function DualAxisAppearanceSettings({ config, series, selected, xKind, onChange, onSelect, onClear, onMove, actions }: AppearanceProps) {
   const settings = dualAxisSettings(config)
   const names = series.map((item) => item.name)
+  const barNames = names.filter((name) => settings[dualAxisSide(config, name, names)].type === 'bar')
   return <div className="dual-axis-appearance">
     {(['left', 'right'] as const).map((side) => {
       const group = settings[side]
       const assigned = series.filter((item) => dualAxisSide(config, item.name, names) === side)
       const layer = dualAxisLayerConfig(config, side)
-      const patchGroup = (values: Partial<typeof group>) => onChange({ ...config, dualAxis: { ...settings, [side]: { ...group, ...values } } })
 
       return <section className="dual-axis-series-group dual-axis-appearance-group" key={side} aria-label={`${side === 'left' ? 'Левая' : 'Правая'} шкала · оформление`}>
         <h4><span>{side === 'left' ? 'Левая шкала' : 'Правая шкала'}</span>{' '}<span className="dual-axis-layer-type">{group.type === 'line' ? 'Линии' : group.type === 'bar' ? 'Столбцы' : 'Области'}</span></h4>
         {assigned.length ? <>
-          <details className="dual-axis-common-options"><summary><span>Для всех {group.type === 'line' ? 'линий' : group.type === 'bar' ? 'столбцов' : 'областей'}</span><ChevronDown size={16} aria-hidden="true"/></summary><div className="settings-group dual-axis-group-options">
-            {group.type === 'line' ? <><label>Форма линии<select value={group.interpolation} onChange={(event) => patchGroup({ interpolation: event.target.value as typeof group.interpolation })}><option value="linear">Прямая</option><option value="spline">Сглаженная</option><option value="step">Ступенчатая</option></select></label>{group.interpolation === 'step' && <label>Положение ступени<select value={group.stepPosition ?? config.stepPosition} onChange={(event) => patchGroup({ stepPosition: event.target.value as 'start' | 'end' })}><option value="start">В начале интервала</option><option value="end">В конце интервала</option></select></label>}</> : <label>Расположение {group.type === 'bar' ? 'столбцов' : 'областей'}<select value={group.stacking} onChange={(event) => patchGroup({ stacking: event.target.value as typeof group.stacking })}><option value="none">{group.type === 'bar' ? 'Рядом' : 'С перекрытием'}</option><option value="stacked">С накоплением</option><option value="normalized">С накоплением до 100%</option></select></label>}
-            {group.type === 'bar' && <BarLayoutSettings inline config={config} names={assigned.map((item) => item.name)} xKind={xKind} onChange={onChange}/>}
-          </div></details>
           <SeriesOrderList series={assigned} selected={selected} onSelect={(item) => { if (selected === item.name) onClear(); else onSelect(item) }} onMove={(name, index) => { const target = assigned[index]; if (target) onMove(name, names.indexOf(target.name)) }} renderDetails={(row) => {
             const patchStyle = (values: Partial<ChartConfig['seriesStyles'][string]>) => onChange({ ...config, seriesStyles: { ...config.seriesStyles, [row.name]: { ...config.seriesStyles[row.name], ...values } } })
             return <section tabIndex={-1} className={`settings-group dual-axis-series-editor${selected === row.name ? ' series-editor' : ''}`}>
@@ -53,9 +50,9 @@ export function DualAxisAppearanceSettings({ config, series, selected, xKind, on
             <button type="button" hidden data-settings-search-open onClick={() => onSelect(row)}/>
             <div>
               {group.type === 'bar' ? <BarSelectionControls config={layer} element={null} series={row} color={row.color} onElementChange={() => undefined} onSeriesChange={patchStyle}/> : <>
-                <label>Цвет ряда<ColorControl value={config.seriesStyles[row.name]?.color ?? row.color} onChange={(color) => patchStyle({ color })}/></label>
+                <SeriesColorSettings config={config} name={row.name} color={row.color} onChange={patchStyle}/>
                 {group.type === 'area' && <fieldset className="dual-axis-fill-fields"><legend>Заливка области</legend><PercentControl label="Непрозрачность заливки, %" min={0} max={100} value={Math.round((config.seriesStyles[row.name]?.fillOpacity ?? config.areaFillOpacity ?? 1) * 1000) / 10} onValueChange={(value) => patchStyle({ fillOpacity: value / 100 })}/></fieldset>}
-                <fieldset className="dual-axis-line-fields"><legend>{group.type === 'area' ? 'Контур и маркеры' : 'Линия и маркеры'}</legend><LineAppearanceFields config={layer} name={row.name} color={row.color} onChange={patchStyle}/></fieldset>
+                <fieldset className="dual-axis-line-fields"><legend>{group.type === 'area' ? 'Контур и маркеры' : 'Линия и маркеры'}</legend><LineAppearanceFields dateAxis={xKind === 'date'} config={layer} name={row.name} color={row.color} onChange={patchStyle}/></fieldset>
               </>}
               <div className="dual-axis-style-actions">{actions(row.name)}
               <button type="button" className="reset-element" onClick={() => onChange({ ...config, seriesStyles: { ...config.seriesStyles, [row.name]: { dualAxisSide: side } } })}>Сбросить оформление ряда</button></div>
@@ -65,6 +62,7 @@ export function DualAxisAppearanceSettings({ config, series, selected, xKind, on
         </> : <p className="dual-axis-empty">На этой шкале пока нет рядов. Добавьте их на этапе выбора графика.</p>}
       </section>
     })}
+    {barNames.length > 0 && <BarLayoutSettings config={config} names={barNames} xKind={xKind} onChange={onChange}/>}
     <details className="settings-group dual-axis-missing-settings"><summary>Пропуски в данных</summary><div><label>Обработка пропусков<select value={config.missingMode} onChange={(event) => onChange({ ...config, missingMode: event.target.value as ChartConfig['missingMode'] })}><option value="gap">Оставлять разрывы</option><option value="zero">Заменять нулём</option><option value="connect">Соединять соседние точки</option></select></label><small>Для всех рядов на обеих шкалах.</small></div></details>
   </div>
 }
@@ -103,9 +101,11 @@ export function DualAxisAxesSettings({ config, onChange, xKind, frequency, targe
       <small>Если на стороне несколько цветов, ось использует свой обычный цвет.</small>
     </div></details>
     <details className="settings-group"><summary>Оформление всех осей</summary><div>
-      <label>Цвет осей<ColorControl value={config.axisLineColor} onChange={(axisLineColor) => patch({ axisLineColor })}/></label>
-      <label>Толщина осей, px<NumberInput min="0.5" max="8" step="0.5" value={config.axisLineWidth} onValueChange={(axisLineWidth) => patch({ axisLineWidth })}/></label>
-      <label>Тип линии осей<select value={config.axisLineType} onChange={(event) => patch({ axisLineType: event.target.value as ChartConfig['axisLineType'] })}><option value="solid">Сплошная</option><option value="dashed">Пунктирная</option><option value="dotted">Точечная</option></select></label>
+      <StrokeStylePicker label="Тип линии осей" value={config.axisLineType} onChange={(axisLineType) => patch({ axisLineType })}/>
+      <div className="stroke-style-row">
+        <label>Толщина осей, px<NumberInput min="0.5" max="8" step="0.5" value={config.axisLineWidth} onValueChange={(axisLineWidth) => patch({ axisLineWidth })}/></label>
+        <label>Цвет осей<ColorControl value={config.axisLineColor} onChange={(axisLineColor) => patch({ axisLineColor })}/></label>
+      </div>
       <label>Длина засечек, px<NumberInput min={independent ? "1" : "0"} max="30" value={independent ? Math.max(1, config.tickLength) : config.tickLength} onValueChange={(tickLength) => patch({ tickLength })}/></label>
 
     </div></details>
@@ -145,6 +145,7 @@ export function DualAxisAxesSettings({ config, onChange, xKind, frequency, targe
       <SettingsCheckbox isSelected={config.showXAxisLabels ?? true} onChange={(showXAxisLabels) => patch({ showXAxisLabels })}>Подписи оси X</SettingsCheckbox>
       <SettingsCheckbox isSelected={config.showXAxisTitle} onChange={(showXAxisTitle) => patch({ showXAxisTitle })}>Показывать заголовок оси X</SettingsCheckbox>
       {config.showXAxisTitle && <label>Текст заголовка<input value={config.xAxisTitle} onChange={(event) => patch({ xAxisTitle: event.target.value })}/></label>}
+      <AxisLabelLayoutFields config={config} onChange={patch}/>
     </div></details>
     <details className="settings-group dual-axis-axis-appearance"><summary>Оформление оси X</summary><div>
       <TextStyleEditor inline label="Заголовок оси X" value={config.xAxisTitleText ?? config.axisTitleText} customFonts={config.customFonts} onChange={(xAxisTitleText) => patch({ xAxisTitleText })}/>
@@ -159,9 +160,7 @@ export function DualAxisAxesSettings({ config, onChange, xKind, frequency, targe
       <AxisScaleFields config={config} xKind={xKind} frequency={frequency} hideValueAxis onChange={onChange}/>
     </div></details>
     {xKind === 'number' && <details className="settings-group number-affix-settings"><summary>Префиксы и суффиксы</summary><div>
-      <label>Префикс оси X<input value={config.xAxisNumberPrefix ?? ''} onChange={(event) => patch({ xAxisNumberPrefix: event.target.value })}/></label>
-      <label>Суффикс оси X<input value={config.xAxisNumberSuffix ?? ''} onChange={(event) => patch({ xAxisNumberSuffix: event.target.value })}/></label>
-      <label>Где показывать аффиксы<select value={config.xAxisAffixScope ?? 'all'} onChange={(event) => patch({ xAxisAffixScope: event.target.value as ChartConfig['xAxisAffixScope'] })}><option value="all">На всех делениях</option><option value="first">На первом</option><option value="last">На последнем</option><option value="edges">На первом и последнем</option></select></label>
+      <XAxisAffixFields config={config} onChange={onChange}/>
     </div></details>}
     </>}
   </>

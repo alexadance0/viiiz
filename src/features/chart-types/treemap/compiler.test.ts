@@ -49,9 +49,13 @@ describe('native Treemap compiler, layout, and renderer', () => {
   })
 
   it('uses a flat single level without a synthetic duplicate group', () => {
-    const scene = compileNativeTreemapScene(table, config({ treemapSubcategoryField: undefined }))
+    const scene = compileNativeTreemapScene(table, config({
+      treemapSubcategoryField: undefined,
+      elementStyles: { 'treemap-group:Transport': { color: '#ffffff' }, 'Transport\u001fstring:Transport': { color: '#111111' } },
+    }))
     expect(scene.plot.nodes.every((node) => node.role === 'leaf' && node.children.length === 0)).toBe(true)
     expect(scene.plot.nodes.map((node) => node.name)).toEqual(['Transport', 'Network'])
+    expect(scene.plot.nodes[0]).toMatchObject({ color: '#111111', label: { color: '#ffffff' } })
   })
 
   it('resolves every rectangle and fits labels before rendering', () => {

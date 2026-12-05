@@ -40,9 +40,11 @@ export function resolveDualAxisScene(scene: NativeDualAxisScene): ResolvedDualAx
   }
   const rails = Object.fromEntries(frame.resolvedReservations.map(({ reservation, bounds }) => [reservation.id, bounds]))
   const hasBars = scene.plot.layers.some((layer) => layer.plot.kind === 'bar')
+  const pointLayersOnly = !hasBars
   const layers = measured.map((layer, index): ResolvedDualAxisLayer => {
     const original = prepareDirectLabelLayout(scene.plot.layers[index])
     const categoryAxis = { ...layer.plot.categoryAxis }
+    categoryAxis.pointInset = pointLayersOnly || categoryAxis.timeScale ? Math.max(...measured.map((layer) => layer.plot.categoryAxis.pointInset ?? 0), Math.min(.04, 20 / Math.max(1, frame.plot.width)), scene.compatibilityConfig.sharedXPointInset ?? 0) : undefined
     if (categoryAxis.timeScale) categoryAxis.timeScale = fitCalendarAxis(categoryAxis.timeScale, original.compatibilityConfig, frame.plot.width, 'horizontal')
     const category = rails['axis:category'] ?? { x: frame.plot.x, y: frame.plot.y + frame.plot.height, width: frame.plot.width, height: 0 }
     const value = rails[`axis:value:${index}`] ?? { x: frame.plot.x + (index ? frame.plot.width : 0), y: frame.plot.y, width: 0, height: frame.plot.height }

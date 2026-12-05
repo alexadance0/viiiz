@@ -20,10 +20,8 @@
 .chart-canvas-shell .annotation-resize.horizontal:is(:hover,:focus-visible):after{width:4px;height:22px}
 .chart-canvas-shell .annotation-resize.horizontal:focus-visible{outline:2px solid var(--canvas-ui-ink,var(--ink));outline-offset:3px}
 .chart-canvas-shell .canvas-annotation.moving .annotation-resize{visibility:hidden}
-.chart-canvas-shell .annotation-resize.horizontal.left{left:-28px}
-.chart-canvas-shell .annotation-resize.horizontal.right{right:-28px}
-.chart-canvas-shell .annotation-resize.horizontal.left:after{left:auto;right:0;transform:translateY(-50%)}
-.chart-canvas-shell .annotation-resize.horizontal.right:after{left:0;transform:translateY(-50%)}
+.chart-canvas-shell .annotation-resize.horizontal.left{left:-17px}
+.chart-canvas-shell .annotation-resize.horizontal.right{right:-17px}
 .chart-canvas-shell .decoration-handle-group .decoration-handle{fill:var(--canvas-ui-paper,var(--paper));stroke:var(--canvas-ui-ink,var(--ink));stroke-width:1;filter:none}
 .chart-canvas-shell .decoration-handle-group:is(:hover,:focus-visible) .decoration-handle{stroke:var(--canvas-ui-ink,var(--ink));stroke-width:1.5}
 .chart-canvas-shell .decoration-attached-anchor:is(:hover,:focus-visible){filter:none}

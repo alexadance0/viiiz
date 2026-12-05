@@ -1,5 +1,5 @@
 import { missingCalendarPeriod } from '../../../core/chartDateAxis'
-import { renderCartesianPointBase, type ResolvedPointScene } from './renderLineAreaScene'
+import { categoryCoordinate, renderCartesianPointBase, type ResolvedPointScene } from './renderLineAreaScene'
 import { streamBoundaryTangents } from './streamCurve'
 import { contrastText, visibleFillColor } from '../../../core/color'
 import { measureTextWidth } from '../../../core/textMetrics'
@@ -11,7 +11,8 @@ export function renderStreamScene(scene: ResolvedPointScene): Record<string, unk
   const plot = scene.plot
   const config = scene.compatibilityConfig
   const midpointSeries = plot.series.map((item) => ({ ...item, stroke: { ...item.stroke, opacity: 0 }, marker: { ...item.marker, visible: false }, points: item.points.map((point, index) => ({ ...point, marker: { ...point.marker, visible: config.elementStyles[point.legacyKey]?.showMarker ?? false }, value: point.value == null ? null : (item.streamBands![index].lower + item.streamBands![index].upper) / 2 })) }))
-  const option = renderCartesianPointBase({ ...scene, plot: { ...scene.plot, mode: 'line', stacking: 'none', series: midpointSeries } })
+  const pointScene = { ...scene, plot: { ...scene.plot, mode: 'line' as const, stacking: 'none' as const, series: midpointSeries } }
+  const option = renderCartesianPointBase(pointScene)
   const curveCache = new Map<string, { x: number[]; tangents: number[][] }>()
   const directGuide = scene.guides.find((guide) => guide.kind === 'direct-series')
   const labels: Array<Record<string, unknown>> = []
@@ -46,7 +47,7 @@ export function renderStreamScene(scene: ResolvedPointScene): Record<string, unk
           let best: ReturnType<typeof placeStreamLabel>
           for (const [runIndex, run] of visibleRuns.entries()) {
             const curve = curves[runIndex]
-            const coordinate = (position: number, value: number) => api.coord([plot.dateAxis ? Number(plot.categories[run[position]].value) : plot.categories[run[position]].coordinate, value])
+            const coordinate = (position: number, value: number) => api.coord([categoryCoordinate(pointScene, run[position]), value])
             const segments: StreamLabelSegment[] = run.slice(1).flatMap((index, segmentIndex) => {
               const next = segmentIndex + 1, previous = run[segmentIndex]
               const [x0] = coordinate(segmentIndex, 0), [x1] = coordinate(next, 0)
@@ -63,7 +64,10 @@ export function renderStreamScene(scene: ResolvedPointScene): Record<string, unk
               const inverted = plot.valueAxisInverse
               return [{ left: Math.min(x0, x1), right: Math.max(x0, x1), top: inverted ? lower : upper, bottom: inverted ? upper : lower }]
             }).sort((a, b) => a.left - b.left)
-            const placement = placeStreamLabel(segments, width, height, scene.geometry.plot, true)
+            const axis = plot.dateAxis
+            const edges = axis && (config.xAxisMin || config.xAxisMax) ? [api.coord([axis.min, 0])[0], api.coord([axis.max, 0])[0]].sort((a, b) => a - b) : undefined
+            const bounds = edges ? { ...scene.geometry.plot, x: edges[0], width: edges[1] - edges[0] } : scene.geometry.plot
+            const placement = placeStreamLabel(segments, width, height, bounds, true)
             if (placement && (!best || placement.clearance > best.clearance)) best = placement
           }
           if (!best) return null
@@ -81,13 +85,13 @@ export function renderStreamScene(scene: ResolvedPointScene): Record<string, unk
       })
     }
     return {
-      id: `stream-band:${item.id}`, name: item.name, type: 'custom', coordinateSystem: 'cartesian2d', clip: true, triggerEvent: true, z: 10,
+      id: `stream-band:${item.id}`, name: item.name, type: 'custom', coordinateSystem: 'cartesian2d', clip: true, triggerEvent: true, z: 10, preserveLayerOrder: true,
       itemStyle: { color: item.color }, tooltip: { show: false },
       data: visibleRuns.map((run) => ({ value: [run[0], run.at(-1)!], displayValue: item.points[run[0]].displayValue, ...info })),
-      renderItem: (params: { dataIndex: number }, api: { coord(value: unknown[]): [number, number] }) => {
+      renderItem: (params: { dataIndex: number; coordSys: { x: number; y: number; width: number; height: number } }, api: { coord(value: unknown[]): [number, number] }) => {
         const run = visibleRuns[params.dataIndex]
         const curve = curves[params.dataIndex]
-        const coordinate = (index: number, value: number) => api.coord([plot.dateAxis ? Number(plot.categories[index].value) : plot.categories[index].coordinate, value])
+        const coordinate = (index: number, value: number) => api.coord([categoryCoordinate(pointScene, index), value])
         const edge = (side: 'lower' | 'upper', reverse = false) => (reverse ? [...run].reverse() : run).map((index, position, indices) => {
           const [x, y] = coordinate(index, item.streamBands![index][side])
           if (!position || config.streamSmooth === false) return `L${x},${y}`
@@ -100,7 +104,8 @@ export function renderStreamScene(scene: ResolvedPointScene): Record<string, unk
           const [, controlY2] = coordinate(index, item.streamBands![index][side] - delta * tangents[to])
           return `C${previousX + (x - previousX) / 3},${controlY1} ${x - (x - previousX) / 3},${controlY2} ${x},${y}`
         }).join(' ')
-        return { type: 'path', info, shape: { pathData: `${edge('upper').replace(/^L/, 'M')} ${edge('lower', true)} Z` }, style: { fill: item.fill.color, opacity: item.fill.opacity }, emphasis: { style: { opacity: 1 } } }
+        const limits = plot.dateAxis && (config.xAxisMin || config.xAxisMax) ? [api.coord([plot.dateAxis.min, 0])[0], api.coord([plot.dateAxis.max, 0])[0]].sort((a, b) => a - b) : undefined
+        return { type: 'path', info, ...(limits ? { clipPath: { type: 'rect', shape: { x: limits[0], y: params.coordSys.y, width: limits[1] - limits[0], height: params.coordSys.height } } } : {}), shape: { pathData: `${edge('upper').replace(/^L/, 'M')} ${edge('lower', true)} Z` }, style: { fill: item.fill.color, opacity: item.fill.opacity }, emphasis: { style: { opacity: 1 } } }
       },
     }
   })

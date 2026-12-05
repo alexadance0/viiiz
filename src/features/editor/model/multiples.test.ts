@@ -1,9 +1,11 @@
+import { init, type EChartsOption } from 'echarts'
 import { describe, expect, it } from 'vitest'
 import { createDefaultChartConfig } from '../../../entities/chart/model/defaultChartConfig'
-import { createPanelConfig, multiplesTrackSizes, resizeMultiplesTracks, resizeMultiples, resolveMultiplesPanels, resolveMultiplesRowHeights, sharedCategoryRows, sharedHeatmapScale, sharedLegendItems, type Multiples } from './multiples'
+import { createPanelConfig, multiplesTrackSizes, resolveMultiplesColumnWidths, resizeMultiplesTracks, resizeMultiples, resolveMultiplesPanels, resolveMultiplesRowHeights, sharedCategoryRows, sharedHeatmapScale, sharedLegendItems, type Multiples } from './multiples'
 import type { ChartConfig, DataTable } from '../../../core/types'
 import { getChartPlugin } from '../../../core/chartRegistry'
-import { resolveNativeScene } from '../../chart-renderer/echarts/renderScene'
+import { renderScene, resolveNativeScene } from '../../chart-renderer/echarts/renderScene'
+import { dualAxisSettings } from '../../chart-types/dual-axis/config'
 import { copyMultiplesAppearance } from './multiplesAppearance'
 
 describe('multiples composition', () => {
@@ -27,13 +29,17 @@ describe('multiples composition', () => {
     expect(resizeMultiples(source, 2, 3)).toMatchObject({ columnWeights: [2, 1], rowWeights: undefined })
     expect(resizeMultiples(source, 3, 2)).toMatchObject({ columnWeights: undefined, rowWeights: [3, 1] })
   })
-  it('keeps every occupied slot when narrowing or shrinking the grid', () => {
-    const panel = { id: 'last', config: createDefaultChartConfig() }
-    const grid = { columns: 2, rows: 2, gap: 24, panels: [null, null, null, panel] }
-    const resized = resizeMultiples(grid, 1, 1)
-    expect(resized.rows).toBe(4)
-    expect(resized.panels).toEqual(grid.panels)
-    expect(resizeMultiples(resized, 3, 1).panels).toEqual([null, null, null, panel, null, null])
+  it('closes gaps when a smaller grid would leave a chart outside its bounds', () => {
+    const config = createDefaultChartConfig()
+    const first = { id: 'first', config }, second = { id: 'second', config }
+    const grid = { columns: 1, rows: 3, gap: 24, panels: [null, first, second] }
+    expect(resizeMultiples(grid, 1, 2)).toMatchObject({ rows: 2, panels: [first, second] })
+    expect(resizeMultiples(grid, 1, 1)).toMatchObject({ rows: 2, panels: [first, second] })
+    expect(resizeMultiples({ ...grid, panels: [null, first, null] }, 1, 2).panels).toEqual([null, first])
+    expect(resizeMultiples(grid, 2, 3).panels).toEqual([null, first, second, null, null, null])
+    expect(resizeMultiples({ ...grid, rows: 2 }, 1, 2).panels).toEqual([null, first, second])
+    const tallGrid = { ...grid, rows: 7, panels: [null, null, null, null, null, first, second] }
+    expect(resizeMultiples(tallGrid, 1, 7)).toEqual(tallGrid)
   })
 
   it('creates an independent compact chart from the existing configuration', () => {
@@ -206,6 +212,21 @@ describe('shared multiples axes', () => {
     expect(resolveMultiplesPanels(table, incompatible, 300, 350)[3]!.showYAxisLabels ?? true).toBe(true)
   })
 
+  it('aligns plot widths across columns when only the first column has value labels', () => {
+    const source = grid(['a', 'b', 'a', 'b'].map((field) => panel(field, { kind: 'line' })), { columns: 4, rows: 1, alignPlots: true, sharedValueScale: true, sharedScaleLabels: 'left' })
+    const widths = resolveMultiplesColumnWidths(table, source, 1200, 350)
+    expect(widths[0]).toBeGreaterThan(widths[1])
+    expect(widths.reduce((sum, width) => sum + width, 0)).toBeCloseTo(1200)
+    expect(resolveMultiplesColumnWidths(table, { ...source, columnWeights: [2, 1, 1, 1] }, 1200, 350)).toEqual([480, 240, 240, 240])
+    expect(resolveMultiplesColumnWidths(table, { ...source, panels: [source.panels[0], null, null, null] }, 1200, 350)).toEqual([300, 300, 300, 300])
+    const resolved = resolveMultiplesPanels(table, source, widths, 350)
+    const plots = resolved.map((config) => resolveNativeScene(getChartPlugin(config!.kind).compile(table, config!)).geometry.plot)
+    expect(resolved.map((config) => config!.showYAxisLabels ?? true)).toEqual([true, false, false, false])
+    expect(plots[0].x).toBeGreaterThan(plots[1].x)
+    expect(plots.every((plot) => plot.width === plots[0].width && plot.height === plots[0].height)).toBe(true)
+    expect(plots.slice(1).every((plot, index) => Math.round(widths[index + 1]) - plot.x - plot.width < 20)).toBe(true)
+  })
+
   it('keeps horizontal value and shared X labels at the lowest compatible occupied panel in each column', () => {
     const source = grid([panel('a'), panel('b'), panel('a'), panel('b')], { columns: 2, rows: 2, sharedValueScale: true, sharedScaleLabels: 'bottom' })
     expect(resolveMultiplesPanels(table, source, 300, 350).map((config) => config!.showYAxisLabels ?? true)).toEqual([false, false, true, true])
@@ -268,4 +289,67 @@ it('copies selected appearance to chosen panels and preserves their data and tit
   expect(result.panels[0]).toBe(original.panels[0])
   expect(result.panels[2]).toBe(original.panels[2])
   expect(original.panels[1]!.config.seriesStyles.b.color).toBeUndefined()
+})
+
+it('copies mark sizes to compatible charts and matches differently named series by position', () => {
+  const source = panel('a', { kind: 'line', seriesStyles: { a: { lineWidth: 6, lineType: 'dashed', markerSize: 13, color: '#993333' } } })
+  const target = panel('b', { kind: 'spline', seriesStyles: { b: { lineWidth: 2, color: '#336699', legendLabel: 'Бета' } } })
+  const bar = panel('a', { kind: 'bar', barWidth: 42, barSeriesGap: 12, barBorderRadius: 8, seriesStyles: { a: { barWidth: 72 } } })
+  const otherBar = panel('b', { kind: 'stacked-bar', barWidth: 64 })
+  const original = grid([source, target, bar, otherBar])
+  const lines = copyMultiplesAppearance(table, original, '0', ['1', '2'], ['marks'])
+  expect(lines.panels[1]!.config).toMatchObject({ kind: 'spline', yField: 'b', seriesStyles: { b: { lineWidth: 6, lineType: 'dashed', markerSize: 13, color: '#336699', legendLabel: 'Бета' } } })
+  expect(lines.panels[2]).toBe(original.panels[2])
+  const bars = copyMultiplesAppearance(table, original, '2', ['3'], ['marks'])
+  expect(bars.panels[3]!.config).toMatchObject({ kind: 'stacked-bar', yField: 'b', barWidth: 42, barSeriesGap: 12, barBorderRadius: 8, seriesStyles: { b: { barWidth: 72 } } })
+  expect(copyMultiplesAppearance(table, bars, '2', ['3'], ['marks'])).toBe(bars)
+})
+
+it('copies chart-specific modes and border styles while retaining target data selections', () => {
+  const rankSource = panel('a', { kind: 'bump', bumpMode: 'rank', bumpSmooth: true, bumpShowStartLabels: true })
+  const rankTarget = panel('b', { kind: 'bump', bumpMode: 'value', bumpSmooth: false, title: 'Рейтинг Б' })
+  const line = panel('b', { kind: 'line' })
+  const rankings = grid([rankSource, rankTarget, line])
+  const rankCopies = copyMultiplesAppearance(table, rankings, '0', ['1', '2'], ['marks'])
+  expect(rankCopies.panels[1]!.config).toMatchObject({
+    kind: 'bump', yField: 'b', title: 'Рейтинг Б', bumpMode: 'rank', bumpSmooth: true, bumpShowStartLabels: true,
+  })
+  expect(rankCopies.panels[2]!.config.bumpSmooth).toBeUndefined()
+
+  const bars = grid([
+    panel('a', { barBorderColor: '#202027', barBorderWidth: 3, seriesStyles: { a: { borderColor: '#4568e1', borderWidth: 2 } } }),
+    panel('b', { barBorderColor: '#4568e1', barBorderWidth: 0, seriesStyles: { b: { legendLabel: 'Свой ряд' } } }),
+  ])
+  expect(copyMultiplesAppearance(table, bars, '0', ['1'], ['marks']).panels[1]!.config).toMatchObject({
+    yField: 'b', barBorderColor: '#202027', barBorderWidth: 3,
+    seriesStyles: { b: { borderColor: '#4568e1', borderWidth: 2, legendLabel: 'Свой ряд' } },
+  })
+})
+
+it.each(['line', 'area', 'range-line', 'confidence-line', 'dual-axis'] as const)('shared X preserves matching insets and endpoint label room for %s', (kind) => {
+  const dates: DataTable = { name: 'dates', columns: ['date', 'a', 'b'], rows: [0, 1, 2].map((month) => ({ date: new Date(2025, month, 1), a: 123456 + month, b: 30 + month })) }
+  const defaults = dualAxisSettings(createDefaultChartConfig())
+  const dualAxis = { ...defaults, left: { ...defaults.left, type: 'line' as const, fields: ['a'] }, right: { ...defaults.right, type: 'line' as const, fields: ['b'] } }
+  const source = grid([panel('a', { kind, dualAxis, ...(kind === 'dual-axis' ? { yFields: ['a', 'b'] } : {}), xField: 'date', showValues: true, valueLabelMode: 'ends', rangeLowerField: 'b', rangeUpperField: 'a', intervalGroups: [{ main: 'a', lower: 'b', upper: 'a' }] }), panel('b', { kind, dualAxis, ...(kind === 'dual-axis' ? { yFields: ['a', 'b'] } : {}), xField: 'date', showValues: false, rangeLowerField: 'b', rangeUpperField: 'a', intervalGroups: [{ main: 'a', lower: 'b', upper: 'a' }] })], { sharedXScale: true })
+  const configs = resolveMultiplesPanels(dates, source, 500, 350)
+  const axes = configs.map((config) => {
+    const scene = resolveNativeScene(getChartPlugin(config!.kind).compile(dates, config!))
+    if (!('categoryAxis' in scene.plot)) throw new Error('Expected a category axis')
+    return { axis: scene.plot.categoryAxis, plot: scene.geometry.plot, scene }
+  })
+  expect(axes[0].axis.pointInset).toBeGreaterThan(0)
+  expect(axes[0].axis.pointInset).toBe(axes[1].axis.pointInset)
+  expect(axes[0].axis.pointInset! * axes[0].plot.width).toBeGreaterThanOrEqual(Math.min(20, axes[0].plot.width * .04) - .01)
+  expect(axes[0].axis.timeScale!.min).toBe(axes[1].axis.timeScale!.min)
+  expect(axes[0].axis.timeScale!.max).toBe(axes[1].axis.timeScale!.max)
+  if (kind === 'line') expect(axes[0].axis.pointInset! * axes[0].plot.width).toBeGreaterThan(40)
+  for (const { axis, plot, scene } of axes) {
+    const chart = init(null, undefined, { renderer: 'svg', ssr: true, width: 500, height: 350 })
+    try {
+      chart.setOption({ ...renderScene(scene), animation: false } as EChartsOption)
+      expect(Number(chart.convertToPixel({ xAxisIndex: 0 }, +dates.rows[0].date!))).toBeCloseTo(plot.x + plot.width * axis.pointInset!, 2)
+      expect(Number(chart.convertToPixel({ xAxisIndex: 0 }, +dates.rows[2].date!))).toBeCloseTo(plot.x + plot.width * (1 - axis.pointInset!), 2)
+      expect(chart.renderToSVGString()).not.toMatch(/NaN|Infinity/)
+    } finally { chart.dispose() }
+  }
 })

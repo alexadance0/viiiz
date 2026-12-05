@@ -1,4 +1,4 @@
-import { prepareVisibleChartData } from '../../../core/chartScale'
+import { dateValue, orderedBounds, prepareVisibleChartData } from '../../../core/chartScale'
 import { getSeriesColor } from '../../../core/seriesColor'
 import type { ChartConfig, DataTable, DualAxisSide } from '../../../core/types'
 import { chartDocumentFromLegacy } from '../../../entities/chart/model/legacyChartConfigAdapter'
@@ -37,6 +37,10 @@ export function compileDualAxisScene(table: DataTable, config: ChartConfig): Nat
     const normalized = group.type !== 'line' && group.stacking === 'normalized'
     const effective = dualAxisLayerConfig({ ...config, seriesStyles }, side)
     const data = { categories: prepared.categories, series: prepared.series.filter((series) => dualAxisSide(config, series.name, names) === side).map((series) => ({ ...series, data: [...series.data] })) }
+    if (group.type === 'bar' && data.categories.some((value) => value instanceof Date)) {
+      const [min, max] = orderedBounds(dateValue(config.xAxisMin), dateValue(config.xAxisMax))
+      data.series.forEach((series) => { series.data = series.data.map((value, index) => { const category = data.categories[index]; return category instanceof Date && (min != null && +category < min || max != null && +category > max) ? null : value }) })
+    }
     if (normalized) {
       data.categories.forEach((_, index) => {
         const positive = data.series.reduce((sum, series) => sum + Math.max(0, series.data[index] ?? 0), 0)

@@ -74,7 +74,21 @@ function heatmapBarConfig(config: ChartConfig): ChartConfig {
 }
 
 export function prepareHeatmapData(table: DataTable, config: ChartConfig) {
-  return config.kind === 'calendar-heatmap' ? prepareCalendarData(table, config) : prepareVisibleChartData(table, heatmapBarConfig(config))
+  const prepared = config.kind === 'calendar-heatmap' ? prepareCalendarData(table, config) : prepareVisibleChartData(table, heatmapBarConfig(config))
+  if ((config.heatmapRowSort ?? 'none') === 'none') return prepared
+  const metric = (values: Array<number | null>) => {
+    const finite = values.filter((value): value is number => value != null && Number.isFinite(value))
+    if (!finite.length) return Number.NEGATIVE_INFINITY
+    if (config.heatmapRowSort === 'min') return Math.min(...finite)
+    if (config.heatmapRowSort === 'max') return Math.max(...finite)
+    if (config.heatmapRowSort === 'last') return finite.at(-1)!
+    return finite.reduce((sum, value) => sum + value, 0) / finite.length
+  }
+  const direction = config.heatmapRowSortDirection === 'ascending' ? 1 : -1
+  const series = prepared.series.map((row) => ({ row, metric: metric(row.data) }))
+    .sort((left, right) => (left.metric - right.metric) * direction)
+    .map(({ row }) => row)
+  return { ...prepared, series }
 }
 
 export function compileNativeHeatmapScene(table: DataTable, sourceConfig: ChartConfig): NativeHeatmapChartScene {
@@ -93,18 +107,8 @@ export function compileNativeHeatmapScene(table: DataTable, sourceConfig: ChartC
   const values = calendar ? prepared.categories : base.plot.categories.map((item) => item.value)
   const planned = calendar ? values.map((value) => calendarDateLabel(Number(value), layout)) : categoryLabelPlan(values, planCategoryDateLabels(values, table, sourceConfig), sourceConfig).labels
   const categories = base.plot.categories.map((category, index) => ({ ...category, value: values[index], label: planned[index] ?? category.label }))
-  const metric = (values: Array<number | null>) => {
-    const finite = values.filter((value): value is number => value != null && Number.isFinite(value))
-    if (!finite.length) return Number.NEGATIVE_INFINITY
-    if (sourceConfig.heatmapRowSort === 'min') return Math.min(...finite)
-    if (sourceConfig.heatmapRowSort === 'max') return Math.max(...finite)
-    if (sourceConfig.heatmapRowSort === 'last') return finite.at(-1)!
-    return finite.reduce((sum, value) => sum + value, 0) / finite.length
-  }
-  const ordered = base.plot.series.map((series, index) => ({ series, index }))
-  if ((sourceConfig.heatmapRowSort ?? 'none') !== 'none') ordered.sort((left, right) => ((metric(left.series.marks.map((mark) => mark.value)) - metric(right.series.marks.map((mark) => mark.value))) * (sourceConfig.heatmapRowSortDirection === 'ascending' ? 1 : -1)) || left.index - right.index)
   const range = { min: Infinity, max: -Infinity, missing: false }
-  for (const { series } of ordered) for (const { value } of series.marks) {
+  for (const series of base.plot.series) for (const { value } of series.marks) {
     if (value == null) range.missing = true
     else if (Number.isFinite(value)) {
       range.min = Math.min(range.min, value)
@@ -113,12 +117,12 @@ export function compileNativeHeatmapScene(table: DataTable, sourceConfig: ChartC
   }
   const { domain, guide, color } = heatmapColorScale(sourceConfig, range)
   const missingColor = sourceConfig.heatmapMissingColor ?? '#e8e7eb', missingLabel = sourceConfig.heatmapMissingLabel ?? '—'
-  const rows = ordered.map(({ series }, rowIndex) => ({
+  const rows = base.plot.series.map((series, rowIndex) => ({
     id: series.id,
     sourceKey: series.name,
     name: sourceConfig.categoryLabelOverrides?.y?.[series.name] ?? series.name,
     cells: series.marks.map((mark, columnIndex): HeatmapCellScene => {
-      const fill = mark.value == null ? missingColor : (!calendar ? sourceConfig.seriesStyles[series.name]?.color : undefined) ?? color(mark.value)
+      const fill = mark.value == null ? missingColor : color(mark.value)
       const displayValue = mark.value == null ? missingLabel : formatChartNumber(mark.value, sourceConfig)
       const override = sourceConfig.elementStyles[mark.legacyKey]
       const cellColor = override?.color ?? fill

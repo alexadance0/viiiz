@@ -32,7 +32,7 @@ export const fontCatalog: readonly FontCatalogEntry[] = [
   { value: 'Roboto, sans-serif', label: 'Roboto', family: 'Roboto', source: 'remote', weights },
   { value: 'Open Sans, sans-serif', label: 'Open Sans', family: 'Open Sans', source: 'remote', weights },
   { value: 'Montserrat, sans-serif', label: 'Montserrat', family: 'Montserrat', source: 'remote', weights },
-  { value: 'PT Sans, sans-serif', label: 'PT Sans', family: 'PT Sans', source: 'remote', weights },
+  { value: 'PT Sans, sans-serif', label: 'PT Sans', family: 'PT Sans', source: 'remote', weights: [400, 700] },
   { value: '"Source Sans 3", sans-serif', label: 'Source Sans 3', family: 'Source Sans 3', source: 'remote', weights },
   { value: 'Nunito, sans-serif', label: 'Nunito', family: 'Nunito', source: 'remote', weights },
   { value: 'IBM Plex Sans, sans-serif', label: 'IBM Plex Sans', family: 'IBM Plex Sans', source: 'remote', weights },

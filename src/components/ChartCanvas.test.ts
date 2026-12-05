@@ -70,6 +70,17 @@ describe('native canvas adapters', () => {
     expect(option.series[0]).toMatchObject({ z: 2 })
   })
 
+  it('keeps area fills below other outlines while highlighting a series', () => {
+    const areaConfig: ChartConfig = { ...config, kind: 'area', showDirectLabels: false }
+    const option = getChartPlugin('area').buildOption(table, areaConfig) as { series: Array<{ name: string; areaStyle?: { color: string }; z: number }> }
+    const layers = option.series.filter((series) => series.areaStyle)
+    const initialLayers = layers.map((series) => series.z)
+    const peerColor = layers.find((series) => series.name === 'b')!.areaStyle!.color
+    applySeriesVisualState(option, areaConfig, 'a')
+    expect(layers.map((series) => series.z)).toEqual(initialLayers)
+    expect(layers.find((series) => series.name === 'b')?.areaStyle?.color).not.toBe(peerColor)
+  })
+
   it('does not reveal hidden stream geometry while emphasizing visible lines', () => {
     const option = { series: [
       { name: 'a', type: 'line', lineStyle: { width: 3, opacity: 0 } },

@@ -4,7 +4,7 @@ import { mapDemoTables } from '../../../core/demoData'
 import type { ChartConfig, DataTable } from '../../../core/types'
 import { getChartPlugin, chartValueLabelSelections } from '../../../core/chartRegistry'
 import { renderScene } from '../../chart-renderer/echarts/renderScene'
-import { compileNativeMapScene, validateMapMapping } from './compiler'
+import { compileNativeMapScene, editableMapColorConfig, validateMapMapping } from './compiler'
 import { findMapRegion, inferMapRegionField, mapPresets, mapRegions } from './catalog'
 import { resolveNativeMapScene } from './layout'
 import { interiorAnchor, polygonDistance, rectangleInsidePolygon } from './labelPlacement'
@@ -13,6 +13,39 @@ const config = (kind: ChartConfig['kind']): ChartConfig => ({ ...createDefaultCh
 const table = (rows: DataTable['rows']): DataTable => ({ name: 'map', columns: ['Территория', 'Значение'], rows })
 
 describe('native choropleth maps', () => {
+  it.each(['sequential', 'diverging', 'logarithmic'] as const)('preserves %s fills when opening and editing a saved gradient', (heatmapScaleMode) => {
+    const data = mapDemoTables.world
+    const settings = { ...config('map-world'), heatmapScaleMode, heatmapScaleMin: -50, heatmapScaleMax: 120, heatmapMidpoint: 15 }
+    const colors = (appearance: ChartConfig) => compileNativeMapScene(data, appearance).plot.regions.map(({ color }) => color)
+    expect(colors(editableMapColorConfig(settings))).toEqual(colors(settings))
+  })
+
+  it.each(['map-world', 'tilemap-world'] as const)('uses the aggregated color metric and transformed bounds in %s', (kind) => {
+    const data = { ...table([
+      { Территория: 'US', Значение: 2, Color: 4 },
+      { Территория: 'US', Значение: 2, Color: 6 },
+      { Территория: 'FR', Значение: 2, Color: 100 },
+      { Территория: 'JP', Значение: 2, Color: 5000 },
+      { Территория: 'CA', Значение: 2, Color: -10 },
+      { Территория: 'Unmatched', Значение: 2, Color: 1000000 },
+    ]), columns: ['Территория', 'Значение', 'Color'] }
+    const settings: ChartConfig = { ...config(kind), showLegend: true, aggregation: 'sum', colorEncoding: {
+      mode: 'bins', field: 'Color', thresholds: [10, 100], binColors: ['#111111', '#444444', '#999999'],
+      mapTransition: 'hard', mapScale: { mode: 'log', min: 1, max: 1000 },
+    } }
+    const scene = compileNativeMapScene(data, settings)
+    const guide = scene.guides[0]
+    expect(guide).toMatchObject({ minimum: 1, maximum: 1000 })
+    expect(guide.kind === 'color-scale' && guide.segments?.map(({ toOffset }) => toOffset)).toEqual([1 / 3, 2 / 3, 1])
+    const color = (id: string) => scene.plot.regions.find(({ regionId }) => regionId === id)?.color
+    expect(color('US')).toBe('#444444')
+    expect(color('JP')).toBe('#999999')
+    expect(color('CA')).toBe('#111111')
+    settings.colorEncoding!.mapScale = { mode: 'log' }
+    expect(compileNativeMapScene(data, settings).guides[0]).toMatchObject({ minimum: 10, maximum: 5000 })
+    settings.colorEncoding!.mapScale = { mode: 'symlog' }
+    expect(compileNativeMapScene(data, settings).guides[0]).toMatchObject({ minimum: -10, maximum: 5000 })
+  })
   it.each(['map-europe', 'map-world'] as const)('%s includes the claimed regional extent without overlapping fills or dashed overlays', (kind) => {
     const scene = compileNativeMapScene(mapDemoTables[kind === 'map-europe' ? 'europe' : 'world'], config(kind))
     const russia = scene.plot.regions.find((region) => region.regionId === 'RU')!, ukraine = scene.plot.regions.find((region) => region.regionId === 'UA')!

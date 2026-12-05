@@ -2,13 +2,14 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { UNSAFE_PortalProvider } from 'react-aria/PortalProvider'
 import { X, ArrowRight, TriangleAlert, Check } from 'lucide-react'
 import { filterTimeRange, transformEconomicSeries, type FrequencyAggregation, type UnitTransform } from '../core/economicTransform'
-import { addDerivedTimeSeries, fillTimeGaps, type DerivedOptions, type GapFillMethod } from '../core/timeSeriesTransform'
+import { addDerivedTimeSeries, fillTimeGaps, type GapFillMethod } from '../core/timeSeriesTransform'
 import { FilterControls, FormulaControls } from './GeneralTransformControls'
 import { addFormulaColumn, filterTable, newFilterRule } from '../core/tableTransforms'
 import { groupingColumns } from '../core/dataQuality'
 import type { ColumnType, DataRow, DataTable, DataValue, TimeFrequency } from '../core/types'
 import { NumberInput } from './NumberInput'
 import { DateControl } from './PickerControls'
+import { SettingsCheckbox } from './SettingsCheckbox'
 import './DataTransformDialog.css'
 
 interface Props { table: DataTable; types: Record<string, ColumnType>; initialColumn?: string; initialOperation?: Operation; onApply(table: DataTable, label: string): void; onClose(): void }
@@ -59,7 +60,6 @@ export function DataTransformDialog({ table, types, initialColumn, initialOperat
   const [insertPeriods, setInsertPeriods] = useState(true)
   const [fillExisting, setFillExisting] = useState(true)
   const [fillMethod, setFillMethod] = useState<GapFillMethod>('linear')
-  const [smoothMethod, setSmoothMethod] = useState<DerivedOptions['method']>('moving-average')
   const [alignment, setAlignment] = useState<'centered' | 'trailing'>('trailing')
   const [window, setWindow] = useState(3)
   const [replace, setReplace] = useState(false)
@@ -67,7 +67,7 @@ export function DataTransformDialog({ table, types, initialColumn, initialOperat
   const dialog = useRef<HTMLDialogElement>(null)
   const body = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => { body.current?.scrollTo({ top: 0 }) }, [mobilePreview, operation])
-  const name = customName ?? (operation === 'formula' ? 'Результат расчёта' : `${valueColumn} — ${operation === 'index' ? 'индекс' : operation === 'smooth' ? smoothMethod === 'moving-average' ? `среднее за ${window} периодов` : 'без сезонности' : [...units, ...advancedUnits].find(([id]) => id === unitsValue)?.[1].toLowerCase() ?? 'изменение'}`)
+  const name = customName ?? (operation === 'formula' ? 'Результат расчёта' : `${valueColumn} — ${operation === 'index' ? 'индекс' : operation === 'smooth' ? `среднее за ${window} периодов` : [...units, ...advancedUnits].find(([id]) => id === unitsValue)?.[1].toLowerCase() ?? 'изменение'}`)
   const outputField = operation === 'aggregate' ? Object.keys(methods)[0] ?? '' : (operation === 'formula' || (['change', 'index', 'smooth'].includes(operation) && !replace)) ? name.trim() : valueColumn
   const preview = useMemo(() => {
     try {
@@ -97,9 +97,9 @@ export function DataTransformDialog({ table, types, initialColumn, initialOperat
         return { table: result.table, label: `«${valueColumn}»: добавлено периодов ${result.inserted}, восстановлено значений ${result.filled}`, summary: `Добавлено периодов: ${result.inserted}. Восстановлено значений: ${result.filled}. Другие показатели в новых строках остаются пустыми.` }
       }
       if (operation === 'smooth') {
-        const next = addDerivedTimeSeries(table, types, { timeColumn, valueColumn, name: replace ? valueColumn : name.trim(), method: smoothMethod, window, alignment, groupColumns: groups, replace })
+        const next = addDerivedTimeSeries(table, types, { timeColumn, valueColumn, name: replace ? valueColumn : name.trim(), method: 'moving-average', window, alignment, groupColumns: groups, replace })
         if (!next.rows.some((row) => typeof row[replace ? valueColumn : name.trim()] === 'number')) throw new Error('Недостаточно наблюдений для выбранного размера окна')
-        return { table: next, label: `«${valueColumn}»: ${smoothMethod === 'moving-average' ? 'скользящее среднее' : 'сезонная корректировка'}`, summary: alignment === 'trailing' && smoothMethod === 'moving-average' ? `Окно: ${window} периодов, включая текущий. Первые ${window - 1} периода каждого ряда будут без рассчитанных значений.` : 'Расчёт использует соседние периоды. На краях и рядом с пустыми значениями результат может отсутствовать.' }
+        return { table: next, label: `«${valueColumn}»: скользящее среднее`, summary: alignment === 'trailing' ? `Окно: ${window} периодов, включая текущий. Первые ${window - 1} периода каждого ряда будут без рассчитанных значений.` : 'Расчёт использует соседние периоды. На краях и рядом с пустыми значениями результат может отсутствовать.' }
       }
       const next = transformEconomicSeries(table, { timeColumn, valueColumn, units: operation === 'aggregate' ? 'level' : operation === 'index' ? 'index' : unitsValue, frequency: operation === 'aggregate' ? frequency : 'original', aggregation: 'average', aggregations: operation === 'aggregate' ? methods : undefined, indexDate, groupColumns: groups, outputColumn: operation !== 'aggregate' && !replace ? name.trim() : undefined })
       if (operation === 'aggregate') {
@@ -112,7 +112,7 @@ export function DataTransformDialog({ table, types, initialColumn, initialOperat
       if (missing === next.rows.length) throw new Error('Нет наблюдений для выбранного сравнения. Проверьте периодичность и наличие исходных значений')
       return { table: next, label: `${replace ? 'Изменён' : 'Создан'} столбец «${field}»`, summary: operation === 'index' ? `Значение в базовом периоде = 100.${missing ? ` Не рассчитано: ${missing}.` : ''}` : `Не рассчитано значений: ${missing}. Причина — отсутствует сравниваемый период, исходное значение или допустимая база расчёта.` }
     } catch (cause) { return { error: cause instanceof Error ? cause.message : 'Не удалось рассчитать результат' } }
-  }, [table, types, operation, timeColumn, valueColumn, start, end, insertPeriods, fillExisting, fillMethod, groups, smoothMethod, name, window, alignment, replace, frequency, methods, indexDate, unitsValue, profile, rules, match, expression])
+  }, [table, types, operation, timeColumn, valueColumn, start, end, insertPeriods, fillExisting, fillMethod, groups, name, window, alignment, replace, frequency, methods, indexDate, unitsValue, profile, rules, match, expression])
   const sourceRows = useMemo(() => new Map(table.rows.map((row) => [rowKey(row, timeColumn, groups), row])), [table, timeColumn, groups])
   const previewRows = useMemo(() => {
     if (!preview.table) return []
@@ -160,26 +160,26 @@ export function DataTransformDialog({ table, types, initialColumn, initialOperat
         {operation === 'formula' && <FormulaControls numeric={numeric} expression={expression} name={name} onExpressionChange={setExpression} onNameChange={setCustomName}/>}
         {operation === 'aggregate' && <>
           <Field label="Объединить в"><select value={frequency} onChange={(event) => setFrequency(event.target.value as typeof frequency)}>{frequencies.map(([id, label], index) => <option key={id} value={id} disabled={sourceIndex >= 0 && index < sourceIndex}>{label}</option>)}</select></Field>
-          <fieldset className="transform-measures"><legend>Показатели и методы расчёта</legend>{numeric.map((field) => <div key={field}><label><input type="checkbox" checked={field in methods} onChange={(event) => setMethods((current) => { const next = { ...current }; if (event.target.checked) next[field] = 'average'; else delete next[field]; return next })}/><span>{field}</span></label><select aria-label={`Метод для ${field}`} disabled={!(field in methods)} value={methods[field] ?? 'average'} onChange={(event) => setMethods({ ...methods, [field]: event.target.value as FrequencyAggregation })}>{aggregations.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></div>)}</fieldset>
+          <fieldset className="transform-measures"><legend>Показатели и методы расчёта</legend>{numeric.map((field) => <div key={field}><SettingsCheckbox isSelected={field in methods} onChange={(selected) => setMethods((current) => { const next = { ...current }; if (selected) next[field] = 'average'; else delete next[field]; return next })}><span>{field}</span></SettingsCheckbox><select aria-label={`Метод для ${field}`} disabled={!(field in methods)} value={methods[field] ?? 'average'} onChange={(event) => setMethods({ ...methods, [field]: event.target.value as FrequencyAggregation })}>{aggregations.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></div>)}</fieldset>
           <p className="transform-context">Пустые значения не участвуют в расчёте. Полностью пустой период останется пустым.</p>
         </>}
         {operation === 'change' && <>
-          <Field label="Расчёт показателя"><select value={unitsValue} onChange={(event) => setUnitsValue(event.target.value as UnitTransform)}>{units.map(([id, label]) => <option key={id} value={id}>{label}</option>)}{advancedUnits.filter(([id]) => id === unitsValue).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></Field>
-          <details className="transform-additional"><summary>Дополнительные расчёты</summary><div>{advancedUnits.map(([id, label]) => <label className="transform-radio" key={id}><input type="radio" name="advanced-calculation" checked={unitsValue === id} onChange={() => setUnitsValue(id)}/>{label}</label>)}<p>Логарифм и непрерывные темпы требуют положительных значений. Годовое выражение предполагает сохранение текущего темпа.</p></div></details>
+          <Field label="Расчёт показателя"><select value={unitsValue} onChange={(event) => setUnitsValue(event.target.value as UnitTransform)}>{[...units, ...advancedUnits].map(([id, label]) => <option key={id} value={id}>{label}</option>)}</select></Field>
+          {['log', 'continuous-rate', 'continuous-annual-rate'].includes(unitsValue) && <p className="transform-context">Для расчёта нужны положительные значения.</p>}
+          {['annual-rate', 'continuous-annual-rate'].includes(unitsValue) && <p className="transform-context">Годовой темп предполагает сохранение текущего темпа.</p>}
           {profile?.frequency === 'weekly' && ['change-year', 'percent-year'].includes(unitsValue) && <p className="transform-context">Для недельных данных сравнение идёт с периодом 52 недели назад.</p>}
         </>}
         {operation === 'index' && <Field label="Базовая дата — значение 100"><DateControl label="Базовая дата индекса" value={indexDate} onChange={setIndexDate}/></Field>}
         {operation === 'range' && <><Field label="С даты"><DateControl label="Начало диапазона" value={start} onChange={setStart}/></Field><Field label="По дату"><DateControl label="Окончание диапазона" value={end} onChange={setEnd}/></Field></>}
         {operation === 'fill' && <>
-          <fieldset className="transform-checks"><legend>Что обработать</legend><label><input type="checkbox" checked={insertPeriods} onChange={(event) => setInsertPeriods(event.target.checked)}/>Отсутствующие периоды — добавить строки</label><label><input type="checkbox" checked={fillExisting} disabled={fillMethod === 'empty'} onChange={(event) => setFillExisting(event.target.checked)}/>Пустые значения — восстановить ячейки</label></fieldset>
+          <fieldset className="transform-checks"><legend>Что обработать</legend><SettingsCheckbox isSelected={insertPeriods} onChange={setInsertPeriods}>Отсутствующие периоды — добавить строки</SettingsCheckbox><SettingsCheckbox isSelected={fillExisting && fillMethod !== 'empty'} isDisabled={fillMethod === 'empty'} onChange={setFillExisting}>Пустые значения — восстановить ячейки</SettingsCheckbox></fieldset>
           <fieldset className="transform-methods"><legend>Способ заполнения</legend>{fillMethods.map(([id, title, text]) => <label key={id} className={fillMethod === id ? 'selected' : ''}><input type="radio" name="fill-method" checked={fillMethod === id} onChange={() => setFillMethod(id)}/><span><strong>{title}</strong><small>{text}</small></span></label>)}</fieldset>
           <p className="transform-context">Восстановленные ячейки будут отмечены в таблице. Интерполяция не продлевает ряд за границы известных значений.{profile?.frequency === 'daily' ? ' Если все наблюдения приходятся на будни, выходные не добавляются.' : ''}</p>
         </>}
         {operation === 'smooth' && <>
-          {smoothMethod === 'moving-average' ? <><Field label="Размер окна, периодов"><NumberInput aria-label="Размер окна" min="2" max="99" value={window} onValueChange={setWindow}/></Field><Field label="Расположение окна"><select value={alignment} onChange={(event) => setAlignment(event.target.value as typeof alignment)}><option value="trailing">Предыдущие периоды и текущий</option><option value="centered">С центром в текущем периоде</option></select></Field><p className="transform-context">{alignment === 'trailing' ? 'Используются только текущие и прошлые наблюдения.' : 'Используются также будущие наблюдения. На обоих краях результат может отсутствовать.'}</p></> : <p className="transform-context">Выбрана {smoothMethod === 'seasonal-additive' ? 'аддитивная' : 'мультипликативная'} сезонная корректировка.</p>}
-          <details className="transform-additional"><summary>Сезонная корректировка</summary><div><Field label="Метод"><select value={smoothMethod} onChange={(event) => setSmoothMethod(event.target.value as typeof smoothMethod)}><option value="moving-average">Скользящее среднее</option><option value="seasonal-additive">Аддитивная: колебания постоянной величины</option><option value="seasonal-multiplicative">Мультипликативная: колебания растут с уровнем</option></select></Field><p>Базовая классическая декомпозиция. Нужны минимум два полных цикла и последовательные периоды без повторов.</p></div></details>
+          <Field label="Размер окна, периодов"><NumberInput aria-label="Размер окна" min="2" max="99" value={window} onValueChange={setWindow}/></Field><Field label="Расположение окна"><select value={alignment} onChange={(event) => setAlignment(event.target.value as typeof alignment)}><option value="trailing">Предыдущие периоды и текущий</option><option value="centered">С центром в текущем периоде</option></select></Field><p className="transform-context">{alignment === 'trailing' ? 'Используются только текущие и прошлые наблюдения.' : 'Используются также будущие наблюдения. На обоих краях результат может отсутствовать.'}</p>
         </>}
-        {!general && operation !== 'range' && categories.length > 0 && <fieldset className="transform-checks transform-grouping"><legend>Рассчитывать отдельно по</legend>{categories.map((field) => <label key={field}><input type="checkbox" checked={groups.includes(field)} onChange={(event) => setGroups(event.target.checked ? [...groups, field] : groups.filter((group) => group !== field))}/>{field}</label>)}<p>{groups.length ? `Независимые ряды: ${groups.join(', ')}.` : 'Все наблюдения рассматриваются как один ряд.'}</p></fieldset>}
+        {!general && operation !== 'range' && categories.length > 0 && <fieldset className="transform-checks transform-grouping"><legend>Рассчитывать отдельно по</legend>{categories.map((field) => <SettingsCheckbox key={field} isSelected={groups.includes(field)} onChange={(selected) => setGroups(selected ? [...groups, field] : groups.filter((group) => group !== field))}><span>{field}</span></SettingsCheckbox>)}<p>{groups.length ? `Независимые ряды: ${groups.join(', ')}.` : 'Все наблюдения рассматриваются как один ряд.'}</p></fieldset>}
         {['change', 'index', 'smooth'].includes(operation) && <fieldset className="transform-output"><legend>Сохранение результата</legend><label className="transform-radio"><input type="radio" name="output-mode" checked={!replace} onChange={() => setReplace(false)}/>Создать новый столбец</label><label className="transform-radio"><input type="radio" name="output-mode" checked={replace} onChange={() => setReplace(true)}/>Заменить выбранный показатель</label>{!replace && <Field label="Название нового столбца"><input value={name} onChange={(event) => setCustomName(event.target.value)}/></Field>}<p>{replace ? `Будут заменены значения «${valueColumn}». Изменение можно отменить.` : 'Исходный показатель сохранится.'}</p></fieldset>}
       </section>
       <section className="transform-preview" aria-label="Предпросмотр результата"><div className="transform-preview-heading"><h3>Предпросмотр</h3>{preview.table && <span><Check size={14}/>Готово к применению</span>}</div>
@@ -210,8 +210,25 @@ function SeriesPreview({ comparable, source, result, timeColumn, sourceField, ou
   if (!dates.length || !values.length) return null
   const minTime = dates.reduce((min, value) => Math.min(min, value), Infinity), maxTime = dates.reduce((max, value) => Math.max(max, value), -Infinity), minValue = values.reduce((min, value) => Math.min(min, value), Infinity), maxValue = values.reduce((max, value) => Math.max(max, value), -Infinity)
   const x = (time: number) => 24 + (time - minTime) / (maxTime - minTime || 1) * 392
-  const y = (value: number) => 126 - (value - minValue) / (maxValue - minValue || 1) * 106
+  const y = (value: number) => maxValue === minValue ? 92 : 170 - (value - minValue) / (maxValue - minValue) * 156
   const path = (points: typeof before) => { let connected = false; return points.map((point) => { if (point.value == null) { connected = false; return '' }; const command = connected ? 'L' : 'M'; connected = true; return `${command}${x(point.time)},${y(point.value)}` }).join(' ') }
 
-  return <figure className="transform-chart"><figcaption><strong>{sourceField}</strong> · {groups.length && first ? `${groups.map((field) => `${field}: ${format(first[field])}`).join(' · ')} · ` : ''}{comparable ? 'Исходный и рассчитанный ряд' : 'Рассчитанный ряд'}<span>{comparable && <i className="before"/>}{comparable && 'Было · '}<i/>Станет</span></figcaption><svg viewBox="0 0 440 160" role="img" aria-label="Динамика выбранного ряда после преобразования"><path d="M24 126H416" fill="none" stroke="currentColor" opacity=".2"/>{comparable && <path d={path(before)} fill="none" stroke="#777580" strokeDasharray="4 4" strokeWidth="1.5"/>}<path d={path(after)} fill="none" stroke="#202027" strokeWidth="2"/>{after.length <= 60 && after.filter((point) => point.value != null).map((point, index) => <circle key={index} cx={x(point.time)} cy={y(point.value!)} r="2.5" fill="#202027"><title>{format(new Date(point.time))}: {format(point.value)}</title></circle>)}<text x="24" y="151">{format(new Date(minTime))}</text><text x="416" y="151" textAnchor="end">{format(new Date(maxTime))}</text><text x="24" y="12">{format(maxValue)}</text></svg></figure>
+  return <figure className="transform-chart">
+    <figcaption>
+      <strong>{sourceField}</strong>
+      {first && groups.length > 0 && <span className="transform-chart-group">{groups.map((field) => `${field}: ${format(first[field])}`).join(' · ')}</span>}
+      <div className="transform-chart-legend">
+        {comparable && <span><i className="before" aria-hidden="true"/>Было</span>}
+        <span><i aria-hidden="true"/>Станет</span>
+      </div>
+    </figcaption>
+    <svg viewBox="0 0 440 206" role="img" aria-label="Динамика выбранного ряда после преобразования">
+      <path d="M24 170H416" fill="none" stroke="currentColor" opacity=".2"/>
+      {comparable && <path d={path(before)} fill="none" stroke="var(--transform-before)" strokeWidth="2"/>}
+      <path d={path(after)} fill="none" stroke="var(--transform-after)" strokeWidth="2"/>
+      {after.length <= 60 && after.filter((point) => point.value != null).map((point, index) => <circle key={index} cx={x(point.time)} cy={y(point.value!)} r="2.5" fill="var(--transform-after)"><title>{format(new Date(point.time))}: {format(point.value)}</title></circle>)}
+      <text x="24" y="195">{format(new Date(minTime))}</text>
+      {maxTime !== minTime && <text x="416" y="195" textAnchor="end">{format(new Date(maxTime))}</text>}
+    </svg>
+  </figure>
 }

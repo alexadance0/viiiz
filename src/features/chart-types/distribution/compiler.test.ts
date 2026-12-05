@@ -39,12 +39,12 @@ describe('native Distribution compiler', () => {
     expect(nativeMarkSelections(scene)).toHaveLength(4)
     const renamed = compileNativeDistributionScene(table, config('histogram', { distributionGroupField: 'group', distributionBinCount: 3, distributionHistogramMin: 0, distributionHistogramMax: 6, distributionCategoryStyles: { A: { label: 'Renamed', color: '#123456' } } }))
     expect(renamed.plot.layers.find((item) => item.kind === 'histogram')!.groups[0].bins.map((bin) => bin.id)).toEqual(layer.groups[0].bins.map((bin) => bin.id))
-    const clipped = compileNativeDistributionScene(table, config('histogram', { distributionHistogramMin: 20, distributionHistogramMax: 30 }))
+    const clipped = compileNativeDistributionScene(table, config('histogram', { distributionHistogramMin: 20, distributionHistogramMax: 30, distributionShowMedian: true }))
     expect(clipped.plot.layers.find((item) => item.kind === 'frequency-summaries')?.marks[0].amount).toBe(0)
   })
 
   it('compiles normalized KDE samples and median summaries', () => {
-    const scene = compileNativeDistributionScene(table, config('kde-plot'))
+    const scene = compileNativeDistributionScene(table, config('kde-plot', { distributionShowMedian: true }))
     const layer = scene.plot.layers.find((item) => item.kind === 'kde')!
     expect(scene.plot).toMatchObject({ variant: 'kde', frequencyDomain: { min: 0 } })
     expect(layer.groups[0].points).toHaveLength(121)
@@ -115,8 +115,21 @@ describe('native Distribution compiler', () => {
     const barcode = scene.plot.layers.find((item) => item.kind === 'barcodes')!
     expect(barcode.kind === 'barcodes' && barcode.groups[0].marks[0].stroke).toMatchObject({ color: '#123456', width: 5 })
     const summary = scene.plot.layers.find((item) => item.kind === 'summaries')!
-    expect(summary.kind === 'summaries' && summary.marks[0]).toMatchObject({ statistic: 'mean', value: 28, color: '#654321', width: 7 })
+    expect(summary.kind === 'summaries' && summary.marks[0]).toMatchObject({ statistic: 'mean', value: 28, visible: false, color: '#654321', width: 7 })
     expect(JSON.stringify(scene.plot)).not.toMatch(/renderItem|symbolSize|itemStyle|coordinateSystem/)
+  })
+
+  it.each(NATIVE_DISTRIBUTION_KINDS)('sets the median default for %s and honors overrides', (kind) => {
+    const hasMedian = (overrides?: Partial<ChartConfig>) => compileNativeDistributionScene(table, config(kind, overrides)).plot.layers.some((layer) => {
+      if (layer.kind === 'frequency-summaries') return layer.marks.length > 0
+      if (layer.kind === 'summaries') return layer.marks.some((mark) => mark.visible)
+      if (layer.kind === 'boxes') return layer.marks.some((mark) => mark.medianStyle.visible)
+      return layer.kind === 'density' && layer.groups.some((group) => group.summary.showMedian)
+    })
+    const defaultVisible = ['boxplot', 'violinplot', 'raincloud', 'histogram', 'kde-plot', 'ridgeline'].includes(kind)
+    expect(hasMedian()).toBe(defaultVisible)
+    expect(hasMedian({ distributionShowMedian: false })).toBe(false)
+    expect(hasMedian({ distributionShowMedian: true })).toBe(true)
   })
 
   it('preserves the mapping validation message', () => {

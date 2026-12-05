@@ -5,6 +5,8 @@ export const SYMBOL_GRID = {
   baselineOffset: 0.5,
 } as const
 
+export const FLOW_SYMBOLS = '1110120100100#1200102=410110010101#932-34_+$.010'
+
 const textColors = {
   left: [224, 51, 171],
   center: [22, 119, 166],

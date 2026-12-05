@@ -20,6 +20,7 @@ const layoutKeys = [
   'xAxisTitleGap', 'yAxisTitleGap', 'xAxisLabelGap', 'yAxisLabelGap', 'xAxisLabelRotate',
   'xAxisLabelOverflow', 'directLabelMaxWidth', 'showXTicks', 'showYTicks', 'tickLength',
   'barOrientation', 'dualAxis', 'categoryOrder', 'customFonts', 'heatmapShowScale', 'heatmapScalePosition',
+  'colorScaleLengthPercent', 'colorScaleThickness',
 ] as const satisfies ReadonlyArray<keyof ChartConfig>
 
 export function canvasObjectFrame(table: DataTable, config: ChartConfig): ObjectLayoutFrame {
@@ -58,22 +59,35 @@ export function remapCanvasObjects(annotations: ChartAnnotation[], decorations: 
 }
 
 /** Reflow in the same edit as the canvas change, so undo and saved projects stay consistent. */
-export function reflowCanvasObjects(table: DataTable, before: ChartConfig, after: ChartConfig): ChartConfig {
+export function reflowCanvasObjects(table: DataTable, before: ChartConfig, after: ChartConfig, previousTable = table): ChartConfig {
   const annotations = before.annotations === after.annotations && after.annotations.length > 0
   const decorations = before.decorations === after.decorations && Boolean(after.decorations?.length)
   if ((!annotations && !decorations) || !layoutKeys.some((key) => before[key] !== after[key])) return after
-  const from = before.annotationLayout ?? canvasObjectFrame(table, before), to = canvasObjectFrame(table, after)
+  const from = before.annotationLayout ?? canvasObjectFrame(previousTable, before), to = canvasObjectFrame(table, after)
   if (JSON.stringify(from) === JSON.stringify(to)) return after
   const objects = remapCanvasObjects(after.annotations, after.decorations, from, to)
   return { ...after, ...(before.annotationLayout ? { annotationLayout: to } : {}), ...(annotations ? { annotations: objects.annotations } : {}), ...(decorations ? { decorations: objects.decorations } : {}) }
 }
 
+function containAnnotationBoxes(config: ChartConfig): ChartConfig {
+  const width = config.canvasWidth ?? 1000
+  let changed = false
+  const annotations = config.annotations.map((annotation) => {
+    const x = Math.max(28, Math.min(annotation.x, width - 48))
+    const fitted = Math.max(20, Math.min(annotation.width, width - x - 28))
+    if (x === annotation.x && fitted === annotation.width) return annotation
+    changed = true
+    return { ...annotation, x, width: fitted }
+  })
+  return changed ? { ...config, annotations } : config
+}
+
 /** Panel coordinates belong to the last edited plot, not the current grid cell dimensions. */
 export function projectCanvasObjects(table: DataTable, source: ChartConfig, view: ChartConfig, frame?: ObjectLayoutFrame): ChartConfig {
-  if (!source.annotations.length && !source.decorations?.length) return view
+  if (!source.annotations.length && !source.decorations?.length) return containAnnotationBoxes(view)
   const to = frame ?? canvasObjectFrame(table, view)
   // Older panels stored screen coordinates without a reference frame; keep their initial placement.
-  if (!source.annotationLayout) return { ...view, annotationLayout: to }
-  if (JSON.stringify(source.annotationLayout) === JSON.stringify(to)) return view
-  return { ...view, ...remapCanvasObjects(source.annotations, source.decorations, source.annotationLayout, to), annotationLayout: to }
+  if (!source.annotationLayout) return containAnnotationBoxes({ ...view, annotationLayout: to })
+  if (JSON.stringify(source.annotationLayout) === JSON.stringify(to)) return containAnnotationBoxes(view)
+  return containAnnotationBoxes({ ...view, ...remapCanvasObjects(source.annotations, source.decorations, source.annotationLayout, to), annotationLayout: to })
 }

@@ -4,6 +4,13 @@ import type { ChartDecoration } from '../core/types'
 
 export interface PlotBounds { top: number; bottom: number; left: number; right: number }
 
+type DecorationPointerEvent = { target?: { tooltipDisabled?: boolean } }
+
+function skipDecorationTooltip(event: DecorationPointerEvent) {
+  // Component tooltips otherwise take priority over the axis tooltip.
+  if (event.target) event.target.tooltipDisabled = true
+}
+
 export function decorationGraphics(decorations: ChartDecoration[], plotBounds?: PlotBounds, onSelect?: (id: string) => void) {
   return decorations.filter((decoration) => !decoration.hidden).map((decoration) => {
     const lineDash = decoration.lineType === 'dashed' ? [8, 6] : decoration.lineType === 'dotted' ? [2, 5] : undefined
@@ -11,7 +18,13 @@ export function decorationGraphics(decorations: ChartDecoration[], plotBounds?: 
     const height = decoration.type === 'area' && decoration.fitToPlot && plotBounds ? plotBounds.bottom - plotBounds.top : decoration.height
     const x = decoration.type === 'area' && decoration.fitToPlotWidth && plotBounds ? plotBounds.left : decoration.x
     const width = decoration.type === 'area' && decoration.fitToPlotWidth && plotBounds ? plotBounds.right - plotBounds.left : decoration.width
-    const interaction = onSelect && !decoration.locked ? { silent: false, cursor: 'pointer', onclick: () => onSelect(decoration.id) } : { silent: true }
+    const interaction = onSelect && !decoration.locked ? {
+      silent: false, cursor: 'pointer', onmousemove: skipDecorationTooltip,
+      onclick: (event: DecorationPointerEvent) => {
+        skipDecorationTooltip(event)
+        onSelect(decoration.id)
+      },
+    } : { silent: true }
     if (decoration.type === 'area') return {
       id: `decoration-${decoration.id}`, name: `decoration-${decoration.id}`, type: 'rect', z: -1, transition: [], ...interaction,
       shape: { x, y, width: Math.max(1, width), height: Math.max(1, height) },

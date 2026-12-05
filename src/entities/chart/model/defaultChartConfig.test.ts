@@ -17,7 +17,7 @@ describe('createDefaultChartConfig', () => {
     expect(second).toMatchObject({ showXAxisTitle: false, showYAxisTitle: false })
     expect(second).toMatchObject({
       barValueLabelAbsorption: false,
-      valueLabelHideOverlap: false,
+      valueLabelHideOverlap: true,
       barValueLabelInsidePosition: 'end',
       barValueLabelOutsidePosition: 'end',
       barValueLabelAbsorptionPadding: 10,

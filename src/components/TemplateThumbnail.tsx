@@ -15,7 +15,7 @@ function MiniChart({ variant, compact = false }: { variant: TemplateVariant; com
   const curve = kind.includes('line') || kind.includes('area') || ['slope', 'bump', 'stream-graph'].includes(kind)
   const distribution = ['boxplot', 'violinplot', 'raincloud', 'kde-plot', 'ridgeline', 'beeswarm', 'strip-plot', 'jitter-plot', 'counts-plot', 'barcode-plot'].includes(kind)
   const curvePath = (series: number) => {
-    if (kind === 'spline' || kind === 'stream-graph' && style.streamSmooth !== false || kind === 'bump' && style.bumpSmooth) return series ? 'M25,130C60,70 90,120 125,75S185,55 222,60' : 'M25,118C60,108 90,124 125,98S185,70 222,88'
+    if (kind === 'spline' || kind === 'stream-graph' && style.streamSmooth !== false || kind === 'bump' && style.bumpSmooth !== false) return series ? 'M25,130C60,70 90,120 125,75S185,55 222,60' : 'M25,118C60,108 90,124 125,98S185,70 222,88'
     const values = series ? [130, 85, 105, 75, 40, 60] : [118, 108, 124, 98, 70, 88]
     return [25, 60, 90, 125, 185, 222].map((x, i) => !i ? `M${x},${values[i]}` : kind.includes('step') ? `H${x}V${values[i]}` : `L${x},${values[i]}`).join('')
   }

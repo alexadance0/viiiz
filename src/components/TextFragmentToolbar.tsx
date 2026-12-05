@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom'
 import { AlignCenter, AlignLeft, AlignRight, Bold, Highlighter, Italic, PenLine, Type, Underline } from 'lucide-react'
 import type { ChartConfig, ChartTextStyle } from '../core/types'
 import { textFonts } from '../core/textFonts'
-import { ColorControl } from './PickerControls'
+import { ColorControl, defaultTextHighlightColor } from './PickerControls'
 import './TextFragmentToolbar.css'
 
 interface Props {
@@ -13,7 +13,6 @@ interface Props {
   strokeColor?: string
   strokeWidth?: number
   enableStroke?: boolean
-  textColorIndicator?: 'swatch' | 'line'
   below?: boolean
   edge?: 'start' | 'end'
   onBeforeAction?(): void
@@ -32,7 +31,7 @@ const fontLabel = (fontFamily: string, ownFonts: string[]) => {
   return own ? `${own} · свой` : fontFamily.replaceAll('"', '').split(',')[0]
 }
 
-export function TextFragmentToolbar({ anchorRef, style, customFonts, strokeColor = '#ffffff', strokeWidth = 6, enableStroke = false, textColorIndicator = 'swatch', below, edge = 'start', onBeforeAction, onApply, alignment, onAlignmentChange, onStrokeWidthChange, onCommand, children }: Props) {
+export function TextFragmentToolbar({ anchorRef, style, customFonts, strokeColor = '#ffffff', strokeWidth = 6, enableStroke = false, below, edge = 'start', onBeforeAction, onApply, alignment, onAlignmentChange, onStrokeWidthChange, onCommand, children }: Props) {
   const toolbarRef = useRef<HTMLDivElement>(null)
   const [position, setPosition] = useState({ left: 0, top: 0 })
   const updatePosition = () => {
@@ -57,8 +56,8 @@ export function TextFragmentToolbar({ anchorRef, style, customFonts, strokeColor
   const ownFonts = [...new Set(customFonts?.map((font) => font.name) ?? [])]
   const [fontFamily, setFontFamily] = useState(style.fontFamily)
   const [textColor, setTextColor] = useState(style.color)
-  const [highlightColor, setHighlightColor] = useState(style.backgroundColor ?? '#fff1a8')
-  useEffect(() => setHighlightColor(style.backgroundColor ?? '#fff1a8'), [style.backgroundColor])
+  const [highlightColor, setHighlightColor] = useState(style.backgroundColor ?? 'transparent')
+  useEffect(() => setHighlightColor(style.backgroundColor ?? 'transparent'), [style.backgroundColor])
   const [outlineColor, setOutlineColor] = useState(strokeColor)
   const [fontSize, setFontSize] = useState(String(style.size))
   useEffect(() => setFontFamily(style.fontFamily), [style.fontFamily])
@@ -80,8 +79,8 @@ export function TextFragmentToolbar({ anchorRef, style, customFonts, strokeColor
     </div>
     <div className="annotation-format-group" role="group" aria-label="Начертание">{([['bold', Bold, 'Жирный', (style.weight ?? 400) >= 600], ['italic', Italic, 'Курсив', style.italic], ['underline', Underline, 'Подчёркивание', style.underline]] as const).map(([command, Icon, label, pressed]) => <button type="button" key={command} aria-label={label} aria-pressed={pressed ?? false} onClick={() => onCommand(command)}><Icon size={16}/></button>)}</div>
     {alignment && onAlignmentChange && <div className="annotation-align" role="group" aria-label={`Выравнивание текста: ${{ left: 'слева', center: 'по центру', right: 'справа' }[alignment]}`}>{([['left', AlignLeft, 'Выровнять слева'], ['center', AlignCenter, 'Выровнять по центру'], ['right', AlignRight, 'Выровнять справа']] as const).map(([next, Icon, label]) => <button type="button" key={next} className={alignment === next ? 'active' : ''} aria-label={label} aria-pressed={alignment === next} onPointerDown={(event) => { event.preventDefault(); event.stopPropagation(); onAlignmentChange(next) }}><Icon size={14}/></button>)}</div>}
-    <span className="toolbar-color-control text-color-control"><ColorControl indicator={textColorIndicator} compact title="Цвет текста" value={textColor} icon={textColorIndicator === 'line' ? <Type size={14} /> : undefined} onChange={(next) => { setTextColor(next); onApply({ color: next }) }}/></span>
-    <span className="toolbar-color-control highlight-color-control"><ColorControl indicator="line" compact title="Фон текста" value={highlightColor} icon={<Highlighter size={14} />} onChange={(next) => { setHighlightColor(next); onApply({ backgroundColor: next }) }}/></span>
+    <span className="toolbar-color-control text-color-control"><ColorControl indicator="line" compact title="Цвет текста" value={textColor} icon={<Type size={14} />} onChange={(next) => { setTextColor(next); onApply({ color: next }) }}/></span>
+    <span className="toolbar-color-control highlight-color-control"><ColorControl indicator="line" compact title="Фон текста" value={highlightColor} emptyColor={defaultTextHighlightColor} icon={<Highlighter size={14} />} onChange={(next) => { setHighlightColor(next); onApply({ backgroundColor: next }) }}/></span>
     {enableStroke && <span className="toolbar-color-control stroke-color-control"><ColorControl indicator="line" compact title="Обводка букв" value={outlineColor} icon={<PenLine size={14} />} popoverContent={<label className="stroke-width-control"><span>Толщина силуэта</span><input type="range" min="1" max="12" step="1" value={strokeWidth} onChange={(event) => onStrokeWidthChange?.(Number(event.target.value))}/><output>{strokeWidth} px</output></label>} onChange={(next) => { setOutlineColor(next); onApply({ textShadow: '', webkitTextStrokeColor: next, webkitTextStrokeWidth: `${strokeWidth}px`, paintOrder: 'stroke fill' }) }}/></span>}
     {children}
   </div>

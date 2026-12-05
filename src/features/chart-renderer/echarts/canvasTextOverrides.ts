@@ -17,13 +17,18 @@ export function editableCanvasAxisLabels(scene: ResolvedScene) {
     })
   } else if ('categories' in plot && 'categoryAxis' in plot) {
     const axis = plot.categoryAxis.orientation === 'horizontal' ? 'x' : 'y'
-    plot.categories.forEach((category) => {
+    plot.categories.forEach((category, index) => {
       const value = { sourceKey: category.value instanceof Date ? category.value.toISOString() : category.coordinate, displayText: category.label, editable: typeof category.value === 'string' }
       editable.set(`${axis}:${category.coordinate}`, value)
+      if (plot.categoryAxis.pointInset && !plot.categoryAxis.timeScale) editable.set(`${axis}:${index}`, value)
       if (category.value instanceof Date) editable.set(`${axis}:${+category.value}`, value)
     })
   } else if ('positions' in plot && Array.isArray(plot.positions)) {
-    plot.positions.forEach((position) => editable.set(`x:${position.coordinate}`, { sourceKey: position.coordinate, displayText: position.label, editable: typeof position.value === 'string' }))
+    plot.positions.forEach((position, index) => {
+      const value = { sourceKey: position.coordinate, displayText: position.label, editable: typeof position.value === 'string' }
+      editable.set(`x:${position.coordinate}`, value)
+      editable.set(`x:${index}`, value)
+    })
   }
   return editable
 }
@@ -34,7 +39,7 @@ export function canvasLegendTarget(scene: ResolvedScene, item: CategoricalLegend
     : 'series' in plot ? plot.series : 'slices' in plot ? plot.slices.map((slice) => ({ id: slice.seriesId, name: slice.name })) : []
   const seriesId = item.target.kind === 'series' ? item.target.seriesId : item.target.kind === 'layer' ? item.target.sourceSeriesId : undefined
   const source = sources.find((series) => series.id === seriesId)
-  return { name: item.sourceName ?? source?.name ?? item.label, text: item.label, ...(item.target.kind === 'group' && !item.sourceName ? { itemId: item.id } : {}) }
+  return { name: item.sourceName ?? source?.name ?? item.label, text: item.label, color: item.color, ...(item.target.kind === 'group' && !item.sourceName ? { itemId: item.id } : {}) }
 }
 
 const echartsStyle = (style: Partial<ChartTextStyle>, base?: ChartTextStyle) => ({
@@ -125,8 +130,8 @@ export function applyCanvasTextOverrides(option: Record<string, unknown>, scene:
       const value = graphic.id.slice('calendar-category:'.length, -':label'.length)
       const axis = 'categoryAxis' in scene.plot && scene.plot.categoryAxis.orientation === 'vertical' ? 'y' : 'x'
       patchGraphic(graphic, targetForAxis(axis, value, String(graphic.style?.text ?? '')))
-    } else if (graphic.id?.startsWith('color-legend:')) {
-      const item = items.find((item) => `color-legend:${item.id}` === graphic.id)
+    } else if (graphic.id?.match(/^(?:color|categorical)-legend:/)) {
+      const item = items.find((item) => graphic.id?.slice(graphic.id.indexOf(':') + 1) === item.id)
       if (item) patchGraphic(graphic, { section: 'legend', x: 0, y: 0, legend: canvasLegendTarget(scene, item) })
     } else if (graphic.type === 'text' && graphic.id) patchGraphic(graphic, { section: graphic.id.startsWith('slope-scale:') ? 'y-axis-labels' : 'legend', x: 0, y: 0, graphic: { id: graphic.id, text: String(graphic.style?.text ?? '') } })
     graphic.children?.forEach(visit)

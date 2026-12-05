@@ -15,7 +15,7 @@ const fixture = auditFixture('line')
 let config: ChartConfig = { ...fixture.config, kind: 'line', xField: 'x', yField: 'y', yFields: ['y'], seriesField: '', aggregation: 'none', autoFitCanvas: false, canvasWidth: 1000, canvasHeight: 750, showValues: false }
 const table = { name: 'large', columns: ['x', 'y'], rows: Array.from({ length: 3000 }, (_, x) => ({ x, y: 50 + Math.sin(x / 40) * 20 })) }
 let selection: { selectedElementKey?: string | null; selectedSeriesName?: string | null; selectedSettingsSection?: 'element' | 'title' | null } = {}
-export const measurements = { compiles: 0, compileMs: 0, seriesUpdates: 0 }
+export const measurements = { compiles: 0, compileMs: 0, seriesUpdates: 0, resizes: 0 }
 let observing = false
 function observeUpdates() {
   if (observing) return
@@ -27,6 +27,8 @@ function observeUpdates() {
     if (option.series) measurements.seriesUpdates++
     return Reflect.apply(setOption, chart, [option, ...args])
   }
+  const resize = chart.resize.bind(chart)
+  chart.resize = (...args) => { measurements.resizes++; return resize(...args) }
 }
 const plugin = getChartPlugin('line'), compile = plugin.compile
 plugin.compile = (...args) => {
@@ -44,10 +46,10 @@ export function selectPoint() {
   if (!point) throw new Error('Missing chart point')
   select({ selectedElementKey: point.elementKey, selectedSettingsSection: 'element' })
 }
-export function hover(name: string | null) {
+export function hover(name: string | null, key?: string) {
   observeUpdates()
   const chart = getInstanceByDom(host.querySelector<HTMLElement>('.chart-canvas')!)!
-  flushSync(() => chart.trigger(name ? 'mouseover' : 'globalout', (name ? { seriesName: name } : {}) as ECElementEvent))
+  flushSync(() => chart.trigger(name ? 'mouseover' : 'globalout', (name ? { seriesName: name, data: { elementKey: key } } : {}) as ECElementEvent))
 }
 export async function svg() { return (await ref.current!.getSvg()).outerHTML }
 draw()

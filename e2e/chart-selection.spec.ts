@@ -5,7 +5,8 @@ async function selection(page: Page) {
 }
 
 for (const kind of ['line', 'spline', 'step-line', 'slope', 'bump', 'indexed-line', 'seasonal-line', 'range-line', 'confidence-line', 'moving-average-line', 'moving-average-scatter', 'bar', 'stacked-bar', 'normalized-stacked-bar', 'horizontal-bar', 'waterfall', 'lollipop', 'dumbbell', 'dot-plot', 'arrow-plot', 'heatmap', 'marimekko', 'area', 'stream-graph', 'scatter', 'bubble', 'connected-scatter', 'pie', 'donut', 'waffle', 'treemap', 'map-russia', 'sankey', 'jitter-plot', 'boxplot', 'violinplot', 'raincloud', 'histogram', 'kde-plot', 'ridgeline', 'beeswarm', 'strip-plot', 'counts-plot', 'barcode-plot', 'stacked-area', 'normalized-stacked-area', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'horizontal-lollipop', 'butterfly', 'step-range-line', 'map-usa', 'map-europe', 'map-world', 'tilemap-russia', 'tilemap-usa', 'tilemap-europe', 'tilemap-world'] as const) {
-  test(`${kind}: first click selects the series, second selects its element`, async ({ page }) => {
+  const direct = kind === 'sankey' || kind === 'arrow-plot' || kind === 'waterfall'
+  test(direct ? `${kind}: click selects the element directly` : kind === 'treemap' ? 'treemap: first click selects a group, second selects its tile' : `${kind}: first click selects the series, second selects its element`, async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
@@ -43,16 +44,37 @@ for (const kind of ['line', 'spline', 'step-line', 'slope', 'bump', 'indexed-lin
       return null
     }, kind)
     expect(point).not.toBeNull()
+    if (['butterfly', 'waterfall', 'waffle', 'treemap', 'heatmap', 'scatter', 'bubble', 'pie', 'donut'].includes(kind)) {
+      const tooltip = page.locator('.chart-tooltip:visible .chart-tooltip-content')
+      await page.mouse.move(point!.x, point!.y)
+      await expect(tooltip).toHaveCount(1)
+      await expect(tooltip.locator('.chart-tooltip-header strong')).toHaveText(/\S/)
+      await expect(tooltip.locator('.chart-tooltip-value').first()).toHaveCSS('text-align', 'right')
+      await page.mouse.move(0, 0)
+      await expect(tooltip).toHaveCount(0)
+    }
     await page.mouse.click(point!.x, point!.y)
-    await expect.poll(async () => (await selection(page)).series?.name).toBeTruthy()
-    const first = await selection(page)
-    expect(first.series.name).not.toContain('__')
-    expect(first.element).toBeNull()
-    await expect(canvas).toHaveAttribute('data-render-status', 'settled')
-    await page.mouse.click(point!.x, point!.y)
+    if (kind === 'treemap') {
+      await expect.poll(async () => (await selection(page)).element?.key).toMatch(/^treemap-group:/)
+      await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+      await page.mouse.click(point!.x, point!.y)
+    } else if (!direct) {
+      await expect.poll(async () => (await selection(page)).series?.name).toBeTruthy()
+      const first = await selection(page)
+      expect(first.series.name).not.toContain('__')
+      expect(first.element).toBeNull()
+      await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+      await page.mouse.click(point!.x, point!.y)
+    }
     await expect.poll(async () => (await selection(page)).element?.key).toBeTruthy()
     const second = await selection(page)
-    expect(second.element.seriesName).toBe(first.series.name)
+    if (kind === 'sankey') expect(second.element.key).toMatch(/^sankey-(node|link):/)
+    else if (direct) {
+      expect(second.element.seriesName).toBeTruthy()
+      expect(second.series).toBeNull()
+    }
+    else if (kind === 'treemap') expect(second.element.key).not.toMatch(/^treemap-group:/)
+    else expect(second.element.seriesName).toBe(second.series.name)
     expect(second.element.key).not.toContain('__hit__')
     await page.mouse.move(0, 0)
     if (kind === 'marimekko') await canvas.screenshot({ path: '/tmp/viiiz-marimekko-element-selection.png' })
@@ -95,7 +117,7 @@ test('line element editor changes its marker and label and keeps them in SVG exp
   await expect(editor).toContainText('Цвет элемента')
   await editor.getByText('Показывать маркер', { exact: true }).click()
   await expect(editor.getByRole('checkbox', { name: 'Показывать маркер', exact: true })).toBeChecked()
-  await editor.getByRole('combobox', { name: 'Форма', exact: true }).selectOption('triangle')
+  await editor.getByRole('group', { name: 'Форма', exact: true }).getByRole('radio', { name: 'Треугольник', exact: true }).check()
   await editor.getByRole('spinbutton', { name: 'Размер, px', exact: true }).fill('16')
   await editor.getByRole('textbox', { name: 'Текст подписи', exact: true }).fill('Моя точка')
   await editor.getByRole('combobox', { name: 'Положение', exact: true }).selectOption('bottom')

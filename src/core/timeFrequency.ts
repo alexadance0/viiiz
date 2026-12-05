@@ -79,6 +79,18 @@ export function inferTimeProfile(rawValues: DataValue[], values: DataValue[]): T
   return { ...result, label: LABELS[result.frequency], source: 'intervals' }
 }
 
+const ruMonths = ['янв.', 'февр.', 'мар.', 'апр.', 'май', 'июн.', 'июл.', 'авг.', 'сент.', 'окт.', 'нояб.', 'дек.']
+const enMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const dateFormats = {
+  longMonth: new Intl.DateTimeFormat('ru-RU', { month: 'long' }),
+  dayMonth: new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit' }),
+  fullDate: new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' }),
+  longMonthYear: new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }),
+  shortMonthShortYear: new Intl.DateTimeFormat('ru-RU', { month: 'short', year: '2-digit' }),
+  shortMonthYear: new Intl.DateTimeFormat('ru-RU', { month: 'short', year: 'numeric' }),
+  dayShortMonthYear: new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' }),
+}
+
 export function formatTimeValue(value: DataValue, profile?: TimeProfile, format: DateLabelFormat = 'auto', index = 0): string {
   if (!(value instanceof Date) || Number.isNaN(value.getTime())) return String(value ?? '')
   const year = value.getFullYear()
@@ -88,8 +100,6 @@ export function formatTimeValue(value: DataValue, profile?: TimeProfile, format:
   const quarter = Math.floor(value.getMonth() / 3) + 1
   const half = value.getMonth() < 6 ? 1 : 2
   const isoWeek = isoWeekParts(value)
-  const ruMonths = ['янв.', 'февр.', 'мар.', 'апр.', 'май', 'июн.', 'июл.', 'авг.', 'сент.', 'окт.', 'нояб.', 'дек.']
-  const enMonths = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
   if (format === 'year-full') return String(year)
   if (format === 'year-short') return shortYear
   if (format === 'year-first-full') return index === 0 ? String(year) : shortYear
@@ -104,7 +114,7 @@ export function formatTimeValue(value: DataValue, profile?: TimeProfile, format:
   if (format === 'quarter-year-en') return `Q${quarter} ${year}`
   if (format === 'year-quarter-en') return `${year} Q${quarter}`
   if (format === 'month-only-ru') return ruMonths[value.getMonth()]
-  if (format === 'month-full-ru') return new Intl.DateTimeFormat('ru-RU', { month: 'long' }).format(value)
+  if (format === 'month-full-ru') return dateFormats.longMonth.format(value)
   if (format === 'month-number') return String(month).padStart(2, '0')
   if (format === 'month-number-year') return `${String(month).padStart(2, '0')}.${year}`
   if (format === 'month-only-en') return enMonths[value.getMonth()]
@@ -112,8 +122,8 @@ export function formatTimeValue(value: DataValue, profile?: TimeProfile, format:
   if (format === 'year-month-en') return `${year} ${enMonths[value.getMonth()]}`
   if (format === 'year-month-ru') return `${year} ${ruMonths[value.getMonth()]}`
   if (format === 'iso') return `${year}-${String(value.getMonth() + 1).padStart(2, '0')}-${String(value.getDate()).padStart(2, '0')}`
-  if (format === 'day-month') return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit' }).format(value)
-  if (format === 'day-month-year') return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(value)
+  if (format === 'day-month') return dateFormats.dayMonth.format(value)
+  if (format === 'day-month-year') return dateFormats.fullDate.format(value)
   if (format === 'date-dmy-slash') return `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`
   if (format === 'date-mdy-slash') return `${String(month).padStart(2, '0')}/${String(day).padStart(2, '0')}/${year}`
   if (format === 'date-dmy-en') return `${String(day).padStart(2, '0')} ${enMonths[value.getMonth()]} ${year}`
@@ -122,8 +132,8 @@ export function formatTimeValue(value: DataValue, profile?: TimeProfile, format:
   if (format === 'quarter-year') return `К${Math.floor(value.getMonth() / 3) + 1} ${year}`
   if (format === 'year-quarter') return `${year} · К${Math.floor(value.getMonth() / 3) + 1}`
   if (format === 'year-month') return `${year}-${String(value.getMonth() + 1).padStart(2, '0')}`
-  if (format === 'month-year') return new Intl.DateTimeFormat('ru-RU', { month: 'long', year: 'numeric' }).format(value)
-  if (format === 'month-short-year') return new Intl.DateTimeFormat('ru-RU', { month: 'short', year: '2-digit' }).format(value)
+  if (format === 'month-year') return dateFormats.longMonthYear.format(value)
+  if (format === 'month-short-year') return dateFormats.shortMonthShortYear.format(value)
   if (format === 'week-only') return `W${String(isoWeek.week).padStart(2, '0')}`
   if (format === 'week-only-ru') return `Нед. ${isoWeek.week}`
   if (format === 'week-year') return `Нед. ${isoWeek.week} · ${isoWeek.year}`
@@ -133,7 +143,7 @@ export function formatTimeValue(value: DataValue, profile?: TimeProfile, format:
   if (profile?.frequency === 'annual') return String(year)
   if (profile?.frequency === 'semiannual') return `${year} · П${value.getMonth() < 6 ? 1 : 2}`
   if (profile?.frequency === 'quarterly') return `${year} · К${Math.floor(value.getMonth() / 3) + 1}`
-  if (profile?.frequency === 'monthly') return new Intl.DateTimeFormat('ru-RU', { month: 'short', year: 'numeric' }).format(value)
-  if (profile?.frequency === 'weekly') return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' }).format(value)
-  return new Intl.DateTimeFormat('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' }).format(value)
+  if (profile?.frequency === 'monthly') return dateFormats.shortMonthYear.format(value)
+  if (profile?.frequency === 'weekly') return dateFormats.dayShortMonthYear.format(value)
+  return dateFormats.fullDate.format(value)
 }

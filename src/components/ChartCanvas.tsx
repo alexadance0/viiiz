@@ -1,17 +1,27 @@
-import { canvasAxisCoordinate, editableCanvasAxisLabels } from '../features/chart-renderer/echarts/canvasTextOverrides'
+import { chartTextPlaceholders } from '../core/textPlaceholders'
+import { readAxisScales, type AxisScaleReadout } from '../features/chart-renderer/echarts/axisScaleReadout'
+import { CanvasSpacingOverlay } from './CanvasSpacingOverlay'
+import { spacingDefaults, type SpacingGeometry, type SpacingKey } from '../features/editor/model/canvasSpacing'
+import { canvasObjectFrame } from '../features/editor/model/canvasObjectLayout'
+import { CanvasResizeHandles, CanvasResizePlaceholder, type CanvasResizePreview } from './CanvasResizeHandles'
+import { canvasAxisCoordinate, canvasLegendTarget, editableCanvasAxisLabels } from '../features/chart-renderer/echarts/canvasTextOverrides'
 import { bindCanvasWheel } from './canvasWheel'
 import { CanvasTextInspector } from './CanvasTextInspector'
-import { isCanvasTextSection, swapsCanvasAxes, type CanvasTextTarget } from '../features/editor/model/canvasTextEditing'
+import { canvasTextHasScopes, isCanvasTextSection, swapsCanvasAxes, type CanvasTextTarget } from '../features/editor/model/canvasTextEditing'
+import type { Rect } from '../features/chart-layout/geometry'
 import { contrastText } from '../core/color'
 import { applyCustomHover, nativeHoverStyle, softenedStyle } from '../features/chart-renderer/echarts/chartHover'
 import { activeTooltipHtml, updateActiveTooltip } from '../features/chart-renderer/echarts/chartTooltip'
+import { sharedHoverAxis, type SharedXHover } from '../features/chart-renderer/echarts/sharedAxisHover'
 import { clickSelection, nearestPoint, sourceSeriesName, type PointHit } from '../features/chart-renderer/echarts/chartInteraction'
 import '../features/chart-renderer/echarts/chartTooltip.css'
 import { resolveDecoration, type DecorationTarget } from './decorationGeometry'
 import { appendAnnotationText } from '../features/chart-export/annotationSvg'
 import { AnnotationPlacementOverlay } from './AnnotationPlacementOverlay'
+import { LineInsetOverlay, LineInsetRangePicker } from './LineInsetOverlay'
+import { appendLineInset, createLineInset, insetPlot, lineInsetSource, relativeInsetFrame } from '../features/chart-renderer/echarts/lineInset'
 import type { AnnotationPlacement, AnnotationTool } from './AnnotationSettings'
-import { forwardRef, lazy, Suspense, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import './ChartCanvas.css'
 import '../features/chart-renderer/echarts/chartText.css'
 import chartTextCss from '../features/chart-renderer/echarts/chartText.css?inline'
@@ -35,6 +45,7 @@ import { DecorationAnchorPicker, DecorationTextAnchorPicker, DecorationOverlay }
 import { AnnotationGuides } from './AnnotationGuides'
 import type { AlignmentBox, AlignmentGuide } from './annotationAlignment'
 import { AnnotationDisplay, CanvasTextDisplay } from './ChartCanvasDisplays'
+import { AnnotationOverlay, type AnnotationSelectionClick } from './AnnotationOverlay'
 import { measureTextWidth, wrapMeasuredText } from '../core/textMetrics'
 import { decorationGraphics, decorationPreviewPainter, type PlotBounds } from './chartDecorations'
 import { usesHorizontalAxes } from '../core/chartKinds'
@@ -49,10 +60,9 @@ import { CanvasTextOverlay } from './CanvasTextOverlay'
 import { samePlotConfig } from '../core/chartPlotConfig'
 import { DirectLabelOverlay } from './DirectLabelOverlay'
 import { extendGridLabelBaseline } from '../features/chart-renderer/echarts/gridLabelBaseline'
+import { clipDateSpline } from '../features/chart-renderer/echarts/clipDateSpline'
 import { applyDirectLabelPositions, restoreDirectLabelPositions, type EditableDirectLabel } from '../features/chart-renderer/echarts/directLabelEditing'
 import type { ResolvedScene } from '../entities/chart/model/ChartScene'
-
-const AnnotationOverlay = lazy(() => import('./AnnotationOverlay').then(({ AnnotationOverlay: Component }) => ({ default: Component })))
 
 echarts.use([
   GridComponent,
@@ -76,6 +86,9 @@ export const positionYAxisTitleGraphic = <T extends object>(graphic: T, x: numbe
 
 export interface ChartCanvasHandle {
   getMarkPositions?(): Map<string, { x: number; y: number }> | undefined
+  getSharedXHover?(clientX: number, clientY: number): SharedXHover | undefined
+  showSharedXHover?(hover?: SharedXHover): void
+  relayPreviewPointer?(point?: { clientX: number; clientY: number }): void
   getSvg(): Promise<SVGSVGElement>
   exportSvg(options?: ChartExportOptions): Promise<void>
   exportPng(options?: ChartExportOptions): Promise<void>
@@ -147,13 +160,18 @@ async function withExportSvg(option: Record<string, unknown>, width: number, hei
   const instance = echarts.init(host, undefined, { renderer: 'svg', width, height })
   try {
     instance.setOption(option, true)
+    clipDateSpline(instance, config)
     flushChart(instance)
-    if (scene) applyDirectLabelPositions(instance, scene, config)
+    if (scene) {
+      applyDirectLabelPositions(instance, scene, config)
+      instance.getZr().flush()
+    }
     const svg = host.querySelector('svg')
     if (!svg) throw new Error('Не удалось подготовить график к экспорту')
     const textStyle = document.createElementNS('http://www.w3.org/2000/svg', 'style')
     textStyle.textContent = chartTextCss
     svg.prepend(textStyle)
+    if (config.lineInset) appendLineInset(svg, scene, instance, option, config, contrastText(config.canvasBackground ?? '#ffffff', 4.5))
     await exportFile(svg)
   } finally {
     instance.dispose()
@@ -185,14 +203,14 @@ const chartTransitionFamily = (kind: ChartKind) => {
 
 const RHYTHM = { edge: DEFAULT_COMPOSITION_SPACING.canvasInsets.top, titleSubtitle: DEFAULT_COMPOSITION_SPACING.titleSubtitle, headerLegend: DEFAULT_COMPOSITION_SPACING.headerLegend, headerPlot: DEFAULT_COMPOSITION_SPACING.headerPlot, legendPlot: DEFAULT_COMPOSITION_SPACING.legendPlot, plotFooter: DEFAULT_COMPOSITION_SPACING.plotFooter, noteSource: DEFAULT_COMPOSITION_SPACING.noteSource } as const
 interface Props {
+  onAxisScaleReadout?(value?: AxisScaleReadout): void
+  spacingFocus?: SpacingKey | null
   table: DataTable
   config: ChartConfig
   onSelect?(selection: ChartElementSelection): void
   onTreemapMove?(source: ChartElementSelection, target: ChartElementSelection, placement: 'before' | 'after'): void
   onSeriesSelect?(selection: ChartSeriesSelection): void
-  onTextSelectionChange?(target: CanvasTextTarget | null): void
-  textScope?: 'item' | 'group'
-  onTextScopeChange?(scope: 'item' | 'group'): void
+  resizable?: boolean
   onConfigChange?(config: ChartConfig): void
   onSettingsFocus?(section: ChartSettingsSection): void
   onClearSettingsFocus?(): void
@@ -208,6 +226,7 @@ interface Props {
   annotationTool?: AnnotationTool | null
   onAnnotationPlace?(value: AnnotationPlacement): void
   onAnnotationCancel?(): void
+  insetEditor?: { picking: boolean; selected: boolean; onSelect(): void; onCancel(): void }
   selectedAnnotationId?: string | null
   pickingDecorationText?: boolean
   onDecorationTextPick?(id: string, position: { x: number; y: number }): void
@@ -295,7 +314,7 @@ function cloneChartOption<T>(value: T): T {
 // oxlint-disable-next-line react/only-export-components -- exported for selection rendering regression tests
 export function applySeriesVisualState(option: Record<string, unknown>, config: ChartConfig, selectedSeriesName?: string | null, selectedElementKey?: string | null, hoveredSeriesName?: string | null, hoveredElementKey?: string | null) {
   if (selectedElementKey?.startsWith('category-label:')) selectedElementKey = null
-  type VisualSeries = { sourceSeriesName?: string; hoverScope?: 'series' | 'element'; renderItem?: unknown; labelLayer?: boolean; id?: string; name?: string; segmentOf?: string; segmentKey?: string; customBarOf?: string; interactionLayer?: 'hit'; type?: string; silent?: boolean; z?: number; itemStyle?: Record<string, unknown>; lineStyle?: Record<string, unknown>; areaStyle?: Record<string, unknown>; emphasis?: Record<string, unknown>; blur?: Record<string, unknown>; data?: Array<Record<string, unknown> | null> }
+  type VisualSeries = { preserveLayerOrder?: boolean; sourceSeriesName?: string; hoverScope?: 'series' | 'element'; renderItem?: unknown; labelLayer?: boolean; id?: string; name?: string; segmentOf?: string; segmentKey?: string; customBarOf?: string; interactionLayer?: 'hit'; type?: string; silent?: boolean; z?: number; itemStyle?: Record<string, unknown>; lineStyle?: Record<string, unknown>; areaStyle?: Record<string, unknown>; emphasis?: Record<string, unknown>; blur?: Record<string, unknown>; data?: Array<Record<string, unknown> | null> }
   const series = option.series as VisualSeries[] | undefined
   const selectedPoint = selectedElementKey ? series?.flatMap((item) => item.data ?? []).find((point) => point?.elementKey === selectedElementKey) : undefined
   const selectedOwner = typeof selectedPoint?.sourceSeriesName === 'string' ? selectedPoint.sourceSeriesName : selectedElementKey?.startsWith('treemap-group:') ? selectedElementKey.slice('treemap-group:'.length) : selectedElementKey?.split('\u001f')[0]
@@ -326,7 +345,7 @@ export function applySeriesVisualState(option: Record<string, unknown>, config: 
       item.areaStyle = paint(item.areaStyle, strength)
     }
     item.emphasis = { ...item.emphasis, scale: false, disabled: !nativeHover, itemStyle: nativeHoverStyle(item.itemStyle, item.itemStyle?.color ?? color), lineStyle: item.lineStyle, areaStyle: item.areaStyle }
-    item.z = Number(item.z ?? 2) + (name === activeSeriesName ? 1000 : 0) + (item.labelLayer ? 2000 : 0)
+    item.z = Number(item.z ?? 2) + (name === activeSeriesName && !item.preserveLayerOrder ? 1000 : 0) + (item.labelLayer ? 2000 : 0)
     if (custom) return
     item.data?.forEach((point) => {
       if (!point || typeof point !== 'object' || Array.isArray(point)) return
@@ -334,7 +353,8 @@ export function applySeriesVisualState(option: Record<string, unknown>, config: 
       const pointStrength = strengthFor(owner, point.elementKey)
       const original = point.itemStyle as Record<string, unknown> | undefined
       // Data paint must override muted series defaults for the selected mark.
-      point.itemStyle = paint(original ?? { color }, pointStrength)
+      const otherPointInHoveredSeries = item.type === 'scatter' && hoveredElementKey && !selectedElementKey && owner === activeSeriesName && point.elementKey !== hoveredElementKey
+      point.itemStyle = paint(original ?? { color }, otherPointInHoveredSeries ? .45 : pointStrength)
       point.emphasis = { ...(point.emphasis as object), itemStyle: nativeHoverStyle(point.itemStyle as Record<string, unknown>, original?.color ?? color) }
     })
   })
@@ -393,15 +413,13 @@ function interactionGraphics(display: unknown[], clean: unknown[], config: Chart
 }
 
 export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
-  ({ pickingDecorationText, onDecorationTextPick, onDecorationAnchorRequest, pickingDecorationPoint, onDecorationPointPick, onDecorationPointCancel, annotationTool, onAnnotationPlace, onAnnotationCancel, table, config: committedConfig, onSelect: onSelectProp, onTreemapMove, onSeriesSelect: onSeriesSelectProp, onConfigChange, onTextSelectionChange, textScope, onTextScopeChange, onSettingsFocus: onSettingsFocusProp, onClearSettingsFocus: onClearSettingsFocusProp, selectedSettingsSection, selectedSeriesName, selectedElementKey, selectedElementTarget, selectedCategoryLabel: requestedCategoryLabel, onAnnotationSelect: onAnnotationSelectProp, onAnnotationChange, onAnnotationDuplicate, onAnnotationDelete, selectedAnnotationId, selectedDecorationId, onDecorationLayout, onDecorationSelect: onDecorationSelectProp, onDecorationChange: onDecorationChangeProp, onRichTextChange, onCategoryLabelChange, onTextStyleChange, onDirectLabelPositionsChange, directLabelControlsHost, viewZoom = 1, disableViewGestures = false, embedded = false }, ref) => {
+  ({ onAxisScaleReadout, spacingFocus, resizable = false, pickingDecorationText, onDecorationTextPick, onDecorationAnchorRequest, pickingDecorationPoint, onDecorationPointPick, onDecorationPointCancel, annotationTool, onAnnotationPlace, onAnnotationCancel, insetEditor, table, config: committedConfig, onSelect: onSelectProp, onTreemapMove, onSeriesSelect: onSeriesSelectProp, onConfigChange, onSettingsFocus: onSettingsFocusProp, onClearSettingsFocus: onClearSettingsFocusProp, selectedSettingsSection, selectedSeriesName, selectedElementKey, selectedElementTarget, selectedCategoryLabel: requestedCategoryLabel, onAnnotationSelect: onAnnotationSelectProp, onAnnotationChange, onAnnotationDuplicate, onAnnotationDelete, selectedAnnotationId, selectedDecorationId, onDecorationLayout, onDecorationSelect: onDecorationSelectProp, onDecorationChange: onDecorationChangeProp, onRichTextChange, onCategoryLabelChange, onTextStyleChange, onDirectLabelPositionsChange, directLabelControlsHost, viewZoom = 1, disableViewGestures = false, embedded = false }, ref) => {
     const [annotationPreview, setAnnotationPreview] = useState<ChartAnnotation | null>(null)
     const [decorationPreview, setDecorationPreview] = useState<ChartDecoration | null>(null)
+    const [canvasResizePreview, setCanvasResizePreview] = useState<CanvasResizePreview | null>(null)
     const inputConfig = committedConfig
     const [canvasTextTarget, setCanvasTextTarget] = useState<CanvasTextTarget | null>(null)
-    const [textInspectorOpen, setTextInspectorOpen] = useState(false)
-    const [localTextScope, setLocalTextScope] = useState<'item' | 'group'>('item')
-    const changeTextScope = (scope: 'item' | 'group') => { setLocalTextScope(scope); onTextScopeChange?.(scope) }
-    useEffect(() => { onTextSelectionChange?.(canvasTextTarget) }, [canvasTextTarget, onTextSelectionChange])
+    const [textScope, setTextScope] = useState<'item' | 'group'>('group')
     const textClick = useRef<{ x: number; y: number; text: string; bounds?: CanvasTextTarget['bounds'] }>({ x: 0, y: 0, text: '' })
     const pendingTextTarget = useRef<Pick<CanvasTextTarget, 'category' | 'legend' | 'guide' | 'tick' | 'graphic'>>({})
     const openCanvasText = useRef<(section: ChartSettingsSection) => void>(() => {})
@@ -454,7 +472,11 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
     viewPanRef.current = viewPan
     const renderRevision = useRef(0)
     const displayOption = useRef<Record<string, unknown> | null>(null)
+    const spacingGeometry = useRef<SpacingGeometry | null>(null)
     const exportScene = useRef<ResolvedScene | null>(null)
+    const hoverAxisCache = useRef<{ scene: ResolvedScene; instance: echarts.ECharts; axis: ReturnType<typeof sharedHoverAxis> } | null>(null)
+    const sharedHoverLine = useRef<HTMLDivElement>(null)
+    const sharedHoverPosition = useRef<{ line: HTMLDivElement; x: number; y: number; height: number } | null>(null)
     const [directLabels, setDirectLabels] = useState<EditableDirectLabel[]>([])
     const directLabelsRef = useRef(directLabels)
     directLabelsRef.current = directLabels
@@ -488,18 +510,22 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
           const x = (textClick.current.x - rect.x) * (config.canvasWidth ?? 1000) / rect.width, y = (textClick.current.y - rect.y) * (config.canvasHeight ?? 563) / rect.height
           return x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height
         })
-        const sources = !scene ? [] : scene.plot.kind === 'dual-axis' ? scene.plot.layers.flatMap<{ id: string; name: string }>((layer) => layer.plot.series)
-          : 'series' in scene.plot ? scene.plot.series : 'slices' in scene.plot ? scene.plot.slices.map((slice) => ({ id: slice.seriesId, name: slice.name }))
-          : 'layers' in scene.plot ? scene.plot.layers : []
+        const sources: Array<{ id: string; name: string }> = !scene ? [] : scene.plot.kind === 'dual-axis' ? scene.plot.layers.flatMap<{ id: string; name: string }>((layer) => layer.plot.series)
+          : 'sourceGroups' in scene.plot ? scene.plot.sourceGroups.map(({ sourceSeriesId, sourceName }) => ({ id: sourceSeriesId, name: sourceName }))
+          : 'series' in scene.plot ? scene.plot.series : []
         const guide = scene?.guides.filter((guide) => guide.kind === 'categorical-legend' || guide.kind === 'direct-series').find((guide) => guide.visible)
         const item = guide?.items.find((item) => hit && 'seriesId' in item ? hit.id.startsWith(`${config.kind}:${item.seriesId}:`) : item.label.replace(/\s+/g, ' ').trim() === text)
         if (item && guide?.kind === 'direct-series' && 'seriesId' in item) {
-          const series = sources.find((series) => 'id' in series && series.id === item.seriesId && 'name' in series)
-          if (series) legend = { name: 'name' in series ? series.name : item.label, text: item.label, direct: true }
-        } else if (item && 'target' in item) {
-          const seriesId = item.target.kind === 'series' ? item.target.seriesId : item.target.kind === 'layer' ? item.target.sourceSeriesId : undefined
-          const series = sources.find((series) => 'id' in series && series.id === seriesId && 'name' in series)
-          legend = { name: item.sourceName ?? (series && 'name' in series ? series.name : item.label), text: item.label, ...(item.target.kind === 'group' && !item.sourceName ? { itemId: item.id } : {}) }
+          const series = sources.find((series) => series.id === (item.sourceSeriesId ?? item.seriesId))
+          if (series) {
+            const directSeries = guide.items.flatMap((entry) => {
+              const source = sources.find((candidate) => candidate.id === (entry.sourceSeriesId ?? entry.seriesId))
+              return entry.visible && source ? [source.name] : []
+            })
+            legend = { name: series.name, text: item.label, color: item.color, direct: true, directSeries }
+          }
+        } else if (scene && item && 'target' in item) {
+          legend = canvasLegendTarget(scene, item)
         }
       }
       const scene = exportScene.current
@@ -515,19 +541,44 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         find((displayOption.current?.graphic ?? []) as Parameters<typeof find>[0])
       }
       const targetGuide = guide === 'size-scale' && graphic && graphic.id !== 'size-scale-title' ? undefined : guide
-      changeTextScope('item')
-      setTextInspectorOpen(true)
       if (!textClick.current.bounds) {
         const labels = [...(container.current?.querySelectorAll('svg text') ?? [])].map((label) => ({ label, bounds: label.getBoundingClientRect() })).filter(({ bounds }) => bounds.width && bounds.height)
         const distance = (r: DOMRect) => Math.hypot(Math.max(r.left - textClick.current.x, 0, textClick.current.x - r.right), Math.max(r.top - textClick.current.y, 0, textClick.current.y - r.bottom))
         const closest = labels.sort((a, b) => distance(a.bounds) - distance(b.bounds))[0]
         if (closest && distance(closest.bounds) < 40) { const r = closest.bounds; textClick.current = { ...textClick.current, text: closest.label.textContent ?? '', bounds: { x: r.x, y: r.y, width: r.width, height: r.height } } }
       }
-      setCanvasTextTarget({ section, ...(targetGuide === 'color-scale' || targetGuide === 'size-scale' ? { guide: targetGuide } : {}), x: textClick.current.x, y: textClick.current.y, bounds: textClick.current.bounds, ...pending, legend, graphic })
+      const target = { section, ...(targetGuide === 'color-scale' || targetGuide === 'size-scale' ? { guide: targetGuide } : {}), x: textClick.current.x, y: textClick.current.y, bounds: textClick.current.bounds, ...pending, legend, graphic }
+      setTextScope(canvasTextHasScopes(target) ? 'group' : 'item')
+      setCanvasTextTarget(target)
     }
-    const closeCanvasText = useMemo(() => () => setTextInspectorOpen(false), [])
+    const textGroupRegions = useCallback((target: CanvasTextTarget): Rect[] => {
+      const scene = exportScene.current
+      if (!scene) return []
+      const { axes, plot, reservations } = scene.geometry
+      if (target.section === 'legend') {
+        if (target.legend?.direct) return directLabelsRef.current.map((label) => label.bounds)
+        const rail = reservations[`guide:${target.guide ?? 'legend'}`] ?? (target.guide && scene.geometry.guides[target.guide])
+        return rail ? [rail] : []
+      }
+      if (!target.section.endsWith('-labels')) return []
+      const x = target.section === 'x-axis-labels'
+      const category = 'categoryAxis' in scene.plot && (scene.plot.categoryAxis.orientation === 'horizontal') === x
+      const lane = 'laneAxis' in scene.plot && (scene.plot.laneAxis.orientation === 'horizontal') === x ? axes[scene.plot.laneAxis.id] : undefined
+      const rail = target.section === 'right-y-axis-labels' ? axes.rightValue : (x ? axes.x : axes.y) ?? lane ?? (category ? axes.category : axes.row ?? axes.value)
+      if (!rail) return []
+      return x ? [{ ...rail, x: plot.x, width: plot.width }] : [{ ...rail, y: plot.y, height: plot.height }]
+    }, [])
+    const closeCanvasText = useMemo(() => () => setCanvasTextTarget(null), [])
     useEffect(() => { if (canvasTextTarget && selectedSettingsSection !== canvasTextTarget.section) setCanvasTextTarget(null) }, [selectedSettingsSection, canvasTextTarget])
     const selectElement = useMemo(() => (element: ChartElementSelection) => {
+      if (config.panelReferenceLines?.some((reference) => `reference:${reference.id}` === element.seriesName)) {
+        onSeriesSelect?.({ name: element.seriesName, color: element.color ?? getSeriesColor(config, element.seriesName, 0) }); onSettingsFocus?.('series'); return
+      }
+      if (element.key.startsWith('sankey-') || config.kind === 'waterfall' || config.kind === 'arrow-plot') {
+        onSelect?.(element)
+        onSettingsFocus?.('element')
+        return
+      }
       const result = clickSelection(element, clickedSeries.current)
       if (!result) return
       if (result.kind === 'series') {
@@ -538,7 +589,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         onSelect?.(result.selection)
         onSettingsFocus?.('element')
       }
-    }, [onSelect, onSeriesSelect, onSettingsFocus])
+    }, [onSelect, onSeriesSelect, onSettingsFocus, config])
     const treemapDrag = useRef<{ source: ChartElementSelection; click: ChartElementSelection; start: [number, number]; moved: boolean; target?: ChartElementSelection; placement?: 'before' | 'after'; signature?: string } | null>(null)
     const suppressTreemapClick = useRef(false)
     const treemapDragPreview = useRef<HTMLDivElement | null>(null)
@@ -546,6 +597,24 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
     const [hoveredSeriesName, setHoveredSeriesName] = useState<string | null>(null)
     const hoveredSeriesRef = useRef<string | null>(null)
     const [hoveredElementKey, setHoveredElementKey] = useState<string | null>(null)
+    const hoverNeedsElement = useRef(true)
+    const hoverRevision = useRef(0)
+    const setMarkHover = useCallback((name: string | null, key: string | null = null) => {
+      hoverRevision.current++
+      if (hoveredSeriesRef.current !== name) {
+        hoveredSeriesRef.current = name
+        updateActiveTooltip(name)
+        setHoveredSeriesName(name)
+      }
+      setHoveredElementKey(hoverNeedsElement.current ? key : null)
+    }, [])
+    const clearMarkHoverAfterMove = useCallback(() => {
+      const revision = ++hoverRevision.current
+      // A move between marks emits mouseout and mouseover in the same dispatch.
+      queueMicrotask(() => {
+        if (revision === hoverRevision.current) setMarkHover(null)
+      })
+    }, [setMarkHover])
     const selectedTreemapSeriesName = selectedSeriesName ?? (selectedElementKey?.startsWith('treemap-group:') ? selectedElementKey.slice('treemap-group:'.length) : selectedElementKey?.split('\u001f')[0])
     selectionRef.current = { selectedElementKey, selectedTreemapSeriesName: selectedTreemapSeriesName ?? '', selectedSettingsSection }
     const activeCategoryLabel = useMemo(() => requestedCategoryLabel ?? (() => {
@@ -597,15 +666,17 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       // Recreate after loading a new chart kind so its layout is available.
       const instance = echarts.init(container.current, undefined, { renderer: 'svg' })
       chart.current = instance
+      const reclipSpline = () => { if (!instance.isDisposed()) clipDateSpline(instance, currentConfig.current) }
+      instance.on('rendered', reclipSpline)
       let resizeFrame = 0
       const resize = () => {
         cancelAnimationFrame(resizeFrame)
-        resizeFrame = requestAnimationFrame(() => { if (!instance.isDisposed()) { if (chartIsBusy(instance)) resize(); else { instance.resize({ animation: { duration: 0 } }); extendGridLabelBaseline(instance); reapplyDirectLabels(instance) } } })
+        resizeFrame = requestAnimationFrame(() => { if (!instance.isDisposed()) { if (chartIsBusy(instance)) resize(); else if (instance.getWidth() !== container.current?.clientWidth || instance.getHeight() !== container.current?.clientHeight) { instance.resize({ animation: { duration: 0 } }); clipDateSpline(instance, currentConfig.current); extendGridLabelBaseline(instance); reapplyDirectLabels(instance) } } })
       }
       const observer = new ResizeObserver(resize)
       observer.observe(container.current)
       window.addEventListener('resize', resize)
-      return () => { observer.disconnect(); window.removeEventListener('resize', resize); cancelAnimationFrame(resizeFrame); if (!instance.isDisposed()) instance.dispose(); if (chart.current === instance) chart.current = null }
+      return () => { observer.disconnect(); window.removeEventListener('resize', resize); cancelAnimationFrame(resizeFrame); if (!instance.isDisposed()) { instance.off('rendered', reclipSpline); instance.dispose() }; if (chart.current === instance) chart.current = null }
     }, [readyKind, config.kind, reapplyDirectLabels])
 
     useEffect(() => {
@@ -615,15 +686,15 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       const updateScale = () => {
         const width = Math.max(1, config.canvasWidth ?? 1000)
         const height = Math.max(1, config.canvasHeight ?? 563)
-        setCanvasScale(config.autoFitCanvas === false ? 1 : Math.min(1, target.clientWidth / width, target.clientHeight / height))
+        setCanvasScale(config.autoFitCanvas === false ? 1 : Math.min(1, Math.max(1, target.clientWidth - (resizable ? 64 : 0)) / width, Math.max(1, target.clientHeight - (resizable ? 64 : 0)) / height))
         cancelAnimationFrame(resizeFrame)
-        resizeFrame = requestAnimationFrame(() => { const instance = chart.current; if (instance && !instance.isDisposed()) { if (chartIsBusy(instance)) updateScale(); else { instance.resize({ width, height, animation: { duration: 0 } }); extendGridLabelBaseline(instance); reapplyDirectLabels(instance) } } })
+        resizeFrame = requestAnimationFrame(() => { const instance = chart.current; if (instance && !instance.isDisposed()) { if (chartIsBusy(instance)) updateScale(); else if (instance.getWidth() !== width || instance.getHeight() !== height) { instance.resize({ width, height, animation: { duration: 0 } }); clipDateSpline(instance, currentConfig.current); extendGridLabelBaseline(instance); reapplyDirectLabels(instance) } } })
       }
       const observer = new ResizeObserver(updateScale)
       observer.observe(target)
       updateScale()
       return () => { observer.disconnect(); cancelAnimationFrame(resizeFrame) }
-    }, [config.autoFitCanvas, config.canvasHeight, config.canvasWidth, reapplyDirectLabels])
+    }, [config.autoFitCanvas, config.canvasHeight, config.canvasWidth, reapplyDirectLabels, resizable])
 
     useEffect(() => { gestureZoomRef.current = viewZoom; setGestureZoom(viewZoom) }, [viewZoom])
 
@@ -659,6 +730,8 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
           const annotationsChanged = cached.config.annotations !== inputConfig.annotations || cached.config.decorations !== inputConfig.decorations
           if (!visualChanged && !annotationsChanged) return
           const option = displayOption.current, clean = exportOption.current
+          const scene = exportScene.current
+          const redrawDirectLabels = scene?.guides.some((guide) => guide.kind === 'direct-series' && guide.visible)
           let graphics = visualChanged ? interactionGraphics(option.graphic as unknown[], clean.graphic as unknown[], config, selectedSettingsSection) : (option.graphic as CustomElementOption[]).filter((item) => !String(item.id).startsWith('decoration-') && !String(item.id).startsWith('annotation-'))
           if (annotationsChanged) {
             const heights: Record<string, number> = {}
@@ -687,22 +760,24 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
             for (const legend of legends) if (legend) legend.textStyle = { backgroundColor: 'transparent', borderWidth: 0, padding: 0, ...legend.textStyle }
             resetCachedVisualStyles(patch)
             applyEditorVisualState(patch, config, selectedSeriesName, selectedElementKey, hoveredSeriesName, selectedSettingsSection, selectedElementTarget, hoveredElementKey)
+            const rangedSpline = Boolean((config.xAxisMin || config.xAxisMax) && (patch.series as Array<{ smooth?: unknown }>).some((series) => series.smooth))
+            if (redrawDirectLabels || rangedSpline) disableChartAnimations(patch)
             Object.assign(option, patch)
           }
           option.graphic = graphics
-          if (visualChanged) restoreDirectLabelPositions(instance)
+          if (redrawDirectLabels) restoreDirectLabelPositions(instance)
           instance.setOption(patch, { replaceMerge: visualChanged ? ['series', 'graphic'] : ['graphic'] })
+          clipDateSpline(instance, config)
           if (visualChanged) instance.dispatchAction({ type: 'downplay' })
-          if (selectedElementKey) instance.dispatchAction({ type: 'hideTip' })
-          renderCache.current = { ...cached, config: inputConfig, section: selectedSettingsSection, series: selectedSeriesName, element: selectedElementKey, target: selectedElementTarget, hover: hoveredSeriesName, hoverKey: hoveredElementKey }
-          flushChart(instance)
-          if (!visualChanged) {
-            setRenderLifecycle((current) => settleChartRender(current, revision))
-            return
+          if (selectedElementKey || !(container.current?.parentElement?.matches(':hover') || container.current?.closest('.multiples-cell')?.matches(':hover'))) {
+            instance.dispatchAction({ type: 'hideTip' })
+            instance.dispatchAction({ type: 'updateAxisPointer', currTrigger: 'leave' })
           }
-          requestAnimationFrame(() => requestAnimationFrame(() => {
-            if (revision === renderRevision.current && !instance.isDisposed()) { flushChart(instance); if (exportScene.current) setDirectLabels(applyDirectLabelPositions(instance, exportScene.current, config)); setRenderLifecycle((current) => settleChartRender(current, revision)) }
-          }))
+          renderCache.current = { ...cached, config: inputConfig, section: selectedSettingsSection, series: selectedSeriesName, element: selectedElementKey, target: selectedElementTarget, hover: hoveredSeriesName, hoverKey: hoveredElementKey }
+          // The hover repaint recreates labels. Restore their positions before the SVG can paint.
+          if (redrawDirectLabels && scene) setDirectLabels(applyDirectLabelPositions(instance, scene, config))
+          flushChart(instance)
+          setRenderLifecycle((current) => settleChartRender(current, revision))
           return
         }
       } catch {
@@ -737,7 +812,8 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       type NativeCategoryLayout = CategoryLabelLayout
       const option = renderScene(resolvedScene) as Record<string, unknown> & { graphic?: unknown[]; nativeSelectionHits?: NativeSelectionHit[]; nativeCategoryLayouts?: NativeCategoryLayout[]; nativeTreemapHits?: typeof nativeTreemapHits.current; nativePlotBounds?: PlotBounds }
       option.axisPointer = { ...(option.axisPointer as object), lineStyle: { color: canvasUiInk, opacity: .5, width: 1, type: 'dashed' } }
-      const tooltip = option.tooltip as { formatter?: (...args: unknown[]) => unknown } | undefined
+      const tooltip = option.tooltip as { hideDelay?: number; formatter?: (...args: unknown[]) => unknown } | undefined
+      if (tooltip && embedded) tooltip.hideDelay = 0
       const tooltipFormatter = tooltip?.formatter
       if (tooltip && tooltipFormatter) tooltip.formatter = (...args) => {
         const content = tooltipFormatter(...args)
@@ -751,7 +827,11 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       delete option.nativeCategoryLayouts
       delete option.nativeTreemapHits
       delete option.nativePlotBounds
-      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      // The inset and the main plot must reach the new divider position in the same frame.
+      const previousInset = cached?.config.lineInset
+      const resizingRightInset = previousInset?.placement === 'right' && config.lineInset?.placement === 'right'
+        && previousInset.rightWidthPercent !== config.lineInset.rightWidthPercent
+      const reducedMotion = resizingRightInset || window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const transitionMode = chartTransitionMode(renderedKind.current, config.kind, reducedMotion)
       setRenderAnimationEnabled(!reducedMotion)
       option.animation = !reducedMotion
@@ -807,7 +887,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         : isHorizontalBar(config) ? config.yAxisTitle : config.xAxisTitle
       const showPhysicalXAxisTitle = isHorizontalBar(config) ? config.showYAxisTitle : config.showXAxisTitle
       const physicalXAxisTitleGap = isHorizontalBar(config) ? config.yAxisTitleGap : config.xAxisTitleGap
-      const physicalXAxisOption = (Array.isArray(option.xAxis) ? option.xAxis[0] : option.xAxis) as { name?: string; nameGap?: number } | undefined
+      const physicalXAxisOption = (Array.isArray(option.xAxis) ? option.xAxis[0] : option.xAxis) as { name?: string; nameGap?: number; axisLabel?: { margin?: number } } | undefined
       const physicalXAxisLabelOffset = Math.max(0, Number(physicalXAxisOption?.nameGap ?? physicalXAxisTitleGap) - physicalXAxisTitleGap)
       const physicalXAxisOuterReserve = (Array.isArray(option.grid) ? option.grid[0]?.containLabel : grid?.containLabel) === false ? physicalXAxisLabelOffset : 0
       const xAxisTitleReserve = showPhysicalXAxisTitle && physicalXAxisTitle ? Math.round(xAxisTitleStyle.size * xAxisTitleStyle.lineHeight / 100) * Math.max(1, physicalXAxisTitle.split('\n').length) + physicalXAxisTitleGap : 0
@@ -815,8 +895,16 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       // Swapped horizontal axes opt out, so their rail belongs in the outer reserve.
       const cleanOption = cloneChartOption(option)
       disableChartAnimations(cleanOption)
+      if (resizingRightInset) disableChartAnimations(option)
       enableCustomSeriesTransitions(option, !reducedMotion)
       const baseSeries = cloneChartOption(option.series)
+      const visualSeries = baseSeries as Array<{ type?: string; name?: string; sourceSeriesName?: string; segmentOf?: string; customBarOf?: string; silent?: boolean; labelLayer?: boolean; interactionLayer?: string; hoverScope?: string }> | undefined
+      hoverNeedsElement.current = config.kind === 'sankey' || Boolean(visualSeries?.some((series) => {
+        const name = series.sourceSeriesName ?? series.segmentOf ?? series.customBarOf ?? series.name
+        return name && !name.startsWith('__') && series.interactionLayer !== 'hit' &&
+          (!series.silent || series.segmentOf || series.customBarOf || series.labelLayer) &&
+          (series.type === 'scatter' || series.type === 'custom' && series.hoverScope !== 'series')
+      }))
       applyEditorVisualState(option, config, selectedSeriesName, selectedElementKey, hoveredSeriesName, selectedSettingsSection, selectedElementTarget, hoveredElementKey)
       const standardXAxisTitle = showPhysicalXAxisTitle && Boolean(physicalXAxisTitle)
       if (standardXAxisTitle) {
@@ -839,6 +927,25 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       const yTitleLabelStyle = isHorizontalBar(config) ? config.xAxisTitleText ?? config.axisTitleText : config.yAxisTitleText ?? config.axisTitleText
       const yTitleEdgeThickness = Math.round(yTitleLabelStyle.size * yTitleLabelStyle.lineHeight / 100)
       const yTitleX = yTitlePosition === 'left' ? yTitleSideOffset + yTitleEdgeThickness / 2 : (config.canvasWidth ?? 1000) - yTitleSideOffset - yTitleEdgeThickness / 2
+      const verticalAxisOption = (Array.isArray(option.yAxis) ? option.yAxis[0] : option.yAxis) as { axisLabel?: { margin?: number; align?: string } } | undefined
+      const horizontalLabelKey = usesHorizontalAxes(config) ? 'yAxisLabelGap' : 'xAxisLabelGap'
+      const verticalLabelKey = horizontalLabelKey === 'xAxisLabelGap' ? 'yAxisLabelGap' : 'xAxisLabelGap'
+      const horizontalLabelGap = config[horizontalLabelKey] ?? spacingDefaults[horizontalLabelKey]
+      const verticalLabelGap = config[verticalLabelKey] ?? spacingDefaults[verticalLabelKey]
+      // With outer alignment the label margin also includes the width of the text.
+      const verticalLabelsGrowTowardPlot = verticalAxisOption?.axisLabel?.align === yTitlePosition
+      const abovePlot = config.xAxisPosition === 'top'
+      spacingGeometry.current = {
+        plot: { x: nativePlotBounds.left, y: nativePlotBounds.top, width: nativePlotBounds.right - nativePlotBounds.left, height: nativePlotBounds.bottom - nativePlotBounds.top },
+        titleBottom,
+        headerBottom: visibleSubtitle ? subtitleTop + subtitleHeight : titleBottom,
+        footerTop: visibleNote ? nextRichLayouts.note.top : nextRichLayouts.source.top,
+        sourceTop: nextRichLayouts.source.top,
+        horizontalTitleInnerEdge: abovePlot ? nativePlotBounds.top - physicalXAxisLabelOffset - physicalXAxisTitleGap : nativePlotBounds.bottom + physicalXAxisLabelOffset + physicalXAxisTitleGap,
+        verticalTitleInnerEdge: yTitleX + (yTitlePosition === 'left' ? 1 : -1) * yTitleEdgeThickness / 2,
+        horizontalLabelOffset: Math.max(0, Number(physicalXAxisOption?.axisLabel?.margin ?? horizontalLabelGap) - horizontalLabelGap),
+        verticalLabelOffset: verticalLabelsGrowTowardPlot ? 0 : Math.max(0, Number(verticalAxisOption?.axisLabel?.margin ?? verticalLabelGap) - verticalLabelGap),
+      }
       const titleRich = richBlockStyle(config.titleHtml, visibleTitle, config.titleText, renderedTitleBaseSize)
       const subtitleRich = richBlockStyle(config.subtitleHtml, visibleSubtitle, config.subtitleText, renderedSubtitleBaseSize)
       const noteRich = richBlockStyle(config.noteHtml, visibleNote, config.noteText)
@@ -886,6 +993,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         if (item.id === 'guide:size-scale') return { ...item, silent: false, cursor: 'text', onclick: () => { pendingTextTarget.current = { guide: 'size-scale' }; onSettingsFocus?.('legend') } }
         if (item.id?.startsWith('heatmap-scale-label-') || item.id === 'heatmap-scale-missing-label') return { ...item, silent: false, cursor: 'text', onclick: () => { pendingTextTarget.current = { guide: 'color-scale', graphic: { id: item.id!, text: item.style?.text ?? textClick.current.text } }; onSettingsFocus?.('legend') } }
         if (item.id?.startsWith('slope-scale:')) return { ...item, silent: false, cursor: 'text', onclick: () => { pendingTextTarget.current = { graphic: { id: item.id!, text: item.style?.text ?? textClick.current.text } }; onSettingsFocus?.('y-axis-labels') } }
+        if (item.id?.startsWith('direct-guide-text:')) return { ...item, cursor: 'pointer', onclick: () => onSettingsFocus?.('legend') }
         if (item.id?.startsWith('dual-axis-legend-heading:')) return { ...item, cursor: 'pointer', onclick: () => onSettingsFocus?.('legend') }
         if (item.id?.startsWith('chart-y-axis-title:')) { const section = item.id.endsWith(':1') ? 'right-y-axis-title' : 'y-axis-title'; return { ...item, silent: false, cursor: 'pointer', style: { ...item.style, borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', padding: 0 }, onclick: () => onSettingsFocus?.(section) } }
         if (item.id === 'chart-y-axis-title') { const section = isHorizontalBar(config) ? 'x-axis-title' : 'y-axis-title'; return { ...positionYAxisTitleGraphic(item, yTitleX, plotMiddleY, true), cursor: 'pointer', silent: false, style: { ...(item as { style?: object }).style, borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', padding: 0 }, onclick: () => onSettingsFocus?.(section) } }
@@ -933,6 +1041,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       // The resize observer runs later. Measure anchors against the same grid the new marks use.
       if (instance.getWidth() !== canvasWidth || instance.getHeight() !== canvasHeight) instance.resize({ width: canvasWidth, height: canvasHeight, animation: { duration: 0 } })
       instance.setOption(option, { notMerge: false, replaceMerge: ['series', 'legend', 'xAxis', 'yAxis', 'graphic'] })
+      clipDateSpline(instance, config)
       if (selectedElementKey) instance.dispatchAction({ type: 'hideTip' })
       renderedKind.current = config.kind
       setRenderedChartKind(config.kind)
@@ -1039,15 +1148,32 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
 
       let refreshGraphics = Boolean(exactBounds || barGrid.length || exactDisplayDecorations.length)
       if (nativeSelectionHits.length) {
+        const hitData = new Map<string, { seriesIndex: number; dataIndex: number; seriesName?: string; data: Record<string, unknown> }>()
+        const hoverSeries = option.series as Array<{ name?: string; interactionLayer?: string; tooltip?: { show?: boolean }; data?: Array<Record<string, unknown> | null> }> | undefined
+        hoverSeries?.forEach((series, seriesIndex) => {
+          if (series.interactionLayer === 'hit' || series.tooltip?.show === false) return
+          series.data?.forEach((data, dataIndex) => {
+            if (typeof data?.elementKey === 'string' && !hitData.has(data.elementKey)) hitData.set(data.elementKey, { seriesIndex, dataIndex, seriesName: series.name, data })
+          })
+        })
+        const itemTooltip = (option.tooltip as { trigger?: string; formatter?: (input: unknown) => unknown } | undefined)?.trigger === 'item' ? tooltipFormatter : undefined
         // Hit targets stay above focused marks so hover cannot change the target mid-click.
-        const hits = nativeSelectionHits.map((hit, index) => ({ id: `native-selection-hit-${index}`, selectionKey: hit.info.elementKey, selectionTarget: hit.info.selectionTarget, type: hit.points ? 'polygon' : 'rect', z: hit.info.selectionTarget === 'value-label' ? 3201 : 3200, cursor: 'pointer', shape: hit.points ? { points: hit.points } : hit.rect, onmouseover: () => {
+        const hits = nativeSelectionHits.map((hit, index) => {
+          const datum = hitData.get(hit.info.elementKey)
+          const tooltip = itemTooltip && datum && hit.info.selectionTarget !== 'guide' && hit.info.selectionTarget !== 'category-label' ? { formatter: () => {
+            const html = itemTooltip({ ...datum, value: datum.data.value })
+            return typeof html === 'string' ? activeTooltipHtml(html, hit.info.sourceSeriesName) : html
+          } } : undefined
+          return { id: `native-selection-hit-${index}`, tooltip, selectionKey: hit.info.elementKey, selectionTarget: hit.info.selectionTarget, type: hit.points ? 'polygon' : 'rect', z: hit.info.selectionTarget === 'value-label' ? 3201 : 3200, cursor: 'pointer', shape: hit.points ? { points: hit.points } : hit.rect, onmouseover: () => {
           if (treemapDrag.current?.moved) return
           if (!hit.info.sourceSeriesName || hit.info.selectionTarget === 'category-label' || hit.info.selectionTarget === 'guide') return
-          hoveredSeriesRef.current = hit.info.sourceSeriesName; updateActiveTooltip(hit.info.sourceSeriesName); setHoveredSeriesName(hit.info.sourceSeriesName); setHoveredElementKey(hit.info.elementKey)
-          const series = (option.series ?? []) as Array<{ interactionLayer?: string; tooltip?: { show?: boolean }; data?: Array<{ elementKey?: string } | null> }>
-          const seriesIndex = series.findIndex((item) => item.interactionLayer !== 'hit' && item.tooltip?.show !== false && item.data?.some((point) => point?.elementKey === hit.info.elementKey))
-          if (seriesIndex >= 0) instance.dispatchAction({ type: 'showTip', seriesIndex, dataIndex: series[seriesIndex].data!.findIndex((point) => point?.elementKey === hit.info.elementKey) })
-        }, onmouseout: () => { if (treemapDrag.current?.moved) return; hoveredSeriesRef.current = null; updateActiveTooltip(null); setHoveredSeriesName(null); setHoveredElementKey(null) }, style: { fill: 'rgba(0,0,0,0)' }, onmousedown: (event: { offsetX?: number; offsetY?: number }) => {
+          setMarkHover(hit.info.sourceSeriesName, hit.info.elementKey)
+          if (datum && !tooltip) instance.dispatchAction({ type: 'showTip', seriesIndex: datum.seriesIndex, dataIndex: datum.dataIndex })
+        }, onmouseout: () => {
+          if (treemapDrag.current?.moved) return
+          if (hoverNeedsElement.current) setMarkHover(null)
+          else clearMarkHoverAfterMove()
+        }, style: { fill: 'rgba(0,0,0,0)' }, onmousedown: (event: { offsetX?: number; offsetY?: number }) => {
           const point = hit.info, seriesName = point.sourceSeriesName
           if (plotKind !== 'treemap') return
           const group = { key: `treemap-group:${seriesName}`, seriesName, category: seriesName, value: '', label: seriesName, target: 'value-label' } satisfies ChartElementSelection
@@ -1069,12 +1195,22 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
           }
           if (point.selectionTarget === 'guide') { onSettingsFocus?.('legend'); return }
           selectElement({ key: point.elementKey, seriesName, category: point.displayCategory, value: point.displayValue, label: point.displayLabel, color: point.displayColor, target: point.selectionTarget })
-        } }))
+        } }
+        })
         option.graphic = [...(Array.isArray(option.graphic) ? option.graphic : []), ...hits]
         refreshGraphics = true
       }
       if (refreshGraphics) {
-        const refresh = () => { if (revision !== renderRevision.current || instance.isDisposed()) return; if (chartIsBusy(instance)) window.setTimeout(refresh, 0); else { instance.setOption({ graphic: option.graphic }, { replaceMerge: ['graphic'] }); extendGridLabelBaseline(instance) } }
+        const refresh = () => {
+          if (revision !== renderRevision.current || instance.isDisposed()) return
+          if (chartIsBusy(instance)) { window.setTimeout(refresh, 0); return }
+          const hasPinnedLabels = config.showDirectLabels && Object.keys(config.directLabelPositions ?? {}).length > 0
+          if (hasPinnedLabels) restoreDirectLabelPositions(instance)
+          instance.setOption({ graphic: option.graphic }, { replaceMerge: ['graphic'] })
+          clipDateSpline(instance, config)
+          if (hasPinnedLabels) setDirectLabels(applyDirectLabelPositions(instance, resolvedScene, config))
+          extendGridLabelBaseline(instance)
+        }
         window.setTimeout(refresh, 0)
       }
       displayOption.current = option
@@ -1084,10 +1220,13 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       instance.dispatchAction({ type: 'downplay' })
       flushChart(instance)
       setRenderError('')
+      const needsFontResize = document.fonts.status !== 'loaded' || cached?.instance !== instance ||
+        cached.fontSignature !== fontSignature || cached.config.kind !== config.kind ||
+        cached.config.canvasWidth !== inputConfig.canvasWidth || cached.config.canvasHeight !== inputConfig.canvasHeight
       void (async () => {
         await document.fonts.ready
         if (revision !== renderRevision.current || instance.isDisposed() || chart.current !== instance) return
-        if (!chartIsBusy(instance)) instance.resize({ width: config.canvasWidth ?? 1000, height: config.canvasHeight ?? 563, animation: { duration: 0 } })
+        if (needsFontResize && !chartIsBusy(instance) && (instance.getWidth() !== canvasWidth || instance.getHeight() !== canvasHeight)) instance.resize({ width: config.canvasWidth ?? 1000, height: config.canvasHeight ?? 563, animation: { duration: 0 } })
         flushChart(instance)
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -1100,6 +1239,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
           requestAnimationFrame(waitForAnimation)
         })
         if (revision !== renderRevision.current || instance.isDisposed()) return
+        clipDateSpline(instance, config)
         flushChart(instance)
         setDirectLabels(applyDirectLabelPositions(instance, resolvedScene, config))
         setRenderLifecycle((current) => settleChartRender(current, revision))
@@ -1114,12 +1254,16 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         setRenderLifecycle((current) => failChartRender(current, revision))
         setRenderError(cause instanceof Error ? cause.message : 'Не удалось отрисовать график')
       }
-    }, [onConfigChange, activeCategoryLabel, table, config, inputConfig, fontSignature, hoveredSeriesName, hoveredElementKey, onAnnotationSelect, onDecorationChange, onDecorationSelect, onSelect, onSeriesSelect, onSettingsFocus, onClearSettingsFocus, plotBounds, readyFontSignature, readyKind, renderRetry, resolvedDecorations, selectedAnnotationId, selectedElementKey, selectedElementTarget, selectedSeriesName, selectedSettingsSection, selectElement, canvasUiInk])
+    }, [onConfigChange, activeCategoryLabel, table, config, inputConfig, fontSignature, hoveredSeriesName, hoveredElementKey, onAnnotationSelect, onDecorationChange, onDecorationSelect, onSelect, onSeriesSelect, onSettingsFocus, onClearSettingsFocus, plotBounds, readyFontSignature, readyKind, renderRetry, resolvedDecorations, selectedAnnotationId, selectedElementKey, selectedElementTarget, selectedSeriesName, selectedSettingsSection, selectElement, canvasUiInk, setMarkHover, clearMarkHoverAfterMove])
 
     useEffect(() => {
       const instance = chart.current
       if (!instance || instance.isDisposed() || readyKind !== config.kind) return
-      const resetHover = () => { hoveredSeriesRef.current = null; updateActiveTooltip(null); setHoveredSeriesName(null); setHoveredElementKey(null); instance.dispatchAction({ type: 'downplay' }) }
+      const resetHover = () => { setMarkHover(null); instance.dispatchAction({ type: 'downplay' }) }
+      const markOut = () => {
+        if (hoverNeedsElement.current) resetHover()
+        else clearMarkHoverAfterMove()
+      }
       const hideTooltip = () => { instance.dispatchAction({ type: 'hideTip' }); instance.dispatchAction({ type: 'updateAxisPointer', currTrigger: 'leave' }) }
       const leaveChart = () => { resetHover(); hideTooltip() }
       type NativeRendererElement = { type?: string; info?: { elementId?: string; datumId?: string; seriesId?: string; elementKey?: string; sourceSeriesName?: string; displayCategory?: string; displayValue?: string; displayLabel?: string; displayColor?: string; selectionTarget?: ChartElementSelection['target'] }; parent?: NativeRendererElement; __hostTarget?: NativeRendererElement }
@@ -1170,6 +1314,9 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         const seriesName = sourceSeriesName(event.seriesName, pointData?.sourceSeriesName)
         if (!seriesName) return
         const pointColor = pointData?.displayColor ?? (typeof event.data?.itemStyle?.color === 'string' ? event.data.itemStyle.color : undefined) ?? (!event.seriesName.startsWith('__hit__:') && typeof event.color === 'string' ? event.color : undefined)
+        if (config.panelReferenceLines?.some((reference) => `reference:${reference.id}` === seriesName)) {
+          onSeriesSelect?.({ name: seriesName, color: pointColor ?? getSeriesColor(config, seriesName, 0) }); onSettingsFocus?.('series'); return
+        }
         const renderTarget = event.event?.target ?? event.event?.topTarget
         const clickedValueLabel = event.targetType === 'label' || renderTarget?.type === 'text' || renderTarget?.type === 'tspan' || renderTarget?.parent?.type === 'text'
         if (pointData?.selectionTarget === 'guide' && pointData.elementKey) {
@@ -1205,7 +1352,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         if (event.componentType === 'legend' || event.targetType === 'endLabel' || event.data?.directLegendLabel || event.data?.selectionTarget === 'guide') { leaveChart(); return }
         const nearby = event.seriesName?.startsWith('__hit__:') && event.event ? nearestPoint(pointHits.current, Number(event.event.offsetX), Number(event.event.offsetY)) : undefined
         const name = nearby?.seriesName ?? sourceSeriesName(event.seriesName, event.data?.sourceSeriesName)
-        if (name) { hoveredSeriesRef.current = name; updateActiveTooltip(name); setHoveredElementKey(nearby?.key ?? event.data?.elementKey ?? null); setHoveredSeriesName((current) => current === name ? current : name) }
+        if (name) setMarkHover(name, nearby?.key ?? event.data?.elementKey)
       }
       const legendHandler = () => onSettingsFocus?.('legend')
       const backgroundHandler = (event: { target?: unknown; offsetX?: number; offsetY?: number }) => {
@@ -1228,7 +1375,10 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         const directLabel = directLabelsRef.current.some(({ bounds }) => x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height)
         const guide = nativeRendererInfo(event.target)?.selectionTarget === 'guide'
         const axisTooltip = (displayOption.current?.tooltip as { trigger?: string } | undefined)?.trigger === 'axis'
-        if (directLabel || guide || axisTooltip && !instance.containPixel({ gridIndex: 0 }, [x, y])) hideTooltip()
+        if (directLabel || guide || axisTooltip && !instance.containPixel({ gridIndex: 0 }, [x, y])) {
+          if (hoveredSeriesRef.current !== null) resetHover()
+          hideTooltip()
+        }
       }
       const sendTreemapMove = (source: ChartElementSelection, target: ChartElementSelection, placement: 'before' | 'after') => onTreemapMove?.(source, target, placement)
       const dragLayer = () => container.current?.parentElement
@@ -1334,8 +1484,12 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       instance.on('click', handler)
       if (config.kind !== 'calendar-heatmap') {
         instance.on('mouseover', hoverHandler)
-        instance.on('mouseout', resetHover)
+        instance.on('mouseout', markOut)
       }
+      const hoverSurface = container.current?.parentElement
+      hoverSurface?.addEventListener('pointerleave', leaveChart)
+      hoverSurface?.addEventListener('pointercancel', leaveChart)
+      window.addEventListener('blur', leaveChart)
       instance.on('globalout', leaveChart)
       instance.on('legendselectchanged', legendHandler)
       renderer.on('click', nativeGuideHandler)
@@ -1346,14 +1500,18 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       window.addEventListener('blur', cancelTreemapDrag)
       window.addEventListener('keydown', cancelOnEscape)
       renderer.on('mousemove', tooltipMove)
+      if (hoverSurface?.closest('[inert]')) leaveChart()
       return () => {
         if (!instance.isDisposed()) {
           instance.off('click', handler)
           instance.off('mouseover', hoverHandler)
           instance.off('globalout', leaveChart)
-          instance.off('mouseout', resetHover)
+          instance.off('mouseout', markOut)
           instance.off('legendselectchanged', legendHandler)
         }
+        hoverSurface?.removeEventListener('pointerleave', leaveChart)
+        hoverSurface?.removeEventListener('pointercancel', leaveChart)
+        window.removeEventListener('blur', leaveChart)
         renderer.off('click', nativeGuideHandler)
         renderer.off('click', backgroundHandler)
         window.removeEventListener('pointermove', pointerMove)
@@ -1365,16 +1523,65 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         renderer.off('mousemove', tooltipMove)
         if (!treemapDrag.current) clearTreemapDragVisuals()
       }
-    }, [onConfigChange, activeCategoryLabel?.axis, activeCategoryLabel?.category, config, onAnnotationSelect, onClearSettingsFocus, onSelect, onSeriesSelect, onSettingsFocus, onTreemapMove, readyKind, renderedPlotKind, selectedElementKey, selectedSeriesName, selectedSettingsSection, selectedTreemapSeriesName, table, selectElement])
+    }, [onConfigChange, activeCategoryLabel?.axis, activeCategoryLabel?.category, config, onAnnotationSelect, onClearSettingsFocus, onSelect, onSeriesSelect, onSettingsFocus, onTreemapMove, readyKind, renderedPlotKind, selectedElementKey, selectedSeriesName, selectedSettingsSection, selectedTreemapSeriesName, table, selectElement, setMarkHover, clearMarkHoverAfterMove])
 
     useEffect(() => {
       const point = selectedElementTarget && selectedElementTarget !== 'element' ? undefined : pointHits.current.find((point) => point.selection.key === selectedElementKey)
       setPointIndicator(point ? { x: point.x, y: point.y, radius: Math.max(10, (point.markerSize ?? 0) / 2 + 5) } : null)
     }, [selectedElementKey, selectedElementTarget, renderLifecycle.settledRevision])
 
+    useEffect(() => {
+      if (!onAxisScaleReadout) return
+      if (renderLifecycle.status === 'error') { onAxisScaleReadout(); return }
+      const scene = exportScene.current, instance = chart.current
+      if (renderLifecycle.status === 'settled' && scene && instance && !instance.isDisposed()) {
+        onAxisScaleReadout(readAxisScales(instance, scene))
+      }
+    }, [onAxisScaleReadout, renderLifecycle.status, renderLifecycle.settledRevision])
+
     const canvasWidth = config.canvasWidth ?? 1000, canvasHeight = config.canvasHeight ?? 563
 
+    const hoverAxis = () => {
+      const scene = exportScene.current, instance = chart.current
+      if (!scene || !instance || instance.isDisposed()) return
+      const cached = hoverAxisCache.current
+      if (cached?.scene === scene && cached.instance === instance) return cached.axis
+      const axes = displayOption.current?.xAxis as { type?: string } | Array<{ type?: string }> | undefined
+      const axis = sharedHoverAxis(scene, instance, (Array.isArray(axes) ? axes[0] : axes)?.type)
+      hoverAxisCache.current = { scene, instance, axis }
+      return axis
+    }
+    const localPointer = (clientX: number, clientY: number) => {
+      const rect = container.current?.getBoundingClientRect()
+      return rect?.width && rect.height ? { x: (clientX - rect.left) * canvasWidth / rect.width, y: (clientY - rect.top) * canvasHeight / rect.height } : undefined
+    }
     useImperativeHandle(ref, () => ({
+      getSharedXHover(clientX, clientY) {
+        const pointer = localPointer(clientX, clientY), plot = exportScene.current?.geometry.plot
+        if (pointer && plot && pointer.x >= plot.x && pointer.x <= plot.x + plot.width && pointer.y >= plot.y && pointer.y <= plot.y + plot.height) return hoverAxis()?.at(pointer.x)
+      },
+      showSharedXHover(hover) {
+        const line = sharedHoverLine.current, plot = exportScene.current?.geometry.plot
+        if (!line) return
+        const x = hover ? hoverAxis()?.pixel(hover) : undefined
+        if (x == null || !Number.isFinite(x) || !plot || x < plot.x - 1 || x > plot.x + plot.width + 1) {
+          if (!line.hidden) line.hidden = true
+          return
+        }
+        if (line.hidden) line.hidden = false
+        const previous = sharedHoverPosition.current
+        if (previous?.line === line && previous.x === x && previous.y === plot.y && previous.height === plot.height) return
+        sharedHoverPosition.current = { line, x, y: plot.y, height: plot.height }
+        Object.assign(line.style, { left: `${x}px`, top: `${plot.y}px`, height: `${plot.height}px` })
+      },
+      relayPreviewPointer(point) {
+        const instance = chart.current
+        if (!instance || instance.isDisposed()) return
+        const local = point && localPointer(point.clientX, point.clientY)
+        const handler = instance.getZr().handler
+        handler.dispatch('mousemove', { zrX: local?.x ?? -1, zrY: local?.y ?? -1 })
+        if (!local) handler.dispatch('mouseout', { zrX: -1, zrY: -1 })
+      },
       getMarkPositions() {
         if (!container.current || renderLifecycle.status !== 'settled') return
         const bounds = container.current.getBoundingClientRect()
@@ -1470,7 +1677,13 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       return html && layout && visible && field !== richField ? [{ field, block: exportRichBlock(html, config[field], style, layout) }] : []
     }), [config, richLayouts, richField])
     const selectedAnnotationKey = selected?.id
-    const annotationDisplays = useMemo(() => config.annotations.filter((annotation) => !annotation.hidden && annotation.id !== selectedAnnotationKey).map((annotation) => <AnnotationDisplay key={annotation.id} annotation={annotation} customFonts={config.customFonts} canvasBackground={config.canvasBackground} onSelect={() => { if (!annotation.locked) onAnnotationSelect(annotation.id) }}/>), [config.annotations, config.customFonts, config.canvasBackground, onAnnotationSelect, selectedAnnotationKey])
+    const annotationSelectionClick = useRef<(AnnotationSelectionClick & { id: string }) | null>(null)
+    const annotationDisplays = useMemo(() => config.annotations.filter((annotation) => !annotation.hidden && annotation.id !== selectedAnnotationKey).map((annotation) => <AnnotationDisplay key={annotation.id} annotation={annotation} customFonts={config.customFonts} canvasBackground={config.canvasBackground} onSelect={(event) => {
+      if (annotation.locked) return
+      const { timeStamp, clientX, clientY } = event
+      annotationSelectionClick.current = { id: annotation.id, timeStamp, clientX, clientY }
+      onAnnotationSelect(annotation.id)
+    }}/>), [config.annotations, config.customFonts, config.canvasBackground, onAnnotationSelect, selectedAnnotationKey])
     const safeZoom = Math.min(5, Math.max(.1, gestureZoom))
     const previewZoom = config.autoFitCanvas === false ? safeZoom : safeZoom * .9
     const canvasTransform = embedded ? undefined : config.autoFitCanvas === false ? `translate(${viewPan.x}px, ${viewPan.y}px) scale(${previewZoom})` : `translate(calc(-50% + ${viewPan.x}px), calc(-50% + ${viewPan.y}px)) scale(${canvasScale * previewZoom})`
@@ -1485,6 +1698,11 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         return { id: `decoration:${item.id}`, x: x + Math.min(0, width), y: y + Math.min(0, height), width: Math.abs(width), height: Math.abs(height) }
       }),
     ], [canvasWidth, canvasHeight, plotBounds, resolvedDecorations, selectedAnnotationKey])
+    const insetScene = !renderError && readyKind === config.kind ? exportScene.current : null
+    const insetInstance = chart.current
+    const insetSource = useMemo(() => normalizedConfig.lineInset ? lineInsetSource(insetScene, insetInstance, normalizedConfig) : undefined, [insetScene, insetInstance, normalizedConfig])
+    const insetOption = exportOption.current
+    const insetPickerPlot = insetEditor?.picking && renderLifecycle.status === 'settled' && insetPlot(insetScene, config) ? insetScene?.geometry.plot : undefined
     const pointFrame = pointIndicator ? (() => {
       const { x, y, radius: r } = pointIndicator
       const corner = 5
@@ -1492,6 +1710,16 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
     })() : null
     return (
       <div className={`chart-canvas-viewport ${embedded ? 'embedded' : config.autoFitCanvas === false ? 'native-size' : ''}`} ref={viewport} onClickCapture={(event) => {
+        const zoomRange = insetSource?.rect
+        if (zoomRange && insetEditor && !insetEditor.picking && !insetEditor.selected && !suppressPanClick.current
+          && event.target instanceof Element && event.target.closest('.chart-canvas')) {
+          const pointer = localPointer(event.clientX, event.clientY)
+          if (pointer && pointer.x >= zoomRange.x && pointer.x <= zoomRange.x + zoomRange.width && pointer.y >= zoomRange.y && pointer.y <= zoomRange.y + zoomRange.height) {
+            event.stopPropagation()
+            insetEditor.onSelect()
+            return
+          }
+        }
         const target = event.target instanceof Element ? event.target.closest('text') : null
         const bounds = target?.getBoundingClientRect()
         textClick.current = { x: event.clientX, y: event.clientY, text: target?.textContent ?? '', bounds: bounds ? { x: bounds.x, y: bounds.y, width: bounds.width, height: bounds.height } : undefined }
@@ -1511,7 +1739,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         if (target.matches('.chart-canvas-viewport,.chart-canvas-shell,.chart-canvas')) { onClearSettingsFocus?.(); onAnnotationSelect?.('') }
       }}>
         <div
-          className={`chart-canvas-shell logical-canvas ${!chartLayoutReady && !renderError ? 'layout-pending' : ''}`}
+          className={`chart-canvas-shell logical-canvas ${canvasResizePreview ? 'canvas-is-resizing' : ''} ${!chartLayoutReady && !renderError ? 'layout-pending' : ''}`}
           data-layout-ready={chartLayoutReady ? 'true' : 'false'}
           data-render-settled={renderLifecycle.status === 'settled' ? 'true' : 'false'}
           data-render-status={renderLifecycle.status}
@@ -1522,10 +1750,28 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
           data-chart-kind={renderedChartKind ?? ''}
           data-plot-kind={renderedPlotKind}
           aria-busy={renderLifecycle.status !== 'settled'}
-          style={{ width: canvasWidth, height: canvasHeight, transform: canvasTransform, '--canvas-ui-ink': canvasUiInk, '--canvas-ui-paper': config.canvasBackground ?? '#ffffff' } as React.CSSProperties}
+          style={{ width: canvasResizePreview?.width ?? canvasWidth, height: canvasResizePreview?.height ?? canvasHeight, transform: canvasResizePreview ? `scale(${canvasResizePreview.scale})` : canvasTransform, ...(canvasResizePreview ? { position: 'fixed', left: canvasResizePreview.left, top: canvasResizePreview.top, transformOrigin: 'top left' } : {}), '--canvas-ui-ink': canvasUiInk, '--canvas-ui-paper': config.canvasBackground ?? '#ffffff' } as React.CSSProperties}
         >
-          <div className="chart-canvas" ref={container}/>
-          {canvasTextTarget && onConfigChange && <CanvasTextInspector open={textInspectorOpen} scope={textScope ?? localTextScope} onScopeChange={changeTextScope} target={canvasTextTarget} canvas={container.current?.parentElement} config={inputConfig} onChange={onConfigChange} onClose={closeCanvasText}/>}
+          <div className="chart-canvas" ref={container} style={{ width: canvasWidth, height: canvasHeight }}/>
+          {insetSource && insetScene && insetInstance && insetOption && <LineInsetOverlay width={canvasWidth} height={canvasHeight} scene={insetScene} instance={insetInstance}
+            option={insetOption} config={normalizedConfig} source={insetSource} ink={canvasUiInk} selected={insetEditor?.selected && !insetEditor.picking}
+            onSelect={insetEditor && !insetEditor.picking ? insetEditor.onSelect : undefined}
+            onRangeChange={insetEditor && onConfigChange ? (lineInset) => onConfigChange({ ...committedConfig, lineInset }) : undefined}
+            onRightWidthChange={insetEditor && !insetEditor.picking && onConfigChange ? (rightWidthPercent) => onConfigChange({ ...committedConfig, lineInset: { ...committedConfig.lineInset!, rightWidthPercent } }) : undefined}
+            onChange={insetEditor && onConfigChange ? (frame) => onConfigChange({ ...committedConfig, lineInset: { ...config.lineInset!, frame: relativeInsetFrame(frame, canvasWidth, canvasHeight) } }) : undefined}/>}
+          {insetPickerPlot && insetScene && insetInstance && insetEditor && onConfigChange && <LineInsetRangePicker plot={insetPickerPlot} onCancel={insetEditor.onCancel}
+            onCommit={(start, end) => {
+              const lineInset = createLineInset(insetScene, insetInstance, config, start, end)
+              if (!lineInset) return false
+              onConfigChange({ ...committedConfig, lineInset })
+              insetEditor.onSelect()
+              return true
+            }}/>}
+          {spacingFocus && !renderError && exportScene.current && spacingGeometry.current && <CanvasSpacingOverlay field={spacingFocus} config={config} geometry={exportScene.current.geometry} frame={spacingGeometry.current} resolvedReservations={exportScene.current.resolvedReservations}/>}
+          {resizable && !embedded && onConfigChange && plotBounds && <CanvasResizeHandles size={{ width: canvasWidth, height: canvasHeight }} plot={{ width: plotBounds.right - plotBounds.left, height: plotBounds.bottom - plotBounds.top }} scale={canvasResizePreview?.scale ?? (config.autoFitCanvas === false ? previewZoom : canvasScale * previewZoom)} onPreview={setCanvasResizePreview} measurePlot={({ width, height }) => canvasObjectFrame(table, { ...committedConfig, canvasWidth: width, canvasHeight: height }).plot} onChange={({ width, height }) => onConfigChange({ ...committedConfig, canvasPreset: 'custom', canvasWidth: width, canvasHeight: height })}/>}
+          {canvasResizePreview && <CanvasResizePlaceholder size={canvasResizePreview} scale={canvasResizePreview.scale}/>}
+          {embedded && <div className="chart-shared-hover" ref={sharedHoverLine} hidden aria-hidden="true"/>}
+          {canvasTextTarget && onConfigChange && <CanvasTextInspector scope={textScope} onScopeChange={setTextScope} target={canvasTextTarget} canvas={container.current?.parentElement} ink={canvasUiInk} groupRegions={textGroupRegions} config={inputConfig} onChange={onConfigChange} onClose={closeCanvasText}/>}
           {pointFrame && <svg className="chart-point-selection" viewBox={`0 0 ${canvasWidth} ${canvasHeight}`} aria-hidden="true">
             <path d={pointFrame} fill="none" stroke={config.canvasBackground ?? '#ffffff'} strokeWidth="4" />
             <path d={pointFrame} fill="none" stroke={canvasUiInk} strokeWidth="1.5" />
@@ -1539,11 +1785,9 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
           {richDisplays.map(({ field, block }) => <CanvasTextDisplay key={field} block={block} onSelect={() => { onAnnotationSelect?.(''); onSettingsFocus?.(field) }}/>)}
           {selectedDecoration && onDecorationChangeProp && <DecorationOverlay onPreview={setDecorationPreview} alignmentBoxes={alignmentBoxes} onGuidesChange={setAlignmentGuides} annotations={config.annotations} targets={decorationTargets} annotationHeights={textAnchorHeights} onPickAnchor={onDecorationAnchorRequest} decoration={selectedDecoration} canvasWidth={canvasWidth} canvasHeight={canvasHeight} plotTop={plotBounds?.top} plotBottom={plotBounds?.bottom} plotLeft={plotBounds?.left} plotRight={plotBounds?.right} onChange={onDecorationChange}/>}
           {annotationDisplays}
-          <Suspense fallback={null}>
-            {categoryLabelLayout && selectedCategoryLabel && <CanvasTextOverlay id={`category-${categoryLabelLayout.axis}-${categoryLabelLayout.category}`} text={config.categoryLabelOverrides?.[categoryLabelLayout.axis]?.[categoryLabelLayout.category] ?? categoryLabelLayout.category} style={categoryLabelLayout.style} left={categoryLabelLayout.left} top={categoryLabelLayout.top} width={categoryLabelLayout.width} rotation={categoryLabelLayout.rotation} policy={{ richText: false, multiline: true, explicitNewlines: true, styleToolbar: false }} customFonts={config.customFonts} canvasBackground={config.canvasBackground} onChange={(_html, text) => onCategoryLabelChange?.(categoryLabelLayout.axis, categoryLabelLayout.category, text)}/>}
-            {richField && richLayout && richStyle && <CanvasTextOverlay id={richField} text={richText} html={richHtml} style={{ ...richStyle, size: richLayout.baseSize }} left={richLayout.left} top={richLayout.top} width={richLayout.width} customFonts={config.customFonts} canvasBackground={config.canvasBackground} onChange={(html, text) => onRichTextChange?.(richField, html, text)} onStyleChange={(style) => onTextStyleChange?.(richField, style)}/>}
-            {selected && <AnnotationOverlay preview={annotationPreview} onPreview={setAnnotationPreview} alignmentBoxes={alignmentBoxes} onGuidesChange={setAlignmentGuides} annotation={selected} customFonts={config.customFonts} canvasBackground={config.canvasBackground} onChange={(annotation) => onAnnotationChange?.(annotation)} onDuplicate={() => onAnnotationDuplicate?.(selected)} onDelete={() => onAnnotationDelete?.(selected.id)} onClose={() => onAnnotationSelect?.('')}/>}
-          </Suspense>
+          {categoryLabelLayout && selectedCategoryLabel && <CanvasTextOverlay id={`category-${categoryLabelLayout.axis}-${categoryLabelLayout.category}`} text={config.categoryLabelOverrides?.[categoryLabelLayout.axis]?.[categoryLabelLayout.category] ?? categoryLabelLayout.category} style={categoryLabelLayout.style} left={categoryLabelLayout.left} top={categoryLabelLayout.top} width={categoryLabelLayout.width} rotation={categoryLabelLayout.rotation} policy={{ richText: false, multiline: true, explicitNewlines: true, styleToolbar: false }} customFonts={config.customFonts} canvasBackground={config.canvasBackground} onChange={(_html, text) => onCategoryLabelChange?.(categoryLabelLayout.axis, categoryLabelLayout.category, text)}/>}
+          {richField && richLayout && richStyle && <CanvasTextOverlay key={richField} id={richField} text={richText} starterText={chartTextPlaceholders[richField]} html={richHtml} style={{ ...richStyle, size: richLayout.baseSize }} left={richLayout.left} top={richLayout.top} width={richLayout.width} customFonts={config.customFonts} canvasBackground={config.canvasBackground} onChange={(html, text) => onRichTextChange?.(richField, html, text)} onStyleChange={(style) => onTextStyleChange?.(richField, style)}/>}
+          {selected && <AnnotationOverlay key={selected.id} selectionClick={annotationSelectionClick.current?.id === selected.id ? annotationSelectionClick.current : undefined} preview={annotationPreview} onPreview={setAnnotationPreview} alignmentBoxes={alignmentBoxes} onGuidesChange={setAlignmentGuides} annotation={selected} customFonts={config.customFonts} canvasBackground={config.canvasBackground} onChange={(annotation) => onAnnotationChange?.(annotation)} onDuplicate={() => onAnnotationDuplicate?.(selected)} onDelete={() => onAnnotationDelete?.(selected.id)} onClose={() => onAnnotationSelect?.('')}/>}
         </div>
       </div>
     )

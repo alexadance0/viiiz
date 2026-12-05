@@ -7,6 +7,7 @@ import { TextFragmentToolbar } from './TextFragmentToolbar'
 interface Props {
   id: string
   text: string
+  starterText?: string
   html?: string
   style: ChartTextStyle
   left: number
@@ -54,11 +55,13 @@ export function CanvasTextDisplay({ html, style, left, top, width, onSelect }: D
   return <div className="canvas-rich-text-display" style={blockStyle(style, left, top, width)} onClick={(event) => { event.stopPropagation(); onSelect() }} dangerouslySetInnerHTML={{ __html: sanitizeRichTextHtml(html) }}/>
 }
 
-export function CanvasTextOverlay({ id, text, html, style, left, top, width, customFonts, canvasBackground = '#ffffff', singleLine = false, policy, rotation = 0, onChange, onStyleChange }: Props) {
+export function CanvasTextOverlay({ id, text, starterText, html, style, left, top, width, customFonts, canvasBackground = '#ffffff', singleLine = false, policy, rotation = 0, onChange, onStyleChange }: Props) {
   const setRichSelection = useContext(RichTextSelectionContext)?.setSelection
   const applyRef = useRef<(values: Partial<CSSStyleDeclaration>) => void>(() => {})
   const editing = policy ?? { richText: true, multiline: !singleLine, explicitNewlines: !singleLine, styleToolbar: !id.startsWith('category-') }
   const inputText = id.startsWith('category-') ? text.replace(/^\d+:/, '') : text
+  const starterDraft = useRef(inputText === starterText && html == null)
+  const clearStarter = starterDraft.current && inputText === starterText
   const editor = useRef<HTMLDivElement>(null), range = useRef<Range | null>(null), lastHtml = useRef(''), lastText = useRef('')
   const [toolbarStyle, setToolbarStyle] = useState(style)
   const [blockAlign, setBlockAlign] = useState(style.align)
@@ -77,12 +80,13 @@ export function CanvasTextOverlay({ id, text, html, style, left, top, width, cus
     setToolbarStyle({ ...style, fontFamily: computed.fontFamily || style.fontFamily, size: Math.round(Number.parseFloat(computed.fontSize)) || style.size, color: computed.color || style.color, weight: Number(computed.fontWeight) || style.weight, italic: computed.fontStyle === 'italic', underline, backgroundColor: background })
   }, [style])
   useLayoutEffect(() => {
-    const incoming = sanitizeRichTextHtml(html ?? annotationTextHtml(inputText))
+    const incoming = clearStarter ? '' : sanitizeRichTextHtml(html ?? annotationTextHtml(inputText))
     if (editor.current && incoming !== lastHtml.current) editor.current.innerHTML = incoming
     lastHtml.current = incoming
     lastText.current = inputText
     requestAnimationFrame(syncToolbarStyle)
-  }, [html, id, inputText, syncToolbarStyle])
+  }, [clearStarter, html, id, inputText, syncToolbarStyle])
+  useLayoutEffect(() => { if (clearStarter) editor.current?.focus({ preventScroll: true }) }, [clearStarter, id])
   useEffect(() => setBlockAlign(style.align), [style.align])
   useEffect(() => {
     const selected = range.current
@@ -111,10 +115,25 @@ export function CanvasTextOverlay({ id, text, html, style, left, top, width, cus
     }
   }
   const save = () => {
-    if (!editor.current) return
-    const sanitized = sanitizeRichTextHtml(editor.current.innerHTML)
+    const element = editor.current
+    if (!element) return
+    if (clearStarter && element.textContent && (style.underline || style.backgroundColor)) {
+      const span = document.createElement('span')
+      if (style.underline) span.style.textDecoration = 'underline'
+      if (style.backgroundColor) span.style.backgroundColor = style.backgroundColor
+      span.append(...element.childNodes)
+      element.append(span)
+      const caret = document.createRange()
+      caret.selectNodeContents(span)
+      caret.collapse(false)
+      const selection = window.getSelection()
+      selection?.removeAllRanges()
+      selection?.addRange(caret)
+    }
+    starterDraft.current = false
+    const sanitized = sanitizeRichTextHtml(element.innerHTML)
     lastHtml.current = sanitized
-    const plain = editor.current.innerText.replace(/\n+$/, '')
+    const plain = element.innerText.replace(/\n+$/, '')
     lastText.current = plain
     onChange(sanitized, plain)
   }
@@ -178,7 +197,7 @@ export function CanvasTextOverlay({ id, text, html, style, left, top, width, cus
   }
   return <div className="canvas-rich-text" style={blockStyle({ ...style, align: blockAlign }, left, top, width, rotation)}>
     {editing.styleToolbar && (
-      <TextFragmentToolbar textColorIndicator="line" anchorRef={editor} style={toolbarStyle} customFonts={customFonts} strokeColor={canvasBackground} onBeforeAction={remember} onApply={apply} alignment={blockAlign} onAlignmentChange={setAlignment} onCommand={command}/>
+      <TextFragmentToolbar anchorRef={editor} style={toolbarStyle} customFonts={customFonts} strokeColor={canvasBackground} onBeforeAction={remember} onApply={apply} alignment={blockAlign} onAlignmentChange={setAlignment} onCommand={command}/>
     )}
     <div ref={editor} className="canvas-rich-text-content" style={editing.multiline ? { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } : { whiteSpace: 'pre', overflowWrap: 'normal' }} contentEditable suppressContentEditableWarning onInput={save} onMouseUp={remember} onKeyUp={remember} onKeyDown={(event) => { if (event.key === 'Enter' && !editing.explicitNewlines) event.preventDefault() }} onPaste={(event) => { event.preventDefault(); document.execCommand('insertText', false, event.clipboardData.getData('text/plain')); save() }}/>
   </div>

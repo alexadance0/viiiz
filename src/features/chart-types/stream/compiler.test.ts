@@ -5,6 +5,7 @@ import { getChartPlugin } from '../../../core/chartRegistry'
 import { renderScene } from '../../chart-renderer/echarts/renderScene'
 import { compileStreamScene } from './compiler'
 import { resolveNativeScene } from '../../chart-renderer/echarts/renderScene'
+import { niceNumericScale } from '../../../core/chartScale'
 
 const table: DataTable = { name: 'streams', columns: ['period', 'A', 'B'], rows: [
   { period: 'Jan', A: 10, B: 20 }, { period: 'Feb', A: 30, B: 10 }, { period: 'Mar', A: 20, B: 30 },
@@ -12,6 +13,23 @@ const table: DataTable = { name: 'streams', columns: ['period', 'A', 'B'], rows:
 const config: ChartConfig = { ...createDefaultChartConfig(), ...getChartPlugin('stream-graph').defaultConfig, kind: 'stream-graph', xField: 'period', yField: 'A', yFields: ['A', 'B'], streamOrder: 'data' }
 
 describe('Stream Graph', () => {
+  it('scales only the visible date period, including its cut edges', () => {
+    const dated: DataTable = { name: 'date range', columns: ['period', 'A', 'B'], rows: [1000, 10, 20, 2000].map((value, index) => ({ period: new Date(2020 + index, 0, 1), A: value, B: value })) }
+    const scene = compileStreamScene(dated, { ...config, xAxisMin: '2021-01-01', xAxisMax: '2022-01-01', streamSmooth: false })
+    expect(scene.plot.valueDomain.min).toBeGreaterThan(-100)
+    expect(scene.plot.valueDomain.max).toBeLessThan(100)
+    expect(scene.plot.series[0].points).toHaveLength(4)
+    const partial = compileStreamScene(dated, { ...config, xAxisMin: '2021-07-01', xAxisMax: '2022-01-01', streamSmooth: false })
+    expect(partial.plot.valueDomain.max).toBeGreaterThanOrEqual(20)
+    expect(partial.plot.valueDomain.max).toBeLessThan(100)
+  })
+  it('uses the actual smooth band geometry when both boundaries lie between points', () => {
+    const dated: DataTable = { name: 'smooth range', columns: ['period', 'A', 'B'], rows: [100, 0, 100, 50].map((value, index) => ({ period: new Date(2020 + index, 0, 1), A: value, B: value })) }
+    const scene = compileStreamScene(dated, { ...config, xAxisMin: '2021-04-01', xAxisMax: '2021-06-01', streamSmooth: true })
+    const x0 = +new Date(2021, 0, 1), x1 = +new Date(2022, 0, 1)
+    const edges = [new Date(2021, 3, 1), new Date(2021, 5, 1)].map((date) => { const t = (+date - x0) / (x1 - x0); return 100 * t * t * (3 - 2 * t) })
+    expect(scene.plot.valueDomain).toEqual(niceNumericScale(edges.flatMap((value) => [-value, value])))
+  })
   it('uses internal labels without reserving an outside legend rail', () => {
     const scene = compileStreamScene(table, config)
     expect(scene.guides.find((guide) => guide.kind === 'categorical-legend')?.visible).toBe(false)

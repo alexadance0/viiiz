@@ -63,13 +63,10 @@ export function SettingsCategoryTabs({ value, chartLabel, showAxes, composition 
 
   useLayoutEffect(() => {
     if (!pending || searching || !contentRef.current) return
-    const target = collectSettingsSearchIndex(contentRef.current).targets.get(pending.id)
-    if (target) {
-      const concealed = target.closest<HTMLElement>('[data-settings-search-reveal]:is([hidden], [inert])')
-      if (concealed) {
-        concealed.querySelector<HTMLButtonElement>('[data-settings-search-open]')?.click()
-        return
-      }
+    const root = contentRef.current
+    const targetForEntry = () => collectSettingsSearchIndex(root).targets.get(pending.id)
+    const concealedBy = (target: HTMLElement) => target.closest<HTMLElement>('[data-settings-search-reveal]:is([hidden], [inert])')
+    const focusSetting = (target: HTMLElement) => {
       const ancestors: HTMLDetailsElement[] = []
       for (let parent = target.parentElement; parent && parent !== contentRef.current; parent = parent.parentElement) {
         if (parent instanceof HTMLDetailsElement) ancestors.unshift(parent)
@@ -87,6 +84,18 @@ export function SettingsCategoryTabs({ value, chartLabel, showAxes, composition 
       highlightTimer.current = setTimeout(() => target.removeAttribute('data-settings-search-hit'), 2500)
       requestAnimationFrame(() => { if (target.isConnected) target.scrollIntoView({ block: 'center' }) })
     }
+    const target = targetForEntry()
+    const opener = target && concealedBy(target)?.querySelector<HTMLButtonElement>('[data-settings-search-open]')
+    if (opener) {
+      opener.click()
+      const frame = requestAnimationFrame(() => {
+        const revealed = targetForEntry()
+        if (revealed && !concealedBy(revealed)) focusSetting(revealed)
+        setPending(null)
+      })
+      return () => cancelAnimationFrame(frame)
+    }
+    if (target && !concealedBy(target)) focusSetting(target)
     setPending(null)
   }, [pending, searching, children, value])
 

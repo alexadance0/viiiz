@@ -48,7 +48,7 @@ for (const kind of ['line', 'bar', 'area', 'stream-graph', 'scatter', 'pie', 'wa
     }), original)).toBe(true)
     let activeColor = point!.color
     if (kind === 'map-russia') {
-      const region = await page.locator('.chart-tooltip:visible .chart-tooltip-content b').first().innerText()
+      const region = await page.locator('.chart-tooltip:visible .chart-tooltip-header strong').innerText()
       activeColor = await page.evaluate(async (region) => {
         const { auditFixture } = await import('/src/test-fixtures/chartAudit.ts')
         const { getChartPlugin } = await import('/src/core/chartRegistry.ts')

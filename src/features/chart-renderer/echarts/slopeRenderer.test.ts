@@ -11,8 +11,8 @@ import { renderScene } from './renderScene'
 type RenderedSlope = {
   grid: { left: number; top: number; right: number; bottom: number; containLabel: boolean }
   legend: { show: boolean }
-  graphic: Array<{ id?: string; type?: string; style?: { text?: string; align?: string; fill?: string } }>
-  xAxis: { position: string; boundaryGap: boolean; data: string[]; axisLabel?: { align?: string } }
+  graphic: Array<{ id?: string; type?: string; shape?: { x1: number; x2: number }; style?: { text?: string; align?: string; fill?: string; x?: number } }>
+  xAxis: { position: string; type: string; min: number; max: number; data: string[]; axisLabel?: { align?: string } }
   yAxis: { position: string; axisLabel: { show: boolean } }
   series: Array<{ name: string; type: string; data: Array<{ label?: { show?: boolean; formatter?: string; position?: string } }> }>
   tooltip: { formatter: (input: unknown) => string }
@@ -32,15 +32,18 @@ describe('native ECharts Slope adapter', () => {
       left: resolved.geometry.plot.x, top: resolved.geometry.plot.y,
       right: resolved.geometry.canvas.width - resolved.geometry.plot.x - resolved.geometry.plot.width,
       bottom: resolved.geometry.canvas.height - resolved.geometry.plot.y - resolved.geometry.plot.height,
-      containLabel: false,
+      containLabel: false, outerBoundsMode: 'none',
     })
-    expect(option.xAxis).toMatchObject({ position: 'top', boundaryGap: true })
+    expect(option.xAxis).toMatchObject({ position: 'top', type: 'value' })
+    const axisPixel = (index: number) => option.grid.left + (index - option.xAxis.min) / (option.xAxis.max - option.xAxis.min) * resolved.geometry.plot.width
+    expect(axisPixel(0)).toBeCloseTo(resolved.slopeGeometry.firstX)
+    expect(axisPixel(1)).toBeCloseTo(resolved.slopeGeometry.lastX)
     expect(option.yAxis).toMatchObject({ position: 'right', axisLabel: { show: false } })
     expect(option.legend.show).toBe(false)
   })
 
   it('renders labels and local guides without a fake semantic or renderer guide series', () => {
-    const scene = nativeSlope({ showHorizontalGrid: true, showVerticalGrid: true, showXAxisLine: true, slopeShowYAxis: true })
+    const scene = nativeSlope({ showHorizontalGrid: true, showVerticalGrid: true, showXAxisLine: true })
     expect(scene.guides).toEqual([])
     expect(scene.plot.series.map((series) => series.name)).toEqual(['actual', 'plan', 'risk'])
     const option = renderScene(scene) as unknown as RenderedSlope
@@ -54,9 +57,39 @@ describe('native ECharts Slope adapter', () => {
   })
 
   it('keeps internal scale affixes scoped to the configured edges', () => {
-    const option = renderScene(nativeSlope({ slopeShowYAxis: true, numberPrefix: '$', numberSuffix: 'm', yAxisAffixScope: 'edges', yAxisMin: 0, yAxisMax: 30, yAxisStep: 10 })) as unknown as RenderedSlope
+    const option = renderScene(nativeSlope({ showYAxisLabels: true, numberPrefix: '$', numberSuffix: 'm', yAxisAffixScope: 'edges', yAxisMin: 0, yAxisMax: 30, yAxisStep: 10 })) as unknown as RenderedSlope
     const texts = option.graphic.filter((item) => item.id?.startsWith('slope-scale:')).map((item) => item.style?.text)
     expect(texts).toEqual(['$0m', '10', '20', '$30m'])
+  })
+
+  it.each(['left', 'right'] as const)('aligns visible Y labels to the outer edge on the %s', (side) => {
+    const resolved = resolveNativeSlopeScene(nativeSlope({ yAxisPosition: side, slopeShowYAxis: false }))
+    const option = renderScene(resolved) as unknown as RenderedSlope
+    const labels = option.graphic.filter((item) => item.id?.startsWith('slope-scale:'))
+    const rail = resolved.slopeGeometry.valueScaleLabelRail!
+    expect(labels.length).toBeGreaterThan(1)
+    expect(labels.every(({ style }) => style?.align === side && style.x === rail.x + (side === 'right' ? rail.width : 0))).toBe(true)
+    expect(side === 'right' ? rail.x > resolved.slopeGeometry.guideRight : rail.x + rail.width < resolved.slopeGeometry.guideLeft).toBe(true)
+    const hidden = renderScene(nativeSlope({ yAxisPosition: side, showYAxisLabels: false })) as unknown as RenderedSlope
+    expect(hidden.graphic.some((item) => item.id?.startsWith('slope-scale:'))).toBe(false)
+    const above = renderScene(nativeSlope({ yAxisPosition: side, valueAxisLabelPlacement: 'above-grid', showHorizontalGrid: true })) as unknown as RenderedSlope
+    const label = above.graphic.find((item) => item.id?.startsWith('slope-scale:'))!
+    const edge = side === 'left' ? 'x1' : 'x2'
+    expect(above.graphic.find((item) => item.id?.startsWith('slope-guide:h:'))?.shape?.[edge]).toBe(label.style!.x)
+    expect(above.graphic.find((item) => item.id === 'slope-axis:x')?.shape?.[edge]).toBe(label.style!.x)
+  })
+
+  it('applies the direction color to the stroke and both rendered markers', () => {
+    const table: DataTable = { ...slopeTable, rows: slopeTable.rows.map((row) => ({ ...row, risk: 6 })) }
+    const config = slopeConfig({ slopeColorByChange: true })
+    const scene = getChartPlugin('slope').compile(table, config) as NativeSlopeChartScene
+    const option = renderScene(scene) as { series: Array<{ name: string; lineStyle: { color: string }; data: Array<{ itemStyle: { color: string; borderColor: string } }> }> }
+    expect(scene.plot.series.map((series) => series.change?.descriptor.direction)).toEqual(['increase', 'decrease', 'neutral'])
+    for (const series of scene.plot.series) {
+      const rendered = option.series.find((item) => item.name === series.name)!
+      expect(rendered.data).toHaveLength(2)
+      for (const point of rendered.data) expect(point.itemStyle).toMatchObject({ color: rendered.lineStyle.color, borderColor: rendered.lineStyle.color })
+    }
   })
 
   it('keeps missing endpoint labels and connectors faithful to null values', () => {
@@ -78,7 +111,10 @@ describe('native ECharts Slope adapter', () => {
       { seriesName: 'actual', data: { displayCategory: '<A>', displayValue: '<12&' } },
       { seriesName: '__hit__:actual', data: { displayCategory: '<A>', displayValue: '<12&' } },
     ])
-    expect(tooltip).toContain('<b>&lt;A&gt;</b><br/>actual: <b>&lt;12&amp;</b><br/>Изменение: <b>+&lt;12&amp;</b>')
+    expect(tooltip).toContain('<strong>&lt;A&gt;</strong>')
+    expect(tooltip).toContain('data-series="actual"')
+    expect(tooltip).toContain('<small>Изменение +&lt;12&amp;</small>')
+    expect(tooltip).toContain('chart-tooltip-value">&lt;12&amp;</td>')
     expect(tooltip).not.toContain('__hit__')
   })
 

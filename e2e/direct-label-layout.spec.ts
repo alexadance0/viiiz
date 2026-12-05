@@ -35,7 +35,11 @@ for (const kind of ['stream-graph', 'line', 'bar', 'horizontal-bar', 'stacked-ar
     await expect(page.locator('.direct-label-toolbar')).toContainText('Закреплено')
     const after = (await handle.boundingBox())!
     expect(after.y + after.height / 2 - before.y - before.height / 2).toBeCloseTo(45, 0)
-    if (leaderBefore.length) expect(await leaders.evaluateAll((nodes) => nodes.map((node) => ['d', 'points', 'x1', 'y1', 'x2', 'y2'].map((key) => node.getAttribute(key))))).not.toEqual(leaderBefore)
+    if (leaderBefore.length) {
+      expect(await leaders.evaluateAll((nodes) => nodes.map((node) => ['d', 'points', 'x1', 'y1', 'x2', 'y2'].map((key) => node.getAttribute(key))))).not.toEqual(leaderBefore)
+      const paths = await leaders.evaluateAll((nodes) => nodes.filter((node) => node.getAttribute('stroke-linecap') === 'round').map((node) => node.getAttribute('d')))
+      expect(paths).toEqual(expect.arrayContaining([expect.stringMatching(/^M[^LC]+L[^LC]+L[^LC]+L[^LC]+$/)]))
+    }
     if (otherBefore) {
       const otherAfter = (await sameName.nth(1).boundingBox())!
       expect(otherAfter.y).toBeCloseTo(otherBefore.y, 0)
@@ -152,4 +156,60 @@ test('return to automatic restores every moved label and leaving legend settings
   await expect(page.locator('.direct-label-handles')).toHaveCount(0)
   await legend.locator(':scope > summary').click()
   await expect(legend.getByRole('button', { name: 'Расположение подписей', exact: true })).toHaveAttribute('aria-pressed', 'false')
+})
+
+test('a pinned stacked-bar label stays in place in every frame while hovering rows', async ({ page }) => {
+  await page.route('**/src/main.tsx', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
+  await page.goto('/editor')
+  await page.evaluate(async () => {
+    await import('/src/index.css')
+    await import('/src/App.css')
+    const { render } = await import('/src/test-fixtures/directLabels.browser.tsx')
+    render('normalized-stacked-bar')
+  })
+  const canvas = page.locator('#direct-label-test-host .chart-canvas-shell')
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  await page.getByRole('button', { name: 'Расположение подписей', exact: true }).click()
+  const handle = page.getByRole('button', { name: 'Переместить подпись Выручка от цифровой музыки', exact: true })
+  await expect(handle).toBeVisible()
+  const handleBox = (await handle.boundingBox())!
+  await page.mouse.move(handleBox.x + handleBox.width / 2, handleBox.y + handleBox.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(handleBox.x + handleBox.width / 2 - 90, handleBox.y + handleBox.height / 2 + 65, { steps: 8 })
+  await page.mouse.up()
+  await expect(page.locator('.direct-label-toolbar')).toContainText('Закреплено')
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  await page.getByRole('button', { name: 'Готово', exact: true }).click()
+
+  const text = canvas.locator('svg text').filter({ hasText: /^Выручка от$/ })
+  const pinned = (await text.boundingBox())!
+  const anchors = await canvas.locator('svg').evaluate((svg) => Array.from(svg.querySelectorAll('path')).flatMap((path) => {
+    const bounds = path.getBoundingClientRect(), fill = path.getAttribute('fill')
+    return fill && fill !== 'none' && bounds.width > 12 && bounds.width < 180 && bounds.height > 20
+      ? [{ x: bounds.x + bounds.width / 2, y: bounds.y + bounds.height / 2, fill }] : []
+  }))
+  const first = anchors[0], second = anchors.find(({ fill }) => fill !== first?.fill)
+  expect(first).toBeDefined()
+  expect(second).toBeDefined()
+  const revision = await canvas.getAttribute('data-render-revision')
+  const frames = page.evaluate(() => new Promise<Array<{ x: number; y: number } | null>>((resolve) => {
+    const positions: Array<{ x: number; y: number } | null> = []
+    const sample = () => {
+      const node = [...document.querySelectorAll('#direct-label-test-host svg text')].find((text) => text.textContent === 'Выручка от')
+      const bounds = node?.getBoundingClientRect()
+      positions.push(bounds ? { x: bounds.x, y: bounds.y } : null)
+      if (positions.length < 30) requestAnimationFrame(sample)
+      else resolve(positions)
+    }
+    requestAnimationFrame(sample)
+  }))
+  await page.mouse.move(first.x, first.y, { steps: 6 })
+  await page.mouse.move(second!.x, second!.y, { steps: 8 })
+  await page.mouse.move(4, 4, { steps: 7 })
+  await expect(canvas).not.toHaveAttribute('data-render-revision', revision!)
+  for (const position of await frames) {
+    expect(position).not.toBeNull()
+    expect(Math.abs(position!.x - pinned.x)).toBeLessThan(1)
+    expect(Math.abs(position!.y - pinned.y)).toBeLessThan(1)
+  }
 })

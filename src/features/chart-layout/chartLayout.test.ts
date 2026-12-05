@@ -33,6 +33,20 @@ describe('frame layout contracts', () => {
     expect(frame.resolvedReservations.map(({ reservation }) => reservation.id)).toEqual(['title', 'labels'])
     expect(frame.resolvedReservations[0].bounds.x + frame.resolvedReservations[0].bounds.width).toBeLessThan(frame.resolvedReservations[1].bounds.x)
   })
+
+  it.each(['top', 'bottom'] as const)('uses the text-to-legend gap for a %s legend', (side) => {
+    const frame = resolveFrame({
+      canvas: { width: 500, height: 400 },
+      spacing: compositionSpacing({ headerLegendGap: 42, legendPlotGap: 16 }),
+      reservations: [
+        { id: side === 'top' ? 'frame:header' : 'frame:footer', side, size: 36, gap: 28, mode: 'outside', priority: 10 },
+        { id: 'guide:legend', side, size: 20, gap: 16, mode: 'outside', priority: 20 },
+      ],
+    })
+    const [{ bounds: text }, { bounds: legend }] = frame.resolvedReservations
+    expect(side === 'top' ? legend.y - (text.y + text.height) : text.y - (legend.y + legend.height)).toBe(42)
+    expect(side === 'top' ? frame.plot.y - (legend.y + legend.height) : legend.y - (frame.plot.y + frame.plot.height)).toBe(16)
+  })
 })
 
 describe('axis layout contracts', () => {
@@ -103,7 +117,7 @@ describe('guide contracts', () => {
   it('keeps guide strategies distinct', () => {
     expect(guideReservation({ id: 'legend', kind: 'categorical-legend', visible: true, coordinateSpace: 'content', position: 'top', items: [] }, 30, 12)).toMatchObject({ side: 'top' })
     expect(guideReservation({ id: 'direct', kind: 'direct-series', visible: true, coordinateSpace: 'plot', side: 'right', items: [{ seriesId: 'series:a', label: 'A', visible: true, style: defaultChartTextStyle(14), color: '#000', leaderLine: true }] }, 80, 16)).toMatchObject({ side: 'right' })
-    expect(guideReservation({ id: 'size', kind: 'size-scale', visible: true, coordinateSpace: 'plot', position: 'top-left', title: 'Size', items: [{ value: 10, label: '10', diameter: 20 }], style: defaultChartTextStyle(14), marker: { stroke: '#202027', strokeWidth: 1 } }, 50, 8)).toBeUndefined()
+    expect(guideReservation({ id: 'size', kind: 'size-scale', visible: true, coordinateSpace: 'plot', position: 'top-left', title: 'Size', items: [{ value: 10, label: '10', diameter: 20 }], style: defaultChartTextStyle(14), marker: { shape: 'circle', stroke: '#202027', strokeWidth: 1 } }, 50, 8)).toBeUndefined()
   })
 })
 

@@ -2,8 +2,8 @@ import { nonCartesianFrame } from '../../chart-types/nonCartesianFrame'
 import type { TreemapNodeScene } from '../../../entities/chart/model/ChartScene'
 import { nativeGraphicTextStyle, renderNativeBarScene } from './renderBarScene'
 import type { ResolvedTreemapScene } from '../../chart-types/treemap/layout'
+import { tooltipTable } from './chartTooltip'
 
-const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!)
 
 export function renderTreemapScene(scene: ResolvedTreemapScene): Record<string, unknown> {
   const config = scene.compatibilityConfig
@@ -24,5 +24,9 @@ export function renderTreemapScene(scene: ResolvedTreemapScene): Record<string, 
   } }
   const lookup = (dataIndex: number): TreemapNodeScene | undefined => nodeById.get(ordered[dataIndex]?.id)
   const plot = scene.geometry.plot
-  return { ...option, xAxis: undefined, yAxis: undefined, legend: { show: false }, tooltip: { trigger: 'item', confine: true, formatter: (params: { dataIndex?: number }) => { const node = lookup(params.dataIndex ?? -1); return node ? `<b>${escapeHtml(node.displayCategory)}</b><br/>${escapeHtml(node.displayValue)}` : '' } }, series: [series], nativeSelectionHits: selectionHits, nativeTreemapHits: selectionHits, nativePlotBounds: { left: plot.x, right: plot.x + plot.width, top: plot.y, bottom: plot.y + plot.height }, graphic: option.graphic }
+  const tooltip = { trigger: 'item', formatter: ({ dataIndex }: { dataIndex?: number }) => {
+    const node = lookup(dataIndex ?? -1)
+    return node ? tooltipTable(node.displayCategory, [{ name: node.groupName, label: config.yField, value: node.displayValue, color: node.color }]) : ''
+  } }
+  return { ...option, xAxis: undefined, yAxis: undefined, legend: { show: false }, tooltip, series: [series], nativeSelectionHits: selectionHits, nativeTreemapHits: selectionHits, nativePlotBounds: { left: plot.x, right: plot.x + plot.width, top: plot.y, bottom: plot.y + plot.height }, graphic: option.graphic }
 }

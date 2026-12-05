@@ -93,7 +93,7 @@ test('opacity uses the same percentage and direction for marks and decorations',
   await opacity.fill('40')
   await opacity.press('Tab')
   const width = page.getByRole('spinbutton', { name: 'Ширина, %', exact: true })
-  await expect(width).toHaveAccessibleDescription('100% — автоматическая ширина ряда.')
+  await expect(width).toHaveCount(0)
   expect(await svgDownload(page)).toContain('fill-opacity="0.4"')
   await page.getByRole('tab', { name: 'Аннотации и акценты', exact: true }).click()
   await page.getByRole('button', { name: 'Область', exact: true }).click()
@@ -149,12 +149,13 @@ test('exports reject unfinished renders and preserve their snapshot during a cha
 for (const [chart, label, initial, next] of [
   ['Histogram', 'Непрозрачность столбцов, %', '40', '55'],
   ['KDE plot', 'Непрозрачность заливки, %', '20', '35'],
+  ['Violin plot', 'Непрозрачность заливки, %', '20', '45'],
 ] as const) test(`${chart} opacity displays percentages and exports the equivalent fraction`, async ({ page }) => {
   await openEditor(page)
   await page.getByRole('navigation', { name: 'Этапы создания графика' }).getByRole('button', { name: /Тип графика/ }).click()
   await page.getByRole('button', { name: chart, exact: true }).click()
   await page.getByRole('button', { name: /Настроить оформление/ }).click()
-  await page.locator('.distribution-settings > summary').click()
+  await page.locator(chart === 'Histogram' ? '.histogram-bars-settings > summary' : '.fill-settings > summary').click()
   const opacity = page.getByRole('spinbutton', { name: label, exact: true })
   await expect(opacity).toHaveValue(initial)
   await opacity.fill(next)

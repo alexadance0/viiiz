@@ -1,11 +1,56 @@
 import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import App, { resetChartPresentation, chartModeDefaults, chartModeState, compatibleMeasureSelection, designChangeKey, moveTreemapItem, rememberDataSelection, shouldHideXAxisTitle } from './App'
 import { applyCanvasTheme, canvasThemeColors } from './core/chartTextStyle'
-import { chartRegistry } from './core/chartRegistry'
+import { chartRegistry, getChartPlugin } from './core/chartRegistry'
 import { createDefaultChartConfig } from './entities/chart/model/defaultChartConfig'
 import { chartTransitionMode } from './components/ChartCanvas'
+import { ChartSettingsPanel } from './components/ChartSettingsPanel'
+import { NumberFormatSettings } from './components/NumberFormatSettings'
+
+vi.mock('./components/PickerControls', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./components/PickerControls')>(),
+  ColorControl: () => <button type="button" aria-label="Выбрать цвет"/>,
+}))
+
+const chartSettings = (kind: Parameters<typeof getChartPlugin>[0], category: 'axes' | 'chart') => renderToString(
+  <ChartSettingsPanel category={category} config={{ ...createDefaultChartConfig(), kind, showValues: true, scatterShowLabels: true }} plugin={getChartPlugin(kind)} seriesNames={[]} xKind="date" onChange={() => {}}/>,
+)
+
+describe('chart settings with a visible effect', () => {
+  it.each(['heatmap', 'slope', 'waterfall', 'butterfly', 'dumbbell', 'dot-plot', 'arrow-plot', 'lollipop', 'horizontal-lollipop'] as const)('omits the unsupported zero line for %s', (kind) => {
+    expect(chartSettings(kind, 'axes')).not.toContain('Выделить нулевую линию')
+  })
+
+  it('keeps the zero line control for numeric axes that can draw it', () => {
+    for (const kind of ['line', 'bar', 'scatter'] as const) expect(chartSettings(kind, 'axes')).toContain('Выделить нулевую линию')
+  })
+
+  it('keeps date bounds on heatmaps and omits the fixed calendar bounds for yearly comparison', () => {
+    const heatmap = chartSettings('heatmap', 'axes'), seasonal = chartSettings('seasonal-line', 'axes')
+    expect(heatmap).toContain('Дата начала диапазона')
+    expect(heatmap).not.toContain('На линейной шкале равные расстояния')
+    expect(seasonal).not.toContain('Дата начала диапазона')
+    expect(seasonal).not.toContain('Формат подписей')
+  })
+
+  it('omits fixed label layout options for scatter plots and heatmaps', () => {
+    expect(chartSettings('scatter', 'axes')).not.toContain('Длинный текст')
+    for (const kind of ['heatmap', 'scatter', 'dumbbell', 'histogram'] as const) {
+      expect(chartSettings(kind, 'chart')).not.toContain('Скрывать пересекающиеся подписи')
+    }
+    for (const kind of ['line', 'dot-plot', 'lollipop', 'marimekko'] as const) {
+      expect(chartSettings(kind, 'chart')).toContain('Скрывать пересекающиеся подписи')
+    }
+  })
+
+  it('keeps number conversion only for source values on ranking charts', () => {
+    const config = { ...createDefaultChartConfig(), kind: 'bump' as const }
+    expect(renderToString(<NumberFormatSettings config={{ ...config, bumpMode: 'rank' }} onChange={() => {}}/>)).not.toContain('Преобразование чисел')
+    expect(renderToString(<NumberFormatSettings config={{ ...config, bumpMode: 'value' }} onChange={() => {}}/>)).toContain('Преобразование исходных значений в подсказке')
+  })
+})
 
 describe('editor startup', () => {
   it('renders the initial editor route without a runtime exception', () => {
@@ -22,14 +67,16 @@ describe('editor startup', () => {
   it('keeps chart-specific preview settings isolated by chart type', () => {
     const slope = chartModeDefaults('slope')
     const line = chartModeDefaults('line')
-    expect(slope).toMatchObject({ showValues: true, showLegend: false, showYAxisTitle: false, showHorizontalGrid: false })
+    expect(slope).toMatchObject({ showValues: true, showLegend: false, showYAxisTitle: false, showYAxisLabels: true, showHorizontalGrid: true })
     expect(line).toMatchObject({ showValues: false, showLegend: false, showXAxisTitle: false, showYAxisTitle: false, showHorizontalGrid: true })
     for (const { id } of chartRegistry) expect(chartModeDefaults(id)).toMatchObject({ showXAxisTitle: false, showYAxisTitle: id === 'dual-axis' })
     expect(chartModeDefaults('moving-average-line').showLegend).toBe(false)
     expect(chartModeDefaults('moving-average-scatter').showLegend).toBe(false)
     expect(chartModeDefaults('histogram').showLegend).toBe(true)
     expect(chartModeDefaults('kde-plot').showLegend).toBe(true)
-    expect(chartModeDefaults('heatmap').showYAxisTitle).toBe(false)
+    const heatmapDefaults = { showYAxisTitle: false, showHorizontalGrid: false, showVerticalGrid: false, showXAxisLine: false, showYAxisLine: false, showXTicks: false, showYTicks: false }
+    expect(chartModeDefaults('heatmap')).toMatchObject(heatmapDefaults)
+    expect(chartRegistry.find(({ id }) => id === 'heatmap')?.defaultConfig).toMatchObject(heatmapDefaults)
     expect(chartModeDefaults('jitter-plot')).toMatchObject({ showXAxisLine: true, showYAxisLine: false, showXTicks: true, showYTicks: false, showHorizontalGrid: true, showVerticalGrid: false })
 
     const customized = createDefaultChartConfig()

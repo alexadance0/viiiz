@@ -1,17 +1,18 @@
-import { useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react'
-import { Reorder, useReducedMotion } from 'framer-motion'
-import { ArrowDown, ArrowUp, ChevronDown, Copy, Plus, Trash2 } from 'lucide-react'
+import { useEffect, useId, useMemo, useRef, useState, type Dispatch, type ReactNode, type SetStateAction } from 'react'
+import { AnimatePresence, motion, Reorder, useDragControls, useIsPresent, useReducedMotion } from 'framer-motion'
+import { ArrowDown, ArrowUp, Copy, Paintbrush, Plus, Trash2, X } from 'lucide-react'
 import type { ChartConfig, ChartTextStyle, DataTable } from '../../../core/types'
 import { NumberInput, OptionalNumberInput } from '../../../components/NumberInput'
 import { usesHorizontalAxes } from '../../../core/chartKinds'
-import { HeatmapMissingFields, HeatmapScaleFields } from '../../../components/HeatmapSettings'
+import { ColorScaleSizeFields, HeatmapMissingFields, HeatmapScaleFields } from '../../../components/HeatmapSettings'
 import { LegendAppearanceFields } from '../../../components/LegendAppearanceFields'
+import { LegendSeriesRow } from '../../../components/LegendSeriesRow'
 import { SettingLabel } from '../../../components/SettingHelp'
 import { SettingsCheckbox } from '../../../components/SettingsCheckbox'
 import { TextStyleEditor } from '../../../components/TextStyleEditor'
 import { getChartPlugin } from '../../../core/chartRegistry'
-import { compatibleTrackHeadings, MAX_MULTIPLES_COLUMNS, resizeMultiples, sharedHeatmapReference, sharedLegendItems, type Multiples } from '../model/multiples'
-import { copyMultiplesAppearance, panelAppearanceGroups, type PanelAppearanceGroup } from '../model/multiplesAppearance'
+import { compatibleTrackHeadings, MAX_MANUAL_MULTIPLES_SIDE, resizeMultiples, sharedHeatmapReference, sharedLegendItems, type Multiples } from '../model/multiples'
+import { canCopyMarkAppearance, copyMultiplesAppearance, panelAppearanceGroups, type PanelAppearanceGroup } from '../model/multiplesAppearance'
 import './Multiples.css'
 
 interface Props {
@@ -25,8 +26,65 @@ interface Props {
   onLegendTextChange?(style: ChartTextStyle): void
 }
 
+function layoutCount(value: number, forms: [string, string, string]) {
+  const units = value % 10
+  const form = value % 100 >= 11 && value % 100 <= 14 ? 2 : units === 1 ? 0 : units >= 2 && units <= 4 ? 1 : 2
+  return `${value} ${forms[form]}`
+}
+
+const layoutMatrixSide = 5
+
+function LayoutMatrix({ columns, rows, onChange }: {
+  columns: number
+  rows: number
+  onChange(columns: number, rows: number): void
+}) {
+  const [preview, setPreview] = useState<{ columns: number; rows: number } | null>(null)
+  const { columns: displayedColumns, rows: displayedRows } = preview ?? { columns, rows }
+  return <div className="multiples-layout-picker">
+    <div className="multiples-layout-matrix" role="group" aria-label="Раскладка графиков" style={{ gridTemplateColumns: `repeat(${layoutMatrixSide}, minmax(0, 1fr))` }} onMouseLeave={() => setPreview(null)}>
+      {Array.from({ length: layoutMatrixSide ** 2 }, (_, index) => {
+        const column = index % layoutMatrixSide + 1
+        const row = Math.floor(index / layoutMatrixSide) + 1
+        const selected = column === columns && row === rows
+        const lastVisible = column === Math.min(columns, layoutMatrixSide) && row === Math.min(rows, layoutMatrixSide)
+        const filled = column <= columns && row <= rows
+        const previewed = preview && column <= preview.columns && row <= preview.rows
+        return <button type="button" key={index}
+          aria-label={`${layoutCount(column, ['колонка', 'колонки', 'колонок'])}, ${layoutCount(row, ['ряд', 'ряда', 'рядов'])}`}
+          aria-pressed={selected} tabIndex={lastVisible ? 0 : -1}
+          data-filled={filled}
+          data-preview={preview ? previewed : undefined}
+          onMouseEnter={() => setPreview({ columns: column, rows: row })}
+          onClick={() => {
+            setPreview(null)
+            if (!selected) onChange(column, row)
+          }}
+          onKeyDown={(event) => {
+            const moves: Partial<Record<string, number>> = {
+              ArrowLeft: column > 1 ? index - 1 : index,
+              ArrowRight: column < layoutMatrixSide ? index + 1 : index,
+              ArrowUp: index - layoutMatrixSide,
+              ArrowDown: index + layoutMatrixSide,
+            }
+            const next = moves[event.key]
+            if (next === undefined) return
+            event.preventDefault()
+            setPreview(null)
+            const target = event.currentTarget.parentElement?.children[next]
+            if (target instanceof HTMLButtonElement) target.focus()
+          }}
+        />
+      })}
+    </div>
+    <span className="multiples-layout-count" role="status">{displayedColumns} × {displayedRows}</span>
+  </div>
+}
+
 export function MultiplesControls({ config, table, selected, onChange, onSelect, onAdd, onLegendTextChange, scope = 'setup' }: Props) {
   const grid = config.multiples!
+  const maxColumns = Math.max(MAX_MANUAL_MULTIPLES_SIDE, grid.columns)
+  const maxRows = Math.max(MAX_MANUAL_MULTIPLES_SIDE, grid.rows)
   const patch = (values: Partial<Multiples>) => onChange((current) => ({ ...current, ...values }))
   const legendItems = useMemo(() => scope === 'layout' && table ? sharedLegendItems(table, grid) : [], [scope, table, grid])
   const scaleReference = scope === 'layout' && grid.sharedLegend && table ? sharedHeatmapReference(table, grid)?.config : undefined
@@ -45,16 +103,37 @@ export function MultiplesControls({ config, table, selected, onChange, onSelect,
   const byId = new Map(occupied.map(({ panel, index }) => [panel.id, { panel, index }]))
   const savedOrder = occupied.map(({ panel }) => panel.id)
   const [previewOrder, setPreviewOrder] = useState<string[] | null>(null)
+  const [copySourceId, setCopySourceId] = useState<string | null>(null)
+  const [copiedSourceId, setCopiedSourceId] = useState<string | null>(null)
+  const copyPanelId = useId()
+  const copyTrigger = useRef<HTMLButtonElement>(null)
   const drag = useRef<{ id: string; order: string[]; panels: Multiples['panels'] } | null>(null)
-  const moved = useRef(false)
-  const reduceMotion = useReducedMotion()
   const order = drag.current?.panels === grid.panels && previewOrder ? previewOrder : savedOrder
+
+  useEffect(() => {
+    if (copiedSourceId === null) return
+    const timer = window.setTimeout(() => setCopiedSourceId(null), 3000)
+    return () => window.clearTimeout(timer)
+  }, [copiedSourceId])
+
+  const closeCopy = () => {
+    copyTrigger.current?.focus()
+    setCopySourceId(null)
+  }
+
+  const resize = (columns: number, rows: number) => {
+    const next = resizeMultiples(grid, columns, rows)
+    onChange(next)
+    if (source) {
+      const index = next.panels.findIndex((panel) => panel?.id === source.id)
+      if (index !== selected) onSelect(index >= 0 ? index : null)
+    }
+  }
 
   const finishDrag = (cancelled: boolean) => {
     const current = drag.current
     drag.current = null
     setPreviewOrder(null)
-    window.setTimeout(() => { moved.current = false }, 0)
     if (cancelled || !current || current.panels !== grid.panels || current.order.every((id, index) => id === savedOrder[index])) return
     const panels = [...grid.panels]
     current.order.forEach((id, index) => { panels[occupied[index].index] = byId.get(id)!.panel })
@@ -75,20 +154,23 @@ export function MultiplesControls({ config, table, selected, onChange, onSelect,
     onChange(resizeMultiples({ ...grid, panels }, grid.columns, grid.rows)); onSelect(destination)
   }
   return <section className={scope === 'graphs' ? 'multiples-controls multiples-graph-controls' : 'multiples-controls'}>
-    {scope === 'setup' && <button className={`multiples-overview ${selected === null ? 'active' : ''}`} onClick={() => onSelect(null)} aria-pressed={selected === null}>Вся композиция <span>{count} графиков</span></button>}
+    {scope === 'setup' && <button className={`multiples-overview ${selected === null ? 'active' : ''}`} onClick={() => onSelect(null)} aria-pressed={selected === null}>Вся композиция</button>}
     {(scope === 'setup' || scope === 'layout') && <section className="settings-group multiples-layout" aria-label="Расположение графиков">
-      <header><h3>Расположение графиков</h3><p>Выберите раскладку или задайте свою.</p></header><div>
-      <div className="multiples-presets" aria-label="Раскладка графиков">{[[2, 1], [1, 2], [2, 2], [3, 1], [1, 3], [3, 2], [2, 3], [4, 2]].map(([columns, rows]) => <button key={`${columns}-${rows}`} aria-label={`${columns} ${columns === 1 ? 'колонка' : columns < 5 ? 'колонки' : 'колонок'}, ${rows} ${rows === 1 ? 'ряд' : 'ряда'}`} aria-pressed={grid.columns === columns && grid.rows === rows} onClick={() => onChange(resizeMultiples(grid, columns, rows))}><span className="multiples-mini-grid" style={{ gridTemplateColumns: `repeat(${columns}, 1fr)` }}>{Array.from({ length: columns * rows }, (_, index) => <i key={index}/>)}</span><small>{columns} × {rows}</small></button>)}</div>
-      <div className="multiples-dimensions"><label>Колонки<NumberInput min={1} max={Math.max(MAX_MULTIPLES_COLUMNS, grid.columns)} value={grid.columns} onValueChange={(columns) => onChange(resizeMultiples(grid, columns, grid.rows))}/></label><label>Ряды<NumberInput min={1} max={Math.max(6, grid.rows)} value={grid.rows} onValueChange={(rows) => onChange(resizeMultiples(grid, grid.columns, rows))}/></label>{scope === 'layout' && <label><SettingLabel clip="multiples-gap" text="Меняет расстояние между ячейками. Поля внутри каждого графика задаются отдельно.">Интервал, px</SettingLabel><NumberInput aria-label="Интервал, px" min={0} max={80} value={grid.gap} onValueChange={(gap) => patch({ gap: Math.max(0, Math.min(80, gap)) })}/></label>}</div>
-      {scope === 'layout' && <><SettingsCheckbox ariaLabel="Поля внутри отдельных графиков" isSelected={grid.usePanelMargins ?? false} onChange={(usePanelMargins) => patch({ usePanelMargins })}><SettingLabel clip="multiples-margins" text="Учитывает поля каждого графика внутри его ячейки. Интервал между ячейками задаётся отдельно.">Поля внутри отдельных графиков</SettingLabel></SettingsCheckbox>
-      <SettingsCheckbox ariaLabel="Выровнять области построения" isSelected={grid.alignPlots ?? false} onChange={(alignPlots) => patch({ alignPlots })}><SettingLabel clip="multiples-align" text="Совмещает границы областей данных в одном ряду или колонке, даже если заголовки и подписи занимают разное место.">Выровнять области построения</SettingLabel></SettingsCheckbox>
-      {grid.alignPlots && <small>Границы областей построения совпадают внутри каждого ряда и колонки.</small>}
-      <SettingsCheckbox ariaLabel="Сопоставимые элементы графиков" isSelected={grid.equalCategorySpacing ?? false} onChange={(equalCategorySpacing) => patch({ equalCategorySpacing, ...(equalCategorySpacing && automaticRowHeights ? { rowWeights: undefined } : {}) })}>
-        <SettingLabel clip={hasWaffles ? "multiples-waffles" : "multiples-spacing"} text="Уравнивает толщину горизонтальных полос и интервалы между ними. У вафельных диаграмм уравнивает размер квадратов и промежутки.">Сопоставимые элементы графиков</SettingLabel>
-      </SettingsCheckbox>
-      {grid.equalCategorySpacing && <p className="multiples-layout-hint">У горизонтальных графиков высота ряда зависит от числа категорий. У вафель размер квадратов общий, а верхний край выравнивается в каждом ряду.</p>}</>}
-      <p className="multiples-layout-hint" role="status">{count} графиков · {grid.panels.length - count} свободных мест. При смене раскладки графики сохраняются.</p>
-      {scope === 'layout' && <div className="multiples-proportions"><p><SettingLabel clip="multiples-proportions" text="Перетаскивайте разделитель, чтобы дать больше места соседней колонке или ряду. Общий размер холста сохраняется.">Пропорции колонок и рядов</SettingLabel></p>{(grid.columnWeights || grid.rowWeights) && <button type="button" className="button" onClick={() => patch({ columnWeights: undefined, rowWeights: undefined, ...(automaticRowHeights ? { equalCategorySpacing: false } : {}) })}>Сбросить пропорции</button>}</div>}
+      {scope === 'setup' && <header><h3>Расположение графиков</h3></header>}<div>
+      <LayoutMatrix columns={grid.columns} rows={grid.rows} onChange={resize}/>
+      <div className="multiples-dimensions"><label>Колонки<NumberInput min={1} max={maxColumns} value={grid.columns} onValueChange={(columns) => resize(columns, grid.rows)}/></label><label>Ряды<NumberInput min={1} max={maxRows} value={grid.rows} onValueChange={(rows) => resize(grid.columns, rows)}/></label>{scope === 'layout' && <label><SettingLabel clip="multiples-gap" text="Меняет расстояние между ячейками. Поля внутри каждого графика задаются отдельно.">Интервал, px</SettingLabel><NumberInput aria-label="Интервал, px" min={0} max={80} value={grid.gap} onValueChange={(gap) => patch({ gap: Math.max(0, Math.min(80, gap)) })}/></label>}</div>
+      {scope === 'layout' && <><h3 className="multiples-alignment-heading">Выравнивание и отступы</h3><SettingsCheckbox ariaLabel="Поля внутри отдельных графиков" isSelected={grid.usePanelMargins ?? false} onChange={(usePanelMargins) => patch({ usePanelMargins })}><SettingLabel clip="multiples-margins" text="Учитывает поля каждого графика внутри его ячейки. Интервал между ячейками задаётся отдельно.">Поля внутри отдельных графиков</SettingLabel></SettingsCheckbox>
+      <div className="settings-field-stack">
+        <SettingsCheckbox ariaLabel="Выровнять области построения" isSelected={grid.alignPlots ?? false} onChange={(alignPlots) => patch({ alignPlots })}><SettingLabel clip="multiples-align" text="Совмещает границы областей данных в одном ряду или колонке, даже если заголовки и подписи занимают разное место.">Выровнять области построения</SettingLabel></SettingsCheckbox>
+        {grid.alignPlots && <small>Границы областей построения совпадают внутри каждого ряда и колонки.</small>}
+      </div>
+      <div className="settings-field-stack">
+        <SettingsCheckbox ariaLabel="Сопоставимые элементы графиков" isSelected={grid.equalCategorySpacing ?? false} onChange={(equalCategorySpacing) => patch({ equalCategorySpacing, ...(equalCategorySpacing && automaticRowHeights ? { rowWeights: undefined } : {}) })}>
+          <SettingLabel clip={hasWaffles ? "multiples-waffles" : "multiples-spacing"} text="Уравнивает толщину горизонтальных полос и интервалы между ними. У вафельных диаграмм уравнивает размер квадратов и промежутки.">Сопоставимые элементы графиков</SettingLabel>
+        </SettingsCheckbox>
+        {grid.equalCategorySpacing && <small>У горизонтальных графиков высота ряда зависит от числа категорий. У вафель размер квадратов общий, а верхний край выравнивается в каждом ряду.</small>}
+      </div></>}
+      {scope === 'layout' && <div className="multiples-proportions"><h4><SettingLabel clip="multiples-proportions" text="Перетаскивайте разделитель, чтобы дать больше места соседней колонке или ряду. Общий размер холста сохраняется.">Пропорции колонок и рядов</SettingLabel></h4>{(grid.columnWeights || grid.rowWeights) && <button type="button" className="reset-element" onClick={() => patch({ columnWeights: undefined, rowWeights: undefined, ...(automaticRowHeights ? { equalCategorySpacing: false } : {}) })}>Сбросить пропорции</button>}</div>}
     </div></section>}
     {scope === 'layout' && grid.trackHeadings && <details className="settings-group multiples-layout">
       <summary>Заголовки рядов и колонок</summary>
@@ -129,15 +211,14 @@ export function MultiplesControls({ config, table, selected, onChange, onSelect,
               ...current,
               sharedLegendItemOverrides: { ...current.sharedLegendItemOverrides, [item.id]: { ...current.sharedLegendItemOverrides?.[item.id], ...values } },
             }))
-            return <div className="series-label-card" key={item.id}>
-              <SettingsCheckbox className="series-label-toggle" isSelected={override?.visible !== false} onChange={(visible) => update({ visible })}>
-                <span className="shared-legend-item-swatch" style={{ backgroundColor: item.color }} aria-hidden="true"/><strong>{override?.label?.trim() || item.label}</strong>
-              </SettingsCheckbox>
-              {override?.visible !== false && <label>Подпись<input className="text-input" value={override?.label ?? ''} placeholder={item.label} onChange={(event) => update({ label: event.target.value })}/></label>}
-            </div>
+            return <LegendSeriesRow key={item.id} name={item.label} label={override?.label?.trim() || item.label} color={item.color}
+              visible={override?.visible !== false} onVisibleChange={(visible) => update({ visible })}>
+              <label>Подпись<input className="text-input" value={override?.label ?? ''} placeholder={item.label} onChange={(event) => update({ label: event.target.value })}/></label>
+            </LegendSeriesRow>
           })}</div>}
           {scaleReference && <>
             <small>Шкала задаёт цвета всех теплокарт. Автоматические границы учитывают данные всех панелей.</small>
+            <ColorScaleSizeFields config={scaleAppearance} patch={patchScale}/>
             <HeatmapScaleFields config={scaleAppearance} patch={patchScale}/>
             <HeatmapMissingFields config={scaleAppearance} patch={patchScale}/>
           </>}
@@ -145,19 +226,32 @@ export function MultiplesControls({ config, table, selected, onChange, onSelect,
         </>}
       </div>
     </details>}
-    {scope === 'shared' && <details className="settings-group multiples-layout multiples-shared">
-      <summary>Общие шкалы и категории</summary>
+    {scope === 'shared' && <section className="settings-group multiples-layout multiples-shared" aria-label="Настройки общих шкал">
       <div>
-        <SettingsCheckbox ariaLabel="Общая шкала значений" isSelected={grid.sharedValueScale ?? false} onChange={(sharedValueScale) => patch({ sharedValueScale })}><SettingLabel clip="multiples-value-scale" text="Применяет общий диапазон к графикам с совместимыми шкалами. Одинаковая высота или длина теперь означает одинаковое значение.">Общая шкала значений</SettingLabel></SettingsCheckbox>
-        {grid.sharedValueScale && <><p>Один диапазон для сопоставимых показателей. Для горизонтальных столбцов это горизонтальная числовая ось.</p><div className="multiples-dimensions"><label>Минимум<OptionalNumberInput value={grid.valueMin} onValueChange={(valueMin) => patch({ valueMin })}/></label><label>Максимум<OptionalNumberInput value={grid.valueMax} onValueChange={(valueMax) => patch({ valueMax })}/></label><label>Шаг<OptionalNumberInput min={0} value={grid.valueStep} onValueChange={(valueStep) => patch({ valueStep: valueStep != null && valueStep > 0 ? valueStep : null })}/></label></div><small>Пустые поля — диапазон по данным всех панелей. Разные единицы и типы шкал объединяются отдельно.</small></>}
-        <SettingsCheckbox ariaLabel="Общий период / диапазон X" isSelected={grid.sharedXScale ?? false} onChange={(sharedXScale) => patch({ sharedXScale })}><SettingLabel clip="multiples-x-scale" text="Задаёт общий период или числовой диапазон X. У сетки из данных также выравнивает категории между панелями.">Общий период / диапазон X</SettingLabel></SettingsCheckbox>
-        {grid.sharedXScale && <small>Синхронизируются период или числовая ось X. В сетке из данных пропущенные категории оставляют пустые места.</small>}
-        {(grid.sharedValueScale || grid.sharedXScale) && <><label><SettingLabel clip="multiples-scale-labels" text="Оставляет числа у всех графиков или убирает повторы внутри сетки. Диапазоны и линии сетки сохраняются.">Подписи общих шкал</SettingLabel><select aria-label="Подписи общих шкал" value={grid.sharedScaleLabels ?? 'all'} onChange={(event) => patch({ sharedScaleLabels: event.target.value as Multiples['sharedScaleLabels'] })}><option value="all">У каждого графика</option><option value="left">Вертикальные — только слева</option><option value="bottom">Горизонтальные — только снизу</option><option value="outer">Только слева и снизу</option></select></label><small>{grid.sharedScaleLabels === 'outer' ? 'Вертикальные подписи остаются слева, горизонтальные — снизу. Линии сетки сохраняются во всех графиках.' : grid.sharedScaleLabels === 'left' ? 'Подписи вертикальной шкалы значений остаются у первого графика каждого ряда. Горизонтальные шкалы сохраняются.' : grid.sharedScaleLabels === 'bottom' ? 'Подписи общих горизонтальных шкал остаются у нижнего графика каждой колонки. Вертикальные шкалы сохраняются.' : 'Подписи отображаются согласно настройкам каждого графика. Сетка и диапазоны сохраняются во всех панелях.'}</small></>}
+        <div className="settings-field-stack">
+          <SettingsCheckbox ariaLabel="Общая шкала значений" isSelected={grid.sharedValueScale ?? false} onChange={(sharedValueScale) => patch({ sharedValueScale })}><SettingLabel clip="multiples-value-scale" text="Применяет общий диапазон к графикам с совместимыми шкалами. Одинаковая высота или длина теперь означает одинаковое значение.">Общая шкала значений</SettingLabel></SettingsCheckbox>
+          {grid.sharedValueScale && <div className="multiples-value-range">
+            <div className="multiples-dimensions">
+              <label>Минимум<OptionalNumberInput value={grid.valueMin} onValueChange={(valueMin) => patch({ valueMin })}/></label>
+              <label>Максимум<OptionalNumberInput value={grid.valueMax} onValueChange={(valueMax) => patch({ valueMax })}/></label>
+              <label>Шаг<OptionalNumberInput min={0} value={grid.valueStep} onValueChange={(valueStep) => patch({ valueStep: valueStep != null && valueStep > 0 ? valueStep : null })}/></label>
+            </div>
+            <small>Авто — по данным совместимых графиков</small>
+          </div>}
+        </div>
+        <SettingsCheckbox ariaLabel="Общий период / диапазон X" isSelected={grid.sharedXScale ?? false} onChange={(sharedXScale) => patch({ sharedXScale })}><SettingLabel clip="multiples-x-scale" text="Задаёт общий период или диапазон X. При наведении совместимые графики отмечают ту же позицию по X. В сетке из данных пропущенные категории оставляют пустые места.">Общий период / диапазон X</SettingLabel></SettingsCheckbox>
         <SettingsCheckbox ariaLabel="Общие подписи категорий" isSelected={grid.sharedCategoryLabels ?? false} onChange={(sharedCategoryLabels) => patch({ sharedCategoryLabels })}><SettingLabel clip="multiples-category-labels" text="У горизонтальных графиков с одним полем категорий оставляет общие подписи слева. Порядок задаёт первый график в ряду.">Общие подписи категорий</SettingLabel></SettingsCheckbox>
-        {grid.sharedCategoryLabels && <small>Для горизонтальных графиков с одним полем категорий: подписи слева от сетки, порядок — как у первого графика в каждом ряду.</small>}
+        {(grid.sharedValueScale || grid.sharedXScale) && <label className="multiples-scale-labels">
+          <SettingLabel clip="multiples-scale-labels" text="Оставляет подписи у каждого графика или убирает повторы внутри сетки. Диапазоны и линии сетки сохраняются.">Подписи общих шкал</SettingLabel>
+          <select aria-label="Подписи общих шкал" value={grid.sharedScaleLabels ?? 'all'} onChange={(event) => patch({ sharedScaleLabels: event.target.value as Multiples['sharedScaleLabels'] })}>
+            <option value="all">У каждого графика</option>
+            <option value="left">Вертикальные — только слева</option>
+            <option value="bottom">Горизонтальные — только снизу</option>
+            <option value="outer">Только слева и снизу</option>
+          </select>
+        </label>}
       </div>
-    </details>}
-    {scope === 'graphs' && table && source && count > 1 && <CopyPanelAppearance key={source.id} grid={grid} table={table} sourceId={source.id} onChange={onChange}/>}
+    </section>}
     {(scope === 'setup' || scope === 'graphs') && <div className="multiples-manage"><Reorder.Group as="div" axis="y" values={order} className="multiples-panel-list" aria-label="Графики композиции" onReorder={(ids) => {
       if (!drag.current) return
       drag.current.order = ids
@@ -167,50 +261,111 @@ export function MultiplesControls({ config, table, selected, onChange, onSelect,
       if (!row) return null
       const { panel, index } = row
       const positionNumber = occupied[position].index + 1
-      return <Reorder.Item as="div" key={id} value={id} className={selected === index ? 'selected' : ''} dragListener={count > 1}
-        dragMomentum={false} dragElastic={0} transition={{ layout: { duration: reduceMotion ? 0 : .15, ease: 'easeOut' } }}
-        whileDrag={{ zIndex: 2, boxShadow: '0 0 0 1px var(--line)' }}
-        onPointerDownCapture={(event) => {
-          if ((event.target as Element).closest('.multiples-panel-actions')) event.stopPropagation()
-          else moved.current = false
-        }}
-        onDragStart={() => { drag.current = { id, order, panels: grid.panels }; moved.current = true }}
-        onDragEnd={(event) => finishDrag(event.type === 'pointercancel')}>
-      <button className="multiples-panel-name" aria-pressed={selected === index} onClick={() => { if (!moved.current) onSelect(index) }}><span>{positionNumber}</span><span><strong>{panel.config.title || `График ${index + 1}`}</strong><small>{getChartPlugin(panel.config.kind).label}</small></span></button>
-      <div className="multiples-panel-actions"><button aria-label={`Переместить график ${index + 1} назад`} disabled={index === 0} onClick={() => move(index, index - 1)}><ArrowUp size={14}/></button><button aria-label={`Переместить график ${index + 1} вперёд`} disabled={index === grid.panels.length - 1} onClick={() => move(index, index + 1)}><ArrowDown size={14}/></button><button aria-label={`Дублировать график ${index + 1}`} onClick={() => duplicate(index)}><Copy size={14}/></button><button aria-label={`Удалить график ${index + 1}`} onClick={() => { onChange({ ...grid, panels: grid.panels.map((item, position) => position === index ? null : item) }); if (selected === index) onSelect(null) }}><Trash2 size={14}/></button></div>
-    </Reorder.Item>})}</Reorder.Group>
+      const title = panel.config.title || `График ${index + 1}`
+      const canCopy = scope === 'graphs' && table && count > 1
+      const copying = canCopy && copySourceId === id
+      const disclosureId = `${copyPanelId}-${id}`
+      return <MultiplesPanelRow key={id} id={id} selected={selected === index} canDrag={count > 1} hasDisclosure={Boolean(canCopy)}
+        name={<><span>{positionNumber}</span><span><strong>{title}</strong><small>{getChartPlugin(panel.config.kind).label}</small></span></>}
+        onSelect={() => onSelect(index)} onDragStart={() => { drag.current = { id, order, panels: grid.panels } }} onDragEnd={finishDrag}>
+      <div className="multiples-panel-actions">
+        {canCopy && <button type="button" ref={copying ? copyTrigger : undefined} aria-label={`Копировать оформление: ${title}`} title="Копировать оформление" aria-expanded={copying} aria-controls={copying ? disclosureId : undefined} onClick={() => {
+          setCopiedSourceId(null)
+          setCopySourceId(copying ? null : id)
+        }}><Paintbrush size={16} aria-hidden="true"/></button>}
+        <button aria-label={`Переместить график ${index + 1} назад`} disabled={index === 0} onClick={() => move(index, index - 1)}><ArrowUp size={14}/></button><button aria-label={`Переместить график ${index + 1} вперёд`} disabled={index === grid.panels.length - 1} onClick={() => move(index, index + 1)}><ArrowDown size={14}/></button><button aria-label={`Дублировать график ${index + 1}`} onClick={() => duplicate(index)}><Copy size={14}/></button><button aria-label={`Удалить график ${index + 1}`} onClick={() => { onChange({ ...grid, panels: grid.panels.map((item, position) => position === index ? null : item) }); if (selected === index) onSelect(null) }}><Trash2 size={14}/></button>
+      </div>
+      {canCopy && <small className="multiples-copy-status" role="status">{copiedSourceId === id ? 'Оформление применено' : ''}</small>}
+      <AnimatePresence>{copying && <CopyPanelAppearance id={disclosureId} grid={grid} sourceId={id} onClose={closeCopy} onApply={(targetIds, groups) => {
+        onChange((current) => copyMultiplesAppearance(table, current, id, targetIds, groups))
+        closeCopy()
+        setCopiedSourceId(id)
+      }}/>}</AnimatePresence>
+    </MultiplesPanelRow>})}</Reorder.Group>
     <button className="multiples-add button" onClick={() => onAdd(grid.panels.findIndex((panel) => !panel) < 0 ? grid.panels.length : grid.panels.findIndex((panel) => !panel))}><Plus size={15}/>Добавить график</button></div>}
   </section>
 }
 
+function MultiplesPanelRow({ id, selected, canDrag, hasDisclosure, name, onSelect, onDragStart, onDragEnd, children }: {
+  id: string
+  selected: boolean
+  canDrag: boolean
+  hasDisclosure: boolean
+  name: ReactNode
+  onSelect(): void
+  onDragStart(): void
+  onDragEnd(cancelled: boolean): void
+  children: ReactNode
+}) {
+  const controls = useDragControls()
+  const moved = useRef(false)
+  const reduceMotion = useReducedMotion()
+  return <Reorder.Item as="div" value={id} className={selected ? 'selected' : ''} dragListener={false} dragControls={controls}
+    layout={hasDisclosure ? 'position' : true} dragMomentum={false} dragElastic={0}
+    transition={{ layout: { duration: hasDisclosure || reduceMotion ? 0 : .15, ease: 'easeOut' } }}
+    whileDrag={{ zIndex: 2, boxShadow: '0 0 0 1px var(--line)' }}
+    onDragStart={() => { moved.current = true; onDragStart() }}
+    onDragEnd={(event) => {
+      window.setTimeout(() => { moved.current = false }, 0)
+      onDragEnd(event.type === 'pointercancel')
+    }}>
+    <button type="button" className="multiples-panel-name" aria-pressed={selected} onPointerDown={(event) => {
+      moved.current = false
+      if (canDrag && event.button === 0) controls.start(event)
+    }} onClick={() => { if (!moved.current) onSelect() }}>{name}</button>
+    {children}
+  </Reorder.Item>
+}
+
 const appearanceGroupIds = Object.keys(panelAppearanceGroups) as PanelAppearanceGroup[]
 
-function CopyPanelAppearance({ grid, table, sourceId, onChange }: { grid: Multiples; table: DataTable; sourceId: string; onChange: Props['onChange'] }) {
+function CopyPanelAppearance({ id, grid, sourceId, onApply, onClose }: { id: string; grid: Multiples; sourceId: string; onApply(targetIds: string[], groups: PanelAppearanceGroup[]): void; onClose(): void }) {
+  const isPresent = useIsPresent()
+  const reduceMotion = useReducedMotion()
+  const headingId = useId()
+  const groupsLabelId = useId()
+  const targetsLabelId = useId()
   const [groups, setGroups] = useState(appearanceGroupIds)
   const [selected, setSelected] = useState<string[]>([])
-  const [applied, setApplied] = useState(false)
   const targets = grid.panels.flatMap((panel, index) => panel && panel.id !== sourceId ? [{ panel, index }] : [])
-  const targetIds = targets.flatMap(({ panel }) => selected.includes(panel.id) ? [panel.id] : [])
-  return <details className="settings-group multiples-copy-appearance">
-    <summary><Copy size={16} aria-hidden="true"/><span>Копировать оформление в другие графики</span><ChevronDown className="multiples-copy-chevron" size={16} aria-hidden="true"/></summary>
+  const source = grid.panels.find((panel) => panel?.id === sourceId)
+  const markTargets = new Set(targets.filter(({ panel }) => source && canCopyMarkAppearance(source.config, panel.config)).map(({ panel }) => panel.id))
+  const availableGroups = appearanceGroupIds.filter((group) => group !== 'marks' || markTargets.size > 0)
+  const allGroupsSelected = availableGroups.every((group) => groups.includes(group))
+  const hasCommonGroup = groups.some((group) => group !== 'marks')
+  const compatibleIds = new Set(targets.flatMap(({ panel }) => hasCommonGroup || groups.includes('marks') && markTargets.has(panel.id) ? [panel.id] : []))
+  const targetIds = selected.filter((id) => compatibleIds.has(id))
+  const allSelected = compatibleIds.size > 0 && targetIds.length === compatibleIds.size
+  return <motion.div className="multiples-copy-disclosure" inert={!isPresent} aria-hidden={!isPresent}
+    initial={{ height: 0 }} animate={{ height: 'auto' }} exit={{ height: 0 }}
+    transition={{ duration: reduceMotion ? 0 : .18, ease: [.2, .65, .3, 1] }}>
+  <section id={id} aria-labelledby={headingId} className="settings-group multiples-copy-appearance" onKeyDown={(event) => {
+    if (event.key !== 'Escape') return
+    event.stopPropagation()
+    onClose()
+  }}>
+    <header><h4 id={headingId}>Копировать оформление</h4><button type="button" aria-label="Закрыть настройки копирования" onClick={onClose}><X size={16} aria-hidden="true"/></button></header>
     <div>
-      <fieldset><legend>Что перенести</legend>
-        {appearanceGroupIds.map((group) => <SettingsCheckbox key={group} isSelected={groups.includes(group)} onChange={(checked) => {
+      <fieldset aria-labelledby={groupsLabelId}>
+        <legend><span className="multiples-copy-group-heading">
+          <span id={groupsLabelId}>Что перенести</span>
+          <button className="multiples-copy-select-all" type="button" onClick={() => setGroups(allGroupsSelected ? [] : availableGroups)}>{allGroupsSelected ? 'Снять все' : 'Выбрать все'}</button>
+        </span></legend>
+        {availableGroups.map((group) => <SettingsCheckbox key={group} isSelected={groups.includes(group)} onChange={(checked) => {
           setGroups((current) => checked ? [...current, group] : current.filter((item) => item !== group))
-          setApplied(false)
         }}>{panelAppearanceGroups[group].label}</SettingsCheckbox>)}
       </fieldset>
-      <fieldset><legend>Куда применить</legend>
-        {targets.map(({ panel, index }) => <SettingsCheckbox key={panel.id} isSelected={selected.includes(panel.id)} onChange={(checked) => {
+      <fieldset aria-labelledby={targetsLabelId}>
+        <legend><span className="multiples-copy-group-heading">
+          <span id={targetsLabelId}>Куда применить</span>
+          <button className="multiples-copy-select-all" type="button" disabled={!compatibleIds.size} onClick={() => setSelected(allSelected ? [] : [...compatibleIds])}>{allSelected ? 'Снять выбор' : 'Выбрать все'}</button>
+        </span></legend>
+        {targets.map(({ panel, index }) => <SettingsCheckbox key={panel.id} isDisabled={!compatibleIds.has(panel.id)} isSelected={targetIds.includes(panel.id)} onChange={(checked) => {
           setSelected((current) => checked ? [...current, panel.id] : current.filter((id) => id !== panel.id))
-          setApplied(false)
         }}>{index + 1}. {panel.config.title || 'График'}</SettingsCheckbox>)}
       </fieldset>
-      <button className="button" type="button" disabled={!groups.length || !targetIds.length} onClick={() => {
-        onChange((current) => copyMultiplesAppearance(table, current, sourceId, targetIds, groups))
-        setApplied(true)
-      }}>Применить оформление</button>
-      {applied && <small role="status">Оформление применено</small>}
+      <button className="button" type="button" disabled={!targetIds.length} onClick={() => onApply(targetIds, groups)}>Применить оформление</button>
     </div>
-  </details>
+  </section>
+  </motion.div>
 }

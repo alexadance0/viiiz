@@ -1,6 +1,5 @@
 import { verticalAxisTopSpace } from '../../chart-layout/axisLabelPlacement'
 import { formatXAxisNumber, formatYAxisNumber } from '../../../core/numberFormat'
-import { measureTextWidth } from '../../../core/textMetrics'
 import type { NativeXYChartScene, ResolvedSceneGeometry } from '../../../entities/chart/model/ChartScene'
 import { axisReservation, type AxisSpec } from '../../chart-layout/axisLayout'
 import { resolveFrame } from '../../chart-layout/frameLayout'
@@ -9,12 +8,12 @@ import { guideReservation, type GuideSpec } from '../../chart-layout/guides/type
 import type { LayoutReservation, ResolvedReservation } from '../../chart-layout/reservations'
 import { layoutText, plainTextDocument } from '../../chart-layout/textLayout'
 import { numericTicks } from '../../chart-layout/axisTicks'
-import { sideLegendWidth } from '../../chart-layout/legendLayout'
+import { legendMarkerWidth, legendSize } from '../../chart-layout/legendLayout'
+import { colorScaleReservation } from '../../chart-layout/guides/colorScale'
 import { formatNativeXYDateTick } from './compiler'
 import { fitCalendarAxis } from '../../../core/chartDateAxis'
 import { canvasTextKey } from '../../editor/model/canvasTextEditing'
 
-const lineHeight = (style: AxisSpec['labels']['style']) => Math.round(style.size * style.lineHeight / 100)
 const railRect = (plot: Rect, side: 'top' | 'right' | 'bottom' | 'left'): Rect => side === 'top'
   ? { x: plot.x, y: plot.y, width: plot.width, height: 0 }
   : side === 'bottom' ? { x: plot.x, y: plot.y + plot.height, width: plot.width, height: 0 }
@@ -49,7 +48,7 @@ function measureAxis(scene: NativeXYChartScene, source: AxisSpec, estimatedPlot:
 function layoutSizeGuide(guide: Extract<GuideSpec, { kind: 'size-scale' }>, plot: Rect, canvasWidth: number, config: NativeXYChartScene['compatibilityConfig']) {
   const padding = 10, inset = 8
   const diameter = Math.max(0, ...guide.items.map((item) => item.diameter))
-  const circleX = padding + diameter / 2
+  const markerX = padding + diameter / 2
   const labelX = padding + diameter + 24
   const availableWidth = Math.min(canvasWidth - inset * 2, Math.max(plot.width - inset * 2, labelX + padding + 90))
   const titleWidth = Math.max(1, availableWidth - padding * 2 - 4)
@@ -71,11 +70,11 @@ function layoutSizeGuide(guide: Extract<GuideSpec, { kind: 'size-scale' }>, plot
   let labelBottom = 0
   let width = padding * 2 + title.width + 4
   const rows = items.map(({ textLayout, ...item }, index) => {
-    const circleTop = baseline - item.diameter
-    const labelY = index === 0 ? circleTop : Math.max(circleTop, labelBottom + 5 + textLayout.height / 2)
+    const markerTop = baseline - item.diameter
+    const labelY = index === 0 ? markerTop : Math.max(markerTop, labelBottom + 5 + textLayout.height / 2)
     labelBottom = labelY + textLayout.height / 2
     width = Math.max(width, labelX + textLayout.width + padding + 4)
-    return { ...item, text: textLayout.text, circleTop, labelY }
+    return { ...item, text: textLayout.text, markerTop, labelY }
   })
   width = Math.ceil(width)
   const height = Math.ceil(Math.max(baseline, labelBottom) + padding)
@@ -84,7 +83,7 @@ function layoutSizeGuide(guide: Extract<GuideSpec, { kind: 'size-scale' }>, plot
     y: plot.y + (guide.position.startsWith('bottom') ? Math.max(inset, plot.height - height - inset) : inset),
     width, height,
   }
-  return { bounds, padding, circleX, labelX, baseline, title: title.text, rows }
+  return { bounds, padding, markerX, labelX, baseline, title: title.text, rows }
 }
 
 export type ResolvedXYScene = NativeXYChartScene & { geometry: ResolvedSceneGeometry; resolvedReservations: ResolvedReservation[]; sizeGuideLayout?: ReturnType<typeof layoutSizeGuide> }
@@ -113,12 +112,11 @@ export function resolveNativeXYScene(scene: NativeXYChartScene): ResolvedXYScene
   if (footer.length) reservations.push({ id: 'frame:footer', side: 'bottom', size: footer.reduce((sum, item, index) => sum + layoutText({ document: plainTextDocument(item.text, item.style), maxWidth: initial.content.width }).size.height + (index ? scene.document.composition.noteSource : 0), 0), gap: scene.document.composition.plotFooter, mode: 'outside', priority: 10 })
   const legend = scene.guides.find((guide) => guide.kind === 'categorical-legend')
   if (legend?.visible) {
-    const widths = legend.items.filter((item) => item.visible).map((item) => measureTextWidth(item.label, scene.compatibilityConfig.legendText.size, scene.compatibilityConfig.legendText.fontFamily, scene.compatibilityConfig.legendText.weight) + 38)
-    if (widths.length) {
-      const horizontal = legend.position === 'top' || legend.position === 'bottom'
-      let rows = 1, occupied = 0
-      if (horizontal) widths.forEach((width) => { if (occupied && occupied + width > initial.content.width) { rows++; occupied = width } else occupied += width })
-      const size = horizontal ? rows * lineHeight(scene.compatibilityConfig.legendText) + (rows - 1) * 7 : sideLegendWidth(legend.items.filter((item) => item.visible).map((item) => item.label), scene.compatibilityConfig.legendText, initial.content)
+    const labels = legend.items.filter((item) => item.visible).map((item) => item.label)
+    if (labels.length) {
+      const config = scene.compatibilityConfig
+      const markerWidth = legendMarkerWidth(config.legendMarker, false)
+      const size = legendSize(labels, config.legendText, initial.content, legend.position, markerWidth)
       const reservation = guideReservation(legend, size, scene.document.composition.legendPlot, 20)
       if (reservation) reservations.push(reservation)
     }
@@ -128,6 +126,12 @@ export function resolveNativeXYScene(scene: NativeXYChartScene): ResolvedXYScene
   if (yReservation) reservations.push(yReservation)
   if (yAxis.labels.visible) reservations.push({ id: 'axis:y-edge-top', side: 'top', size: verticalAxisTopSpace(yAxis), gap: 0, mode: 'outside', priority: 55 })
   let frame = resolveFrame({ canvas, spacing, reservations })
+  const scale = scene.guides.find((guide) => guide.kind === 'color-scale')
+  const scaleReservation = scale && colorScaleReservation(scale, scene.compatibilityConfig, frame.plot.width)
+  if (scaleReservation) {
+    reservations.push(scaleReservation)
+    frame = resolveFrame({ canvas, spacing, reservations })
+  }
   if (xAxis.timeScale || xAxis.title?.visible && xAxis.title.text) {
     xAxis = measureAxis(scene, scene.plot.xAxis, frame.plot)
     const revised = axisReservation(xAxis, 50), index = reservations.findIndex((item) => item.id === 'axis:x')

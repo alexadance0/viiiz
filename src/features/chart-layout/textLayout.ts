@@ -23,14 +23,22 @@ export interface TextLayoutResult {
 type Measure = (text: string, style: ChartTextStyle) => number
 const fallbackMeasure: Measure = (text, style) => text.length * style.size * .58
 
-function canvasMeasure(text: string, style: ChartTextStyle) {
-  if (typeof document === 'undefined') return fallbackMeasure(text, style)
+function canvasTextMetrics(text: string, style: ChartTextStyle) {
+  if (typeof document === 'undefined') return
   const context = sharedContext ??= document.createElement('canvas').getContext('2d')
-  if (!context) return fallbackMeasure(text, style)
+  if (!context) return
   context.font = `${style.italic ? 'italic ' : ''}${style.weight} ${style.size}px ${style.fontFamily}`
-  return context.measureText(text).width
+  return context.measureText(text)
 }
 let sharedContext: CanvasRenderingContext2D | null | undefined
+
+const canvasMeasure: Measure = (text, style) => canvasTextMetrics(text, style)?.width ?? fallbackMeasure(text, style)
+
+export function measureFontHeight(text: string, style: ChartTextStyle) {
+  const metrics = canvasTextMetrics(text, style)
+  const height = metrics && metrics.fontBoundingBoxAscent + metrics.fontBoundingBoxDescent
+  return height || style.size
+}
 
 const cache = new Map<string, TextLayoutResult>()
 export const invalidateTextLayoutCache = () => cache.clear()

@@ -27,6 +27,13 @@ test('large charts preserve their geometry while selection and annotations skip 
   const beforeDisplay = await displayGeometry()
   await page.evaluate(async () => (await import('/src/test-fixtures/chartPerformance.browser.tsx')).hover('y'))
   await settled()
+  const hovered = await measurements()
+  await page.evaluate(async () => {
+    const fixture = await import('/src/test-fixtures/chartPerformance.browser.tsx')
+    for (let index = 0; index < 25; index++) fixture.hover('y', `y\u001fnumber:${index}`)
+  })
+  await settled()
+  expect((await measurements()).seriesUpdates).toBe(hovered.seriesUpdates)
   await page.evaluate(async () => (await import('/src/test-fixtures/chartPerformance.browser.tsx')).hover(null))
   await settled()
   await page.evaluate(async () => (await import('/src/test-fixtures/chartPerformance.browser.tsx')).select({ selectedSeriesName: 'y', selectedSettingsSection: 'element' }))
@@ -48,6 +55,14 @@ test('large charts preserve their geometry while selection and annotations skip 
   await settled()
   const annotated = await measurements(), after = await geometry()
   expect(after).toEqual(before)
+  await page.evaluate(async () => {
+    await document.fonts.ready
+    const fixture = await import('/src/test-fixtures/chartPerformance.browser.tsx')
+    fixture.update({ seriesStyles: { y: { lineWidth: 5 } } })
+  })
+  await settled()
+  expect((await measurements()).resizes).toBe(annotated.resizes)
+  await expect(page.locator('.chart-canvas svg path[stroke-width="5"]').first()).toBeVisible()
   const report = { initial, selected, annotated, geometry: before }
   if (process.env.PERF_BASELINE === '1') await writeFile('/tmp/viiiz-performance-baseline.json', JSON.stringify(report))
   else {

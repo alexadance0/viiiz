@@ -1,0 +1,57 @@
+.source-measure-list{min-width:0}
+.data-source-group{border:0;border-top:1px solid var(--line);margin:12px 0 0;padding-top:10px}
+.data-source-group:first-child{margin-top:0}
+.data-source-group>summary{display:flex;align-items:center;gap:8px;list-style:none;cursor:pointer;padding:4px 0 10px;font:600 12px/1.4 'Wix Madefor Text',sans-serif}
+.data-source-group>summary::-webkit-details-marker{display:none}
+.data-source-group>summary>.source-name{flex:1}
+.data-source-group>summary:after{content:'';width:6px;height:6px;border-right:1px solid currentColor;border-bottom:1px solid currentColor;transform:rotate(-45deg);margin:0 4px 2px;flex:none}
+.data-source-group[open]>summary:after{transform:rotate(45deg)}
+.data-source-group>summary:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.source-alignment{display:grid;gap:8px;margin-bottom:10px}
+.source-alignment:empty{display:none}
+.chart-data-section .source-alignment label{font-size:10px;gap:5px}
+.chart-data-section .source-alignment select{font-size:11px;min-height:34px}
+.source-alignment small{color:var(--chart-axis);font:400 10px/1.45 'Wix Madefor Text',sans-serif}
+.data-source-group .y-field-list{margin:0}
+.source-measure-card{padding:0 12px 8px;border:1px solid var(--line);background:var(--paper)}
+.source-measure-card>summary{min-height:42px;padding:10px 0}
+.source-measure-card>summary>svg{flex:none;color:var(--chart-axis)}
+.source-name{display:grid;gap:2px;min-width:0;overflow-wrap:anywhere}
+.chart-data-section .source-name-detail,.panel-source-selection .source-name-detail,.chart-data-section .source-measure-count{color:var(--chart-axis);font:400 11px/1.35 'Wix Madefor Text',sans-serif}
+.source-measure-count{flex:none;white-space:nowrap}
+.source-period{display:grid;gap:6px;padding:2px 0 10px}
+.chart-data-section .source-period label{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);align-items:center;gap:8px;font:500 12px/1.35 'Wix Madefor Text',sans-serif}
+.chart-data-section .source-period select{min-width:0;min-height:36px;border:1px solid var(--line);font-weight:500}
+.source-period small{color:var(--chart-axis);line-height:1.4}
+.chart-data-section .source-measure-card .y-field-list{gap:2px;padding:4px 0 0;background:var(--paper);border-top:1px solid var(--line)}
+.source-add-button{display:flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:38px;margin-top:14px;font-size:12px}
+.data-source-review-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:16px}
+.data-source-review-toolbar label{display:flex;align-items:center;gap:10px;font-size:12px;min-width:0;max-width:100%}
+.data-source-review-toolbar select{width:auto;max-width:400px;min-width:0;padding-right:36px;font-size:12px;min-height:38px}
+.data-source-review-toolbar .button{font-size:11px;min-height:38px}
+
+.source-metric{min-width:0}
+.source-metric-row{display:flex;align-items:center;gap:4px;min-width:0}
+.source-metric-row .chart-data-checkbox{flex:1;min-width:0}
+.chart-data-section .source-metric-row .checkbox__content{overflow-wrap:anywhere;font-size:12px}
+.chart-data-section .source-measure-card .source-metric-row .checkbox__content{padding-inline:0}
+.source-metric-row .source-metric-toggle{flex:none;justify-content:center;width:36px;padding:0}
+.source-metric-settings{display:grid;gap:8px;padding:0 12px 12px 32px}
+.source-metric-settings label{display:grid;gap:5px;font-size:10px}
+.source-metric-settings select{min-height:34px;font-size:11px}
+.source-metric-settings small{font-size:10px;line-height:1.45;color:var(--chart-axis)}
+
+.chart-data-section .source-measure-list .y-field-list{max-height:none;overflow:visible}
+
+.panel-source-selection{padding:14px 18px;border-bottom:1px solid var(--line);font-size:12px}
+.panel-source-heading{display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-bottom:8px}
+.panel-source-heading span{font-size:11px;font-weight:400;color:var(--chart-axis)}
+.panel-source-list{display:grid;gap:2px}
+.panel-source-selection>small{display:block;margin-top:8px;line-height:1.5;color:var(--chart-axis)}
+.panel-source-selection .chart-data-checkbox .checkbox__content,.chart-data-section .connect-irregular-points .chart-data-checkbox .checkbox__content{padding-inline:0;font-size:12px}
+
+.chart-data-section > :is(.source-role-alignment,.connect-irregular-points){display:grid;align-items:start;gap:8px;margin:14px 0 0;min-width:0}
+.chart-data-section .source-role-alignment > strong{font-size:12px}
+.source-role-alignment .data-source-group{margin-top:0}
+.chart-data-section>.connect-irregular-points{gap:2px;margin:10px 0 0}
+.chart-data-section .connect-irregular-points > small{padding-inline-start:26px;font-size:11px;line-height:1.4;color:var(--chart-axis)}

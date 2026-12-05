@@ -1,0 +1,55 @@
+.update-figure {
+  margin: 24px 0 0;
+}
+
+.article-body > .update-figure {
+  margin: 42px 0;
+}
+
+.update-figure img,
+.update-figure video {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid #d4d4d4;
+}
+
+.update-figure video {
+  aspect-ratio: 640 / 408;
+}
+
+.update-figure figcaption {
+  padding-top: 9px;
+  color: #55515e;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+
+.article-navigation {
+  max-width: 760px;
+  margin: 0 auto 32px;
+}
+
+.article-navigation .article-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  margin: 0;
+  color: #55515e;
+  text-decoration: none;
+}
+
+.article-navigation .article-back:hover {
+  text-decoration: underline;
+}
+
+.article-navigation .article-back:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.article-main .article-body :is(h1, .article-lead, section, aside) {
+  max-width: none;
+}

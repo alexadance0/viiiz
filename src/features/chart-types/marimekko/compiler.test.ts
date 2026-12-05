@@ -9,6 +9,45 @@ const config: ChartConfig = { ...createDefaultChartConfig(), ...getChartPlugin('
 const source: DataTable = { name: 'markets', columns: ['Группа', 'А', 'Б'], rows: [{ Группа: 'Большая', А: 60, Б: 30 }, { Группа: 'Малая', А: 10, Б: 20 }, { Группа: 'Нулевая', А: 0, Б: null }] }
 
 describe('Marimekko', () => {
+  it('hides labels in narrow segments only when overlap prevention is enabled', () => {
+    for (const hideOverlap of [true, false]) {
+      const resolved = resolveNativeScene(compileMarimekkoScene(source, { ...config, valueLabelHideOverlap: hideOverlap }))
+      const { plot } = resolved.geometry
+      const option = renderScene(resolved) as { series: Array<{ renderItem(params: unknown, api: unknown): { children: Array<{ type: string }> } }> }
+      const mark = option.series[0].renderItem({}, {
+        value: (dimension: number) => [0, 3, 0, 60, 0][dimension],
+        coord: ([x, y]: number[]) => [plot.x + x, plot.y + plot.height - y],
+      })
+      expect(mark.children.map(({ type }) => type)).toEqual(hideOverlap ? ['rect'] : ['rect', 'text'])
+    }
+  })
+
+  it.each(['marimekko', 'marimekko-absolute'] as const)('uses an independent width measure after aggregation and category sorting: %s', (kind) => {
+    const table: DataTable = { ...source, columns: [...source.columns, 'Вес'], rows: [
+      { Группа: 'Большая', А: 40, Б: 20, Вес: 2 },
+      { Группа: 'Большая', А: 20, Б: 10, Вес: 3 },
+      { Группа: 'Малая', А: 10, Б: 20, Вес: 15 },
+      { Группа: 'Без ширины', А: 900, Б: 100, Вес: 0 },
+    ] }
+    const scene = compileMarimekkoScene(table, { ...config, kind, aggregation: 'sum', barCategorySort: 'value-asc', marimekkoWidthField: 'Вес', showStackTotals: true })
+    expect(scene.plot.categories.map(({ value, span }) => [value, span?.start, span?.end])).toEqual([['Малая', 0, 75], ['Большая', 75, 100]])
+    expect(scene.plot.series[0].marks[1].label.text).toBe(kind === 'marimekko' ? '66,67%' : '60')
+    expect(scene.plot.totals?.map(({ value }) => value)).toEqual(kind === 'marimekko' ? [] : [30, 90])
+    expect(scene.plot.valueDomain.max).toBe(100)
+    expect(getChartPlugin(kind).validate(table, { ...config, kind, marimekkoWidthField: 'Вес' }).ok).toBe(true)
+  })
+
+  it.each(['left', 'right'] as const)('uses the direct label gap on the side opposite the %s axis', (yAxisPosition) => {
+    const scene = resolveNativeScene(compileMarimekkoScene(source, { ...config, yAxisPosition, showDirectLabels: true, directLabelGap: 30 }))
+    const { plot } = scene.geometry
+    const { graphic } = renderScene(scene) as { graphic: Array<{ id?: string; style: { x: number } }> }
+    const labels = graphic.filter(({ id }) => id?.startsWith('direct-guide-text:'))
+    expect(labels).toHaveLength(2)
+    for (const { style } of labels) {
+      expect(yAxisPosition === 'left' ? style.x - (plot.x + plot.width) : plot.x - style.x).toBeCloseTo(30)
+    }
+  })
+
   it('shows all series for the hovered category even when earlier zero segments are omitted', () => {
     const table: DataTable = { ...source, rows: [{ Группа: 'Первая', А: 0, Б: 30 }, { Группа: 'Вторая', А: 10, Б: 0 }] }
     const option = renderScene(compileMarimekkoScene(table, config)) as { series: Array<{ hoverScope: string; data: Array<{ markIndex: number }> }>; tooltip: { formatter: (input: unknown) => string } }
@@ -23,7 +62,8 @@ describe('Marimekko', () => {
     expect(html).not.toContain('Первая')
   })
   it('preserves volume in widths, shares in heights, and volume in every segment area', () => {
-    const scene = compileMarimekkoScene(source, config)
+    const scene = compileMarimekkoScene(source, { ...config, showStackTotals: true })
+    expect(scene.plot.totals).toEqual([])
     expect(scene.plot.categories.map((category) => category.value)).toEqual(['Большая', 'Малая'])
     expect(scene.plot.categories.map((category) => category.span)).toEqual([{ start: 0, end: 75, total: 90 }, { start: 75, end: 100, total: 30 }])
     scene.plot.categories.forEach((category, index) => {
@@ -43,7 +83,7 @@ describe('Marimekko', () => {
   })
 
   it.each(['vertical', 'horizontal'] as const)('renders absolute Mekko values and proportional category spans: %s', (barOrientation) => {
-    const scene = compileMarimekkoScene(source, { ...config, marimekkoMode: 'absolute', barOrientation, valueMode: 'percent' })
+    const scene = compileMarimekkoScene(source, { ...config, marimekkoMode: 'absolute', barOrientation, valueMode: 'percent', showStackTotals: true })
     expect(scene.document.chart).toMatchObject({ orientation: barOrientation, stacking: 'stacked' })
     expect(scene.plot.series.map((series) => series.marks.map((mark) => mark.value))).toEqual([[60, 10], [30, 20]])
     expect(scene.plot.series[0].marks[0].label.text).toBe('60')
@@ -53,10 +93,11 @@ describe('Marimekko', () => {
     const [large, small] = scene.plot.categories.map((category) => resolved.geometry.elements[`category-label:${category.id}`])
     const dimension = barOrientation === 'horizontal' ? 'height' : 'width'
     expect(large[dimension] / small[dimension]).toBeCloseTo(3)
-    const option = renderScene(resolved) as { xAxis: { max: number; axisLabel: { formatter: (value: number) => string } }; yAxis: { max: number; axisLabel: { formatter: (value: number) => string } } }
+    const option = renderScene(resolved) as { xAxis: { max: number; axisLabel: { formatter: (value: number) => string } }; yAxis: { max: number; axisLabel: { formatter: (value: number) => string } }; series: Array<{ id: string; data: unknown }> }
     const axis = barOrientation === 'horizontal' ? option.xAxis : option.yAxis
     expect(axis.max).toBe(scene.plot.valueDomain.max)
     expect(axis.axisLabel.formatter(60)).toBe('60')
+    expect(option.series.find(({ id }) => id.startsWith('stack-totals:'))?.data).toEqual(barOrientation === 'horizontal' ? [[90, 37.5], [30, 87.5]] : [[37.5, 90], [87.5, 30]])
   })
 
   it.each([true, false])('rotates normalized Mekko geometry and respects category order: inverse=%s', (categoryAxisInverse) => {

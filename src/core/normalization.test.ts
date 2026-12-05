@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { prepareChartData } from './chartData'
+import { createDefaultChartConfig } from '../entities/chart/model/defaultChartConfig'
 import { normalizeImportedTable, parseDateValue, parseLocalizedNumber } from './normalization'
 
 describe('localized numbers', () => {
@@ -155,4 +157,30 @@ describe('boolean missing marker context', () => {
     const table = normalizeImportedTable({ name: 'values', columns: ['value'], rows: [{ value: '10' }, { value: 'нет' }, { value: '20' }] })
     expect(table.rows.map((row) => row.value)).toEqual([10, null, 20])
   })
+})
+
+it('recognizes consecutive four-digit years and retains decimals below one with either separator', () => {
+  const table = normalizeImportedTable({ name: 'annual', columns: ['Период', 'Доля'], rows: [
+    { Период: '2000', Доля: '0.889' },
+    { Период: '2001', Доля: '0,892' },
+    { Период: '2002', Доля: '0.901' },
+  ] })
+  expect(table.rows.map((row) => row.Период)).toEqual([2000, 2001, 2002].map((year) => new Date(year, 0, 1)))
+  expect(table.timeProfiles?.Период.frequency).toBe('annual')
+  expect(table.rows.map((row) => row.Доля)).toEqual([.889, .892, .901])
+  expect(parseLocalizedNumber('0.889', ',')?.value).toBe(.889)
+  expect(parseLocalizedNumber('1.0234', ',')?.value).toBe(1.0234)
+})
+
+it('normalizes a named time period with gaps, mixed dates and a non-date row', () => {
+  const column = 'Time period'
+  const values = ['2000', '2001', '2003', '2004', '2006', '2007', '2008', '2009-01', 'Total', ':']
+  const table = normalizeImportedTable({ name: 'periods', columns: [column], rows: values.map((value) => ({ [column]: value })) })
+  expect(table.rows[0][column]).toEqual(new Date(2000, 0, 1))
+  expect(table.rows[2][column]).toEqual(new Date(2003, 0, 1))
+  expect(table.rows.at(-2)?.[column]).toBe('Total')
+  expect(table.timeProfiles?.[column].frequency).toBe('annual')
+  const prepared = prepareChartData(table, { ...createDefaultChartConfig(), xField: column })
+  expect(prepared.categories).toHaveLength(8)
+  expect(prepared.categories.every((value) => value instanceof Date)).toBe(true)
 })

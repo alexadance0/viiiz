@@ -1,4 +1,6 @@
 import { formatTimeValue, inferTimeProfile } from './timeFrequency'
+import { tableFromMatrix } from './tableHeaders'
+import { normalizeImportedTable } from './normalization'
 import type { ColumnType, DataIssue, DataTable, DataValue, TimeFrequency, TimeProfile } from './types'
 
 const serialize = (value: DataValue) => value instanceof Date ? `date:${value.toISOString()}` : `${typeof value}:${String(value)}`
@@ -28,7 +30,21 @@ export function transposeTable(table: DataTable): DataTable {
     return row
   })
 
-  return { name: table.name, columns: [firstColumn, ...transposedHeaders], rows }
+  const cellEdits: NonNullable<DataTable['cellEdits']> = {}
+  const headerEdits: NonNullable<DataTable['headerEdits']> = {}
+  table.rows.forEach((_row, rowIndex) => {
+    const field = transposedHeaders[rowIndex]
+    const original = table.cellEdits?.[firstColumn]?.[rowIndex]
+    if (original) headerEdits[field] = transposeHeader(original.value, rowIndex)
+    table.columns.slice(1).forEach((column, columnIndex) => {
+      const edit = table.cellEdits?.[column]?.[rowIndex]
+      if (edit) (cellEdits[field] ??= {})[columnIndex] = edit
+    })
+  })
+  table.columns.slice(1).forEach((column, index) => {
+    if (table.headerEdits && Object.hasOwn(table.headerEdits, column)) (cellEdits[firstColumn] ??= {})[index] = { value: table.headerEdits[column], raw: table.headerEdits[column] }
+  })
+  return { name: table.name, columns: [firstColumn, ...transposedHeaders], rows, cellEdits, headerEdits }
 }
 
 export function findDuplicateRowIndices(table: DataTable): number[] {
@@ -57,10 +73,10 @@ function reindexMetadata<T>(metadata: Record<string, Record<number, T>> | undefi
   }))
 }
 
-export function removeRows(table: DataTable, indices: number[]): DataTable {
+export function removeRows(table: DataTable, indices: number[], allowEmpty = false): DataTable {
   const removed = new Set(indices.filter((index) => Number.isInteger(index) && index >= 0 && index < table.rows.length))
   if (!removed.size) return table
-  if (removed.size === table.rows.length) throw new Error('Нельзя удалить все строки таблицы')
+  if (!allowEmpty && removed.size === table.rows.length) throw new Error('Нельзя удалить все строки таблицы')
   const keptIndices = table.rows.map((_, index) => index).filter((index) => !removed.has(index))
   const rows = keptIndices.map((index) => table.rows[index])
   const rawRows = table.rawRows ? keptIndices.map((index) => table.rawRows![index]) : undefined
@@ -74,8 +90,24 @@ export function removeRows(table: DataTable, indices: number[]): DataTable {
     rawRows,
     observationFlags: reindexMetadata(table.observationFlags, keptIndices),
     imputedCells: reindexMetadata(table.imputedCells, keptIndices),
+    cellEdits: reindexMetadata(table.cellEdits, keptIndices),
     timeProfiles,
   }
+}
+
+export function removeReviewRows(table: DataTable, indices: number[]): DataTable {
+  const removed = new Set(indices.filter((index) => Number.isInteger(index) && index >= 0 && index <= table.rows.length))
+  if (removed.size === table.rows.length + 1) throw new Error('Нельзя удалить все строки таблицы')
+  if (!removed.has(0)) return removeRows(table, [...removed].map((index) => index - 1), true)
+  const rows = (table.rawRows ?? table.rows).filter((_, index) => !removed.has(index + 1))
+  const next = normalizeImportedTable(tableFromMatrix(table.name, rows.map((row) => table.columns.map((column) => row[column]))))
+  const kept = table.rows.flatMap((_, index) => removed.has(index + 1) ? [] : [index])
+  next.cellEdits = Object.fromEntries(table.columns.map((column, columnIndex) => [next.columns[columnIndex], Object.fromEntries(kept.slice(1).flatMap((oldIndex, newIndex) => table.cellEdits?.[column]?.[oldIndex] ? [[newIndex, table.cellEdits[column][oldIndex]]] : []))]))
+  next.headerEdits = Object.fromEntries(table.columns.flatMap((column, index) => {
+    const edit = table.cellEdits?.[column]?.[kept[0]]
+    return edit ? [[next.columns[index], edit.value == null ? null : String(edit.value)]] : []
+  }))
+  return next
 }
 
 export function removeColumns(table: DataTable, columns: string[]): DataTable {
@@ -88,6 +120,7 @@ export function removeColumns(table: DataTable, columns: string[]): DataTable {
   return {
     ...table,
     columns: kept,
+    headerRow: table.headerRow ? Object.fromEntries(Object.entries(table.headerRow).filter(([column]) => kept.includes(column))) : undefined,
     rows: table.rows.map(pickRow),
     rawRows: table.rawRows?.map(pickRow),
     normalizations: pickMetadata(table.normalizations),
@@ -95,6 +128,7 @@ export function removeColumns(table: DataTable, columns: string[]): DataTable {
     timeProfiles: pickMetadata(table.timeProfiles),
     dateRules: pickMetadata(table.dateRules),
     imputedCells: pickMetadata(table.imputedCells),
+    cellEdits: pickMetadata(table.cellEdits), headerEdits: pickMetadata(table.headerEdits),
   }
 }
 

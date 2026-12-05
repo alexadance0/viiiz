@@ -1,0 +1,11 @@
+.stroke-style-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: end;
+  gap: 10px;
+}
+
+.settings-panel .stroke-style-row > label {
+  min-width: 0;
+  margin: 0;
+}

@@ -4,6 +4,7 @@ const sectionAliases: [RegExp, string][] = [
   [/Размер и фон/, 'ширина высота разрешение формат холста'],
   [/Легенда|Обозначения рядов|Подписи рядов/i, 'легенда шрифт размер цвет маркер расположение прямые подписи'],
   [/Подписи значений/, 'показать скрыть числа значения шрифт размер цвет формат'],
+  [/^Подписи секторов$/, 'доли проценты значения перенос выноски шрифт формат'],
 ]
 
 function labelText(element: Element | null): string {
@@ -34,18 +35,20 @@ export function collectSettingsSearchIndex(root: HTMLElement) {
       const options = [...element.querySelectorAll('option')].map((option) => option.textContent).join(' ')
       const typography = element.closest('.text-style-editor') ? 'шрифт текст буквы кегль font' : ''
       const axisTab = kind === 'tab' && element.closest('.dual-axis-target-tabs')
+      const affixTab = kind === 'tab' && element.closest('.number-affix-tabs')
       // These sections reveal extra fields only after choosing a mode. Keep the
       // section discoverable without changing the chart just to perform a search.
       const aliases = kind === 'group' ? sectionAliases.filter(([pattern]) => pattern.test(title)).map(([, words]) => words).join(' ') : ''
-      const keywords = `${aliases} ${options} ${typography} ${axisTab ? 'ось шкала диапазон минимум максимум шаг деления формат чисел подписи заголовок цвет шрифт' : ''}`
+      const lineSeries = element.matches('.series-settings.line-appearance-settings > summary') ? 'ряды данных цвет толщина линии тип форма пропуски стиль линий' : ''
+      const keywords = `${aliases} ${options} ${typography} ${lineSeries} ${axisTab ? 'ось шкала диапазон минимум максимум шаг деления формат чисел подписи заголовок цвет шрифт' : ''}`
       if (axisTab && (title === 'Левая' || title === 'Правая')) title += ' шкала'
       const base = JSON.stringify([category, path, title]), occurrence = counts.get(base) ?? 0
       counts.set(base, occurrence + 1)
       const id = `${base}:${occurrence}`
       entries.push({ id, category, categoryLabel, title, path, keywords, kind })
       // Mode tabs can change the chart. Navigate to their section instead;
-      // only the axis object tabs are navigation without a data change.
-      const target = kind === 'tab' && !axisTab ? element.closest('details')?.querySelector<HTMLElement>(':scope > summary') ?? element : element
+      // Axis and affix object tabs are navigation without a data change.
+      const target = kind === 'tab' && !axisTab && !affixTab ? element.closest('details')?.querySelector<HTMLElement>(':scope > summary') ?? element : element
       targets.set(id, target)
     })
   })

@@ -7,20 +7,28 @@ type CustomSeries = { hoverScope?: 'series' | 'element'; itemStyle?: Record<stri
 export function softenedStyle(style: Record<string, unknown> | undefined, background: string, strength = 1) {
   if (!style) return style
   const result = { ...style }
-  for (const key of ['color', 'borderColor', 'fill', 'stroke']) if (typeof result[key] === 'string') result[key] = softenColor(result[key] as string, background, strength)
+  for (const key of ['color', 'borderColor', 'fill', 'stroke']) {
+    const value = result[key]
+    if (typeof value === 'string') result[key] = softenColor(value, background, strength)
+    else if (value && typeof value === 'object' && 'colorStops' in value && Array.isArray(value.colorStops)) {
+      result[key] = { ...value, colorStops: value.colorStops.map((stop) => ({ ...stop, color: softenColor(stop.color, background, strength) })) }
+    }
+  }
   return result
 }
 
 export function applyCustomHover(series: CustomSeries, name: string, activeName: string | null, hoveredKey: string | null, selectedKey: string | null, _hovering: boolean, background = '#ffffff') {
   if (series.type !== 'custom' || typeof series.renderItem !== 'function') return
   const baseOpacity = Number(series.itemStyle?.opacity ?? 1)
+  const hoverKeys = hoveredKey && !selectedKey ? series.data?.find((datum) => datum?.elementKey === hoveredKey)?.hoverKeys : undefined
+  const related = Array.isArray(hoverKeys) ? new Set(hoverKeys) : undefined
   const render = series.renderItem as (...args: unknown[]) => HoverElement | null
   const decorate = (element: HoverElement, inherited: ElementInfo): HoverElement => {
     const info = { ...inherited, ...element.info }
     if (element.type === 'group') return { ...element, emphasisDisabled: true, children: element.children?.map((child) => decorate(child, info)) }
     if (!element.style) return element
     const original = element.style, owner = info.sourceSeriesName ?? name
-    const active = Boolean(activeName && owner === activeName && (selectedKey ? info.elementKey === selectedKey : series.hoverScope === 'series' || !hoveredKey || !info.elementKey || info.elementKey === hoveredKey))
+    const active = related ? related.has(info.elementKey) : Boolean(activeName && owner === activeName && (selectedKey ? info.elementKey === selectedKey : series.hoverScope === 'series' || !hoveredKey || !info.elementKey || info.elementKey === hoveredKey))
     const strength = !activeName || active ? 0 : selectedKey && owner === activeName ? .45 : 1
     if (element.type === 'text') {
       if (strength && info.labelHalo && info.displayColor) {

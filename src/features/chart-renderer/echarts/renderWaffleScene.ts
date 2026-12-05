@@ -6,6 +6,7 @@ import { resolveNativeCartesianScene } from '../../chart-types/bar/layout'
 import { contrastText } from '../../../core/color'
 import { measureTextWidth, wrapMeasuredText } from '../../../core/textMetrics'
 import { nativeGraphicTextStyle, renderNativeBarScene } from './renderBarScene'
+import { tooltipTable } from './chartTooltip'
 
 export function resolveNativeWaffleScene(scene: NativeWaffleChartScene): ResolvedScene & NativeWaffleChartScene {
   const frame = resolveNativeCartesianScene(pieFrameScene(scene))
@@ -67,7 +68,6 @@ export function renderWaffleScene(scene: ResolvedScene & NativeWaffleChartScene)
   const coordinates = waffleCellCoordinates(columns, rows, config.waffleFillDirection, config.waffleCorner, counts)
   const bounds = (index: number) => ({ x: x + coordinates[index][0] * pitch + gap / 2, y: y + coordinates[index][1] * pitch + gap / 2, width: size, height: size })
   const selection = (slice: typeof slices[number]) => ({ elementKey: slice.legacyKey, sourceSeriesName: slice.name, displayCategory: slice.name, displayValue: slice.displayValue, displayColor: slice.color })
-  const escape = (value: string) => value.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!)
   const labelGraphics: unknown[] = []
   const labelHits: Array<{ rect: { x: number; y: number; width: number; height: number }; info: ReturnType<typeof selection> & { selectionTarget: 'value-label' } }> = []
   const layouts = labels.map((slice) => {
@@ -140,7 +140,11 @@ export function renderWaffleScene(scene: ResolvedScene & NativeWaffleChartScene)
     ...option, animation: false, xAxis: undefined, yAxis: undefined,
     nativeSelectionHits: [...cells.map((slice, index) => ({ rect: bounds(index), info: selection(slice) })), ...labelHits],
     legend: { ...legend, selectedMode: false, data: legend.data?.map((item) => ({ ...item, textStyle: (config.legendLabelColorByCategory ?? config.waffleLabelColor === 'category') ? { color: slices.find((slice) => slice.name === item.name)?.color } : undefined })) },
-    tooltip: { trigger: 'item', confine: true, formatter: (params: { seriesIndex: number }) => { const slice = slices[params.seriesIndex]; return slice ? `<b>${escape(slice.name)}</b><br/>${escape(slice.displayValue)}` : '' } },
+    tooltip: { trigger: 'item', formatter: ({ seriesIndex }: { seriesIndex: number }) => {
+      const slice = slices[seriesIndex]
+      const label = config.pieValueFormat === 'absolute' ? config.yField : config.pieValueFormat === 'both' ? 'Значение и доля' : 'Доля'
+      return slice ? tooltipTable(slice.name, [{ name: slice.name, label, value: slice.displayValue, color: slice.color }]) : ''
+    } },
     graphic: [...(option.graphic as unknown[] ?? []), ...labelGraphics],
     series: slices.map((slice, sliceIndex) => {
       const offset = counts.slice(0, sliceIndex).reduce((sum, count) => sum + count, 0)

@@ -4,8 +4,8 @@ import { mapFrame, type ResolvedMapScene } from '../../chart-types/map/layout'
 import { renderHeatmapScene } from './renderHeatmapScene'
 import { nativeGraphicTextStyle } from './renderBarScene'
 import { isTileMapChart } from '../../chart-types/map/catalog'
+import { tooltipTable } from './chartTooltip'
 
-const escapeHtml = (value: unknown) => String(value ?? '').replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!)
 
 export function renderMapScene(scene: ResolvedMapScene): Record<string, unknown> {
   const base = renderHeatmapScene({ ...mapFrame(scene), geometry: scene.geometry, resolvedReservations: scene.resolvedReservations })
@@ -19,7 +19,7 @@ export function renderMapScene(scene: ResolvedMapScene): Record<string, unknown>
   })
   return { ...base, nativeSelectionHits: [], nativeCategoryLayouts: [], graphic: [...((base.graphic as unknown[]) ?? []), ...insetLabels], xAxis: undefined, yAxis: undefined, legend: { show: false }, tooltip: { trigger: 'item', confine: true, formatter: (params: { dataIndex?: number }) => {
     const region = regions[params.dataIndex ?? -1]
-    return region ? `<b>${escapeHtml(region.name)}</b><br/>${escapeHtml(config.yField)}: <b>${escapeHtml(region.displayValue)}</b>${region.colorLabel ? `<br/>${escapeHtml(region.colorLabel)}` : ''}` : ''
+    return region ? tooltipTable(region.name, [{ name: config.yField, label: config.yField, value: region.displayValue, color: region.color, detail: region.colorLabel }]) : ''
   } }, series: [{ id: 'native-map', name: config.yField, type: 'custom', coordinateSystem: 'none', triggerEvent: true, z: 5, data: regions.map((region) => ({ value: region.value, ...infoFor(region) })), renderItem: (params: { dataIndex: number }, api: { style(): { opacity?: number; borderWidth?: number } }) => {
     const region = regions[params.dataIndex], geometry = scene.geometry.map[region.id], info = infoFor(region), visual = api.style()
     const stroke = config.mapBorderColor ?? '#ffffff', lineWidth = Math.max(config.mapBorderWidth ?? .8, visual.borderWidth ?? 0)

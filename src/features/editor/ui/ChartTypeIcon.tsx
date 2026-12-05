@@ -21,6 +21,7 @@ function glyph(kind: ChartKind): ReactNode {
       {line('11,10 20,16 29,6')}
       {dots([[11,10],[20,16],[29,6]], 1.1)}
     </>
+    case 'marimekko-absolute': return <>{[[4, 7, 6, 7], [12, 15, 12, 8], [28, 8, 9, 3]].flatMap(([x, width, lower, upper]) => [<rect key={x} className="tone-1" x={x} y={24 - lower} width={width} height={lower}/>, <rect key={x + 1} className="tone-2" x={x} y={24 - lower - upper} width={width} height={upper}/>])}</>
     case 'marimekko': return <>{[[4, 7, 7], [12, 15, 12], [28, 8, 5]].flatMap(([x, width, split]) => [<rect key={`${x}-a`} className="tone-1" x={x} y={4 + split} width={width} height={20 - split}/>, <rect key={`${x}-b`} className="tone-2" x={x} y="4" width={width} height={split}/>])}</>
     case 'map-world': return <path d={mapIcons.world} fill="currentColor" fillRule="evenodd" style={{ stroke: 'none' }}/>
     case 'map-russia': return <path d={mapIcons.russia} fill="currentColor" fillRule="evenodd" style={{ stroke: 'none' }}/>

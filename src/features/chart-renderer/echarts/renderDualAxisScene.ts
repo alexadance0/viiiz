@@ -17,7 +17,9 @@ export function renderDualAxisScene(scene: ResolvedDualAxisScene): Record<string
     return source.plot.kind === 'bar' ? renderNativeBarScene(source as ResolvedNativeBarScene) : renderNativePointScene(source as ResolvedPointScene)
   })
   const xIndex = scene.plot.layers.findIndex((layer) => layer.plot.kind === 'bar') === 1 ? 1 : 0
-  const sources = scene.plot.layers.flatMap<{ id: string; name: string; color: string }>((layer) => layer.plot.series)
+  const sources = scene.plot.layers.flatMap((layer, index) => layer.plot.series.map(({ name, color }) => ({
+    name, color, group: index === 0 ? 'Левая шкала' : 'Правая шкала', formatConfig: layer.compatibilityConfig,
+  })))
   const guide = scene.guides.find((guide) => guide.kind === 'categorical-legend')!
   const plan = planDualAxisLegend(scene, scene.geometry.content.width)
   const rail = scene.geometry.reservations['guide:legend']
@@ -57,25 +59,17 @@ export function renderDualAxisScene(scene: ResolvedDualAxisScene): Record<string
     return { ...item, id: `chart-y-axis-title:${index}`, left: undefined, right: undefined, top: undefined, x: index ? rail.x + rail.width - thickness / 2 : rail.x + thickness / 2, y: scene.geometry.plot.y + scene.geometry.plot.height / 2 }
   }))
   const series = options.flatMap((option, index) => (option.series as Array<Record<string, unknown>>).filter((series) => index === xIndex || series.name !== '__x-axis-edge-affixes').map((series) => {
-    const line = scene.plot.layers[index].plot.kind === 'line'
+    const kind = scene.plot.layers[index].plot.kind
+    const line = kind === 'line'
     const name = String(series.name ?? '')
     const content = !name.startsWith('__') || series.segmentOf != null || name.startsWith('__native-bar:')
-    const z = series.interactionLayer === 'hit' ? line ? 100 : 90 : content ? line ? 60 : 10 : series.z
+    const fillZ = kind === 'area' && series.preserveLayerOrder ? series.z : 10
+    const z = series.interactionLayer === 'hit' ? line ? 100 : 90 : content ? line ? 60 : fillZ : series.z
     return { ...series, z, yAxisIndex: index, xAxisIndex: 0, ...(series.stack ? { stack: `dual-axis:${index}` } : {}), ...(series.id == null ? { id: `dual-axis:${index}:${name}` } : {}) }
   }))
   const category = scene.plot.layers[xIndex].plot.categories
   return { ...options[0], grid: { ...(options[0].grid as object), outerBoundsMode: 'none' }, xAxis: options[xIndex].xAxis,
-    yAxis: options.map((option, index) => {
-      const axis = option.yAxis as { axisTick: { gridLabelGutter?: number } }
-      const ticks = scene.plot.layers[index].plot.valueAxis.ticks
-      return {
-        ...axis, id: `dual-axis:${index ? 'right' : 'left'}`, position: index ? 'right' : 'left',
-        // Extend the shared split lines instead of drawing one half with axis ticks.
-        axisTick: axis.axisTick.gridLabelGutter && scene.plot.layers[index].compatibilityConfig.showHorizontalGrid
-          ? { ...axis.axisTick, show: ticks.visible, length: ticks.length, lineStyle: { color: config.axisLineColor, width: config.axisLineWidth, type: config.axisLineType } }
-          : axis.axisTick,
-      }
-    }), series: [...series, ...(zeroLine ? [{ ...zeroLine, xAxisIndex: 0, yAxisIndex: zeroLineIndex }] : [])], graphic: [...graphic, ...headings],
+    yAxis: options.map((option, index) => ({ ...(option.yAxis as object), id: `dual-axis:${index ? 'right' : 'left'}`, position: index ? 'right' : 'left' })), series: [...series, ...(zeroLine ? [{ ...zeroLine, xAxisIndex: 0, yAxisIndex: zeroLineIndex }] : [])], graphic: [...graphic, ...headings],
     legend: legends,
     tooltip: { trigger: 'axis', formatter: (input: unknown) => seriesTooltip(input, { ...config, numberSuffix: '' }, sources, (index) => String(category[index]?.label ?? '')) },
     nativeSelectionHits: options.flatMap((option, index) => index === xIndex ? option.nativeSelectionHits as unknown[] ?? [] : (option.nativeSelectionHits as Array<{ info?: { selectionTarget?: string } }> ?? []).filter((hit) => hit.info?.selectionTarget !== 'category-label')),
