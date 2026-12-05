@@ -43,7 +43,7 @@ describe('native Distribution layout', () => {
   })
 
   it('measures long lane labels and resolves barcode and summary endpoints before rendering', () => {
-    const short = resolveNativeDistributionScene(compileNativeDistributionScene(table, config('barcode-plot')))
+    const short = resolveNativeDistributionScene(compileNativeDistributionScene(table, config('barcode-plot', { distributionShowMedian: true })))
     const longTable: DataTable = { name: 'long', columns: ['A very long semantic lane label'], rows: [{ 'A very long semantic lane label': 1 }] }
     const long = resolveNativeDistributionScene(compileNativeDistributionScene(longTable, { ...config('barcode-plot'), yField: longTable.columns[0], yFields: longTable.columns }))
     expect(long.geometry.plot.x).toBeGreaterThan(short.geometry.plot.x)
@@ -60,6 +60,9 @@ describe('native Distribution layout', () => {
       const second = resolveNativeDistributionScene(compileNativeDistributionScene(table, config('violinplot', { distributionOrientation, distributionViolinMode: 'half', distributionViolinHalfSide: 'second' })))
       const firstShape = first.distributionGeometry.densityShapes[0], secondShape = second.distributionGeometry.densityShapes[0]
       const center = distributionOrientation === 'horizontal' ? firstShape.baseline?.y1 ?? first.distributionGeometry.marks[0]?.laneCenterPixel : firstShape.baseline?.x1 ?? first.distributionGeometry.marks[0]?.laneCenterPixel
+      const full = resolveNativeDistributionScene(compileNativeDistributionScene(table, config('violinplot', { distributionOrientation })))
+      const fullShape = full.distributionGeometry.densityShapes[0]
+      expect(fullShape.outline).toEqual(fullShape.polygon)
       expect(firstShape.polygon).not.toEqual(secondShape.polygon)
       expect(center).toBeDefined()
       const rain = resolveNativeDistributionScene(compileNativeDistributionScene(table, config('raincloud', { distributionOrientation })))
@@ -80,7 +83,7 @@ describe('native Distribution layout', () => {
 
   it('resolves Histogram and KDE geometry on continuous axes in both orientations', () => {
     for (const distributionOrientation of ['horizontal', 'vertical'] as const) {
-      const histogram = resolveNativeDistributionScene(compileNativeDistributionScene(table, config('histogram', { distributionOrientation, distributionBinCount: 4 })))
+      const histogram = resolveNativeDistributionScene(compileNativeDistributionScene(table, config('histogram', { distributionOrientation, distributionBinCount: 4, distributionShowMedian: true })))
       expect(histogram.distributionGeometry.frequencyBins).toHaveLength(4)
       expect(histogram.distributionGeometry.frequencyBins.every((bin) => bin.rect.width >= 0 && bin.rect.height >= 0)).toBe(true)
       expect(histogram.distributionGeometry.frequencySummaries).toHaveLength(1)

@@ -1,9 +1,9 @@
-import { zipSync, strToU8 } from 'fflate'
+import { zipSync, unzipSync, strToU8, strFromU8 } from 'fflate'
 import { parquetWriteBuffer } from 'hyparquet-writer'
 import { DOMParser } from '@xmldom/xmldom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { convertColumn, inferTypes } from './dataProfile'
-import { demoTable, distributionDemoTable, dumbbellDemoTable, importExcelSheets, importFile, importGoogleSheet, importGoogleSheets } from './importers'
+import { demoTable, distributionDemoTable, dumbbellDemoTable, importExcelSheets, importFile, importGoogleSheet, importGoogleSheets, importPastedTable } from './importers'
 import { normalizeImportedTable } from './normalization'
 
 const xml = (value: string) => strToU8(value)
@@ -39,6 +39,37 @@ function multiSheetFile(): File {
 }
 
 afterEach(() => vi.unstubAllGlobals())
+
+it('preserves leading empty rows and the full width in CSV and pasted tables', async () => {
+  const source = '\n\nМесяц;Продажи\nЯнварь;10\nФевраль;20\n'
+  for (const table of [importPastedTable(source), await importFile(new File([source], 'leading.csv', { type: 'text/csv' }))]) {
+    expect(table.columns).toEqual(['column_1', 'column_2'])
+    expect(table.headerRow).toEqual({ column_1: null, column_2: null })
+    expect(table.rows).toHaveLength(4)
+    expect(table.rows[0]).toEqual({ column_1: null, column_2: null })
+    expect(table.rows[1]).toEqual({ column_1: 'Месяц', column_2: 'Продажи' })
+  }
+})
+
+it('preserves leading empty worksheet rows before the real Excel header', async () => {
+  vi.stubGlobal('DOMParser', DOMParser)
+  const entries = unzipSync(new Uint8Array(await xlsxFile().arrayBuffer()))
+  entries['xl/worksheets/sheet1.xml'] = xml(strFromU8(entries['xl/worksheets/sheet1.xml']).replace(/\br="([A-Z]*)(\d+)"/g, (_match, column, row) => `r="${column}${Number(row) + 2}"`))
+  const [sheet] = await importExcelSheets(new File([zipSync(entries)], 'leading.xlsx'))
+  expect(sheet.table.columns).toHaveLength(3)
+  expect(sheet.table.headerRow?.column_1).toBeNull()
+  expect(sheet.table.rows[0].column_1).toBeNull()
+  expect(sheet.table.rows[1]).toEqual({ column_1: 'Дата', column_2: 'Сумма', column_3: 'Статус' })
+})
+
+it('imports copied cells with decimal commas, empty cells and duplicate headings', () => {
+  const table = importPastedTable('Месяц\tСумма\tСумма\r\nЯнварь\t12,5\t\r\nФевраль\t20,5\t7,5\r\n')
+  expect(table.columns).toEqual(['Месяц', 'Сумма', 'Сумма_2'])
+  expect(table.rows[0]).toEqual({ Месяц: 'Январь', Сумма: '12,5', Сумма_2: null })
+  expect(importPastedTable('Название;Значение\n"А;Б";10,5').rows).toEqual([{ Название: 'А;Б', Значение: '10,5' }])
+  expect(importPastedTable('Сумма\n12,5\n20,5').rows).toEqual([{ Сумма: '12,5' }, { Сумма: '20,5' }])
+  expect(() => importPastedTable('Месяц\tСумма')).toThrow('хотя бы одну строку данных')
+})
 
 describe('CSV import and normalization integration', () => {
   it('handles semicolon CSV with decimal commas and day-first dates', async () => {
@@ -106,6 +137,22 @@ describe('other data sources', () => {
     const [sheet] = await importExcelSheets(xlsxFile(['Значение', 'Значение', '']))
     expect(sheet.table.columns).toEqual(['Значение', 'Значение_2', 'column_3'])
     expect(sheet.table.rows[0]).toMatchObject({ Значение: '2024-Q1', Значение_2: '1 234,5', column_3: 'p' })
+  })
+
+  it('imports empty string cells and formulas without cached values, while still trimming text', async () => {
+    vi.stubGlobal('DOMParser', DOMParser)
+    const entries = unzipSync(new Uint8Array(await xlsxFile().arrayBuffer()))
+    entries['xl/worksheets/sheet1.xml'] = xml(strFromU8(entries['xl/worksheets/sheet1.xml'])
+      .replace(/<c r="B3"[^>]*>.*?<\/c>/, '<c r="B3" t="str"><f>CONCAT(A3,C3)</f><v/></c>')
+      .replace(/<c r="B4"[^>]*>.*?<\/c>/, '<c r="B4" t="str"/>')
+      .replace('<t>2024-Q1</t>', '<t>  2024-Q1  </t>')
+      .replace('<t>e</t>', '<t>   </t>'))
+    const file = new File([zipSync(entries)], 'empty-cells.xlsx')
+    const [sheet] = await importExcelSheets(file)
+    expect(sheet.table.rows[0].Дата).toBe('2024-Q1')
+    expect(sheet.table.rows[1].Сумма).toBeNull()
+    expect(sheet.table.rows[2].Сумма).toBeNull()
+    expect(sheet.table.rows[1].Статус).toBeNull()
   })
 
   it('imports a Snappy-compressed Parquet file', async () => {

@@ -1,0 +1,28 @@
+{
+  "source": "https://www.bom.gov.au/climate/averages/tables/cw_009225.shtml",
+  "csvSource": "https://www.bom.gov.au/clim_data/cdio/tables/text/IDCJCM0039_009225.csv",
+  "retrievedOn": "2026-10-12",
+  "latestAvailableData": "2026-09-01",
+  "station": { "name": "PERTH METRO", "number": "009225" },
+  "temperaturePeriod": { "from": 1994, "to": 2026, "availableYears": 32 },
+  "rainfallPeriod": { "from": 1993, "to": 2026, "availableYears": 30 },
+  "statistics": {
+    "rainfall": "Mean rainfall (mm)",
+    "maximumTemperature": "Mean maximum temperature (°C)",
+    "minimumTemperature": "Mean minimum temperature (°C)"
+  },
+  "months": [
+    { "month": "Янв.", "rainfall": 15.9, "maximumTemperature": 31.4, "minimumTemperature": 18.2 },
+    { "month": "Февр.", "rainfall": 12.5, "maximumTemperature": 31.7, "minimumTemperature": 18.4 },
+    { "month": "Март", "rainfall": 21.6, "maximumTemperature": 29.7, "minimumTemperature": 16.9 },
+    { "month": "Апр.", "rainfall": 35.2, "maximumTemperature": 26.0, "minimumTemperature": 13.8 },
+    { "month": "Май", "rainfall": 84.5, "maximumTemperature": 22.5, "minimumTemperature": 10.6 },
+    { "month": "Июнь", "rainfall": 126.9, "maximumTemperature": 19.5, "minimumTemperature": 8.7 },
+    { "month": "Июль", "rainfall": 144.3, "maximumTemperature": 18.5, "minimumTemperature": 8.1 },
+    { "month": "Авг.", "rainfall": 124.3, "maximumTemperature": 19.2, "minimumTemperature": 8.5 },
+    { "month": "Сент.", "rainfall": 78.7, "maximumTemperature": 20.7, "minimumTemperature": 9.7 },
+    { "month": "Окт.", "rainfall": 40.0, "maximumTemperature": 23.5, "minimumTemperature": 11.7 },
+    { "month": "Нояб.", "rainfall": 24.0, "maximumTemperature": 26.8, "minimumTemperature": 14.4 },
+    { "month": "Дек.", "rainfall": 9.6, "maximumTemperature": 29.6, "minimumTemperature": 16.6 }
+  ]
+}

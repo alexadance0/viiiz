@@ -17,8 +17,22 @@ const CONTEXT_MISSING: Record<string, string> = {
 const FLAG_CODES = new Set(['p', 'r', 'e', 'b', 'i', 'u', 'c', 's', 'x', 'f', 'd', 'z'])
 const TRUE_VALUES = new Set(['true', 'yes', 'y', 'да', 'д', 'истина', '1'])
 const FALSE_VALUES = new Set(['false', 'no', 'n', 'нет', 'н', 'ложь', '0'])
+const YEAR_NAME_HINT = /(^|[\s_-])(years?|год|годы|года)([\s_-]|$)/i
 const DATE_NAME_HINT = /(^|[\s_-])(date|time|year|month|day|дата|время|год|месяц|день)([\s_-]|$)/i
-const YEAR_ONLY_HINT = /(^|[\s_-])(year|год)([\s_-]|$)/i
+export const isPeriodColumnName = (name: string) => /^(?:time[\s_-]+)?period(?:\s*\[[^\]]+\])?$|^период(?:\s*\[[^\]]+\])?$/i.test(name.trim()) || YEAR_NAME_HINT.test(name)
+const fourDigitYear = /^(?:YR)?[1-9]\d{3}$/i
+
+export function resemblesAnnualColumn(values: DataValue[]) {
+  let years = 0, present = 0
+  for (const value of values) {
+    if (value == null) continue
+    const text = cleanText(value).toLowerCase()
+    if (MISSING.has(text) || CONTEXT_MISSING[text]) continue
+    present++
+    if (fourDigitYear.test(text)) years++
+  }
+  return present > 0 && years / present >= .85
+}
 
 export const MONTHS: Record<string, number> = {
   january: 1, jan: 1, январь: 1, января: 1, янв: 1,
@@ -176,7 +190,11 @@ export function parseLocalizedNumber(input: DataValue, decimalHint?: ',' | '.'):
   const comma = text.lastIndexOf(','), dot = text.lastIndexOf('.')
   let decimal: ',' | '.' | undefined = decimalHint
   let ambiguous = false
-  if (comma >= 0 && dot >= 0) decimal = comma > dot ? ',' : '.'
+  const singleSeparator = /^-?(\d+)([.,])(\d+)$/.exec(text)
+  if (singleSeparator && (Number(singleSeparator[1]) === 0 || singleSeparator[3].length !== 3)) {
+    decimal = singleSeparator[2] as ',' | '.'
+  }
+  else if (comma >= 0 && dot >= 0) decimal = comma > dot ? ',' : '.'
   else if (!decimal) {
     const separator = comma >= 0 ? ',' : dot >= 0 ? '.' : undefined
     if (separator) {
@@ -201,8 +219,8 @@ export function parseLocalizedNumber(input: DataValue, decimalHint?: ',' | '.'):
 function decimalHint(values: string[]): ',' | '.' | undefined {
   let comma = 0, dot = 0
   for (const text of values) {
-    if (/\d,\d{1,2}(?:\D|$)/.test(text)) comma++
-    if (/\d\.\d{1,2}(?:\D|$)/.test(text)) dot++
+    if (/\d,(?:\d{1,2}|\d{4,})(?:\D|$)|^-?0,\d+$/.test(text)) comma++
+    if (/\d\.(?:\d{1,2}|\d{4,})(?:\D|$)|^-?0\.\d+$/.test(text)) dot++
     if (text.includes(',') && text.includes('.')) {
       if (text.lastIndexOf(',') > text.lastIndexOf('.')) comma++
       else dot++
@@ -229,11 +247,21 @@ export function normalizeImportedTable(table: DataTable, locale = 'ru-RU', onPro
   const observationFlags: Record<string, Record<number, string[]>> = {}
 
   table.columns.forEach((column, columnIndex) => {
+    if (table.textColumns?.includes(column)) {
+      rows.forEach((row) => { if (row[column] != null) row[column] = String(row[column]) })
+      onProgress?.(columnIndex + 1, table.columns.length)
+      return
+    }
     const indexed = rows.map((row, index) => ({ value: row[column], index }))
     const strings = indexed.filter(({ value }) => typeof value === 'string').map(({ value }) => cleanText(value))
 
+    // In a boolean column, «нет» means false rather than a missing observation.
+    const booleanCandidates = indexed.filter(({ value }) => value != null && cleanText(value) !== '' && (!MISSING.has(cleanText(value).toLowerCase()) || cleanText(value).toLowerCase() === 'нет') && !CONTEXT_MISSING[cleanText(value).toLowerCase()])
+    const booleanEvidence = booleanCandidates.some(({ value }) => typeof value === 'boolean' || (!['нет', '0', '1'].includes(cleanText(value).toLowerCase()) && (TRUE_VALUES.has(cleanText(value).toLowerCase()) || FALSE_VALUES.has(cleanText(value).toLowerCase()))))
+    const booleanContext = booleanEvidence && booleanCandidates.filter(({ value }) => TRUE_VALUES.has(cleanText(value).toLowerCase()) || FALSE_VALUES.has(cleanText(value).toLowerCase())).length / Math.max(1, booleanCandidates.length) >= .95
+
     let missingConverted = 0
-    for (const item of indexed) if (typeof item.value === 'string' && MISSING.has(cleanText(item.value).toLowerCase())) { rows[item.index][column] = null; missingConverted++ }
+    for (const item of indexed) if (typeof item.value === 'string' && MISSING.has(cleanText(item.value).toLowerCase()) && !(booleanContext && cleanText(item.value).toLowerCase() === 'нет')) { rows[item.index][column] = null; missingConverted++ }
     for (const item of indexed) if (typeof item.value === 'string') {
       const flaggedMissing = cleanText(item.value).match(/^(:|\.{1,3}|…|-|—)\s+([a-z](?:[ ,]+[a-z])*)$/i)
       if (flaggedMissing) {
@@ -251,10 +279,19 @@ export function normalizeImportedTable(table: DataTable, locale = 'ru-RU', onPro
     if (!meaningful.length) { onProgress?.(columnIndex + 1, table.columns.length); return }
 
     const { order, confidence: orderConfidence } = dateOrder(strings, locale)
-    const parsedDates = meaningful.map((item) => ({ item, parsed: parseDateValue(rows[item.index][column], order, 50, YEAR_ONLY_HINT.test(column)) })).filter((item) => item.parsed)
+    const years = meaningful.map(({ value }) => cleanText(value))
+    const yearOnly = years.every((value) => /^\d{4}$/.test(value))
+    const distinctYears = yearOnly ? [...new Set(years)].map(Number).sort((left, right) => left - right) : []
+    const consecutiveYears = distinctYears.length >= 3 && distinctYears[0] >= 1700 && distinctYears.at(-1)! <= 2200
+      && distinctYears.every((year, index) => year === distinctYears[0] + index)
+    const namedYear = YEAR_NAME_HINT.test(column)
+    const allowYear = isPeriodColumnName(column) || yearOnly && DATE_NAME_HINT.test(column) || consecutiveYears
+    const parsedDates = meaningful.map((item) => ({
+      item,
+      parsed: parseDateValue(rows[item.index][column], order, 50, namedYear || allowYear && fourDigitYear.test(cleanText(item.value))),
+    })).filter((item) => item.parsed)
     const dateRatio = parsedDates.length / meaningful.length
-    const yearOnly = meaningful.every((item) => /^\d{4}$/.test(String(item.value)))
-    if (dateRatio >= .85 && (!yearOnly || DATE_NAME_HINT.test(column))) {
+    if (dateRatio >= .85 && (!yearOnly || allowYear)) {
       for (const { item, parsed } of parsedDates) rows[item.index][column] = parsed!.value
       const format = mostFrequent(parsedDates.map((item) => item.parsed!.format))
       const ambiguous = parsedDates.filter((item) => item.parsed!.ambiguous).length
@@ -292,6 +329,7 @@ export function normalizeImportedTable(table: DataTable, locale = 'ru-RU', onPro
     onProgress?.(columnIndex + 1, table.columns.length)
   })
   const timeProfiles = Object.fromEntries(table.columns.flatMap((column) => {
+    if (table.textColumns?.includes(column)) return []
     const profile = inferTimeProfile(rawRows.map((row) => row[column]), rows.map((row) => row[column]))
     return profile ? [[column, profile]] : []
   }))

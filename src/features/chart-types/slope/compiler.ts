@@ -1,5 +1,7 @@
+import { getSeriesColor } from '../../../core/seriesColor'
+import { activeLineColorDistribution, distributeLineColors, distributedLineColor } from '../../../core/lineSeriesColors'
 import { planCategoryDateLabels } from '../../../core/chartDateAxis'
-import type { PreparedChartData } from '../../../core/chartData'
+import { firstSourceRowIndex, type PreparedChartData } from '../../../core/chartData'
 import { changeColor, describeChange, formatChange } from '../../../core/changeSemantics'
 import { niceNumericScale, orderedBounds, prepareVisibleChartData, slopePositionKey } from '../../../core/chartScale'
 import { formatChartNumber } from '../../../core/numberFormat'
@@ -11,29 +13,40 @@ import type { CartesianPointScene, CartesianSlopePlotScene, NativeSlopeChartScen
 import type { AxisSpec } from '../../chart-layout/axisLayout'
 import { legacyPointElementKey } from '../line/compiler'
 
-const paletteFallback = ['#1677a6', '#168a72', '#e56b45', '#d0a52b', '#3f8fba', '#a45ca4', '#6f9d45', '#c64f70']
-const seriesColor = (config: ChartConfig, name: string, index: number) => config.seriesStyles[name]?.color ?? (config.palette?.length ? config.palette : [config.color, ...paletteFallback.slice(1)])[index % Math.max(1, config.palette?.length ?? paletteFallback.length)]
 const coordinate = (value: DataValue, index: number) => value instanceof Date ? value.toISOString() : `${index}:${String(value ?? '')}`
 
-export function prepareSlopeComparison(table: DataTable, config: ChartConfig): PreparedChartData {
+function findSlopeComparison(table: DataTable, config: ChartConfig): PreparedChartData | undefined {
   const prepared = prepareVisibleChartData(table, config)
   const available = new Set(prepared.categories.map(slopePositionKey))
   const requested = config.slopeXValues ?? []
   const selected = requested.length === 2 && new Set(requested).size === 2 && requested.every((key) => available.has(key))
     ? new Set(requested)
     : prepared.categories.length === 2 ? new Set(prepared.categories.map(slopePositionKey)) : undefined
-  if (!selected) throw new Error('Выберите две позиции по оси X для наклонного графика.')
+  if (!selected) return
   const indices = prepared.categories.flatMap((value, index) => selected.has(slopePositionKey(value)) ? [index] : [])
-  if (indices.length !== 2) throw new Error('Выберите две позиции по оси X для наклонного графика.')
+  if (indices.length !== 2) return
   return { categories: indices.map((index) => prepared.categories[index]), series: prepared.series.map((series) => ({ ...series, data: indices.map((index) => series.data[index]) })) }
 }
 
-function sourceRowIndex(table: DataTable, config: ChartConfig, category: DataValue, seriesName: string) {
-  return table.rows.findIndex((row) => {
-    const value = row[config.xField]
-    const sameCategory = value instanceof Date && category instanceof Date ? value.getTime() === category.getTime() : value === category
-    return sameCategory && (!config.seriesField || String(row[config.seriesField] ?? '') === seriesName)
-  })
+export function prepareSlopeComparison(table: DataTable, config: ChartConfig): PreparedChartData {
+  const prepared = findSlopeComparison(table, config)
+  if (!prepared) throw new Error('Выберите две позиции по оси X для наклонного графика.')
+  return prepared
+}
+
+function slopeCategoryLabels(categories: DataValue[], table: DataTable, config: ChartConfig) {
+  const labels = planCategoryDateLabels(categories, table, { ...config, dateAxisStepUnit: 'auto' }, { labelEveryDate: true })
+  return categories.map((value, index) => config.categoryLabelOverrides?.x?.[coordinate(value, index)] ?? labels[index] ?? String(value ?? ''))
+}
+
+export function slopeDateLabelPreview(table: DataTable, config: ChartConfig) {
+  const prepared = findSlopeComparison(table, config)
+  return prepared && slopeCategoryLabels(prepared.categories, table, config)
+}
+
+export function slopeSelectedValueVisible(table: DataTable, config: ChartConfig, series: string, key: string) {
+  const index = findSlopeComparison(table, config)?.categories.findIndex((category) => legacyPointElementKey(series, category) === key)
+  return (index === 0 ? config.slopeShowStartValue : index === 1 ? config.slopeShowEndValue : undefined) ?? config.slopeShowValues ?? true
 }
 
 const frameElements = (config: ChartConfig) => ([['title', config.title, config.titleText], ['subtitle', config.subtitle, config.subtitleText], ['note', config.note, config.noteText], ['source', config.source, config.sourceText]] as const)
@@ -43,44 +56,49 @@ const frameElements = (config: ChartConfig) => ([['title', config.title, config.
 export function compileNativeSlopeScene(table: DataTable, config: ChartConfig): NativeSlopeChartScene {
   if (config.kind !== 'slope') throw new Error(`Native slope compiler cannot compile ${config.kind}.`)
   const prepared = prepareSlopeComparison(table, config)
-  const labels = planCategoryDateLabels(prepared.categories, table, config)
+  const colors = distributeLineColors(config, prepared.series)
+  const sourceRow = config.aggregation === 'none' ? firstSourceRowIndex(table, config.xField, config.seriesField) : undefined
+  const labels = slopeCategoryLabels(prepared.categories, table, config)
   const positions = prepared.categories.map((value, index): SlopePositionScene => {
     const key = coordinate(value, index)
-    return { id: syntheticDatumId('slope-position', slopePositionKey(value)), value, coordinate: key, label: config.categoryLabelOverrides?.x?.[key] ?? labels[index] ?? String(value ?? ''), ordinal: index === 0 ? 'start' : 'end' }
+    return { id: syntheticDatumId('slope-position', slopePositionKey(value)), value, coordinate: key, label: labels[index], ordinal: index === 0 ? 'start' : 'end' }
   }) as [SlopePositionScene, SlopePositionScene]
   const series = prepared.series.map((source, seriesIndex): SlopeSeriesScene => {
     const id = seriesId(config.seriesField || 'measure', source.name)
-    const color = seriesColor(config, source.name, seriesIndex)
+    const color = distributedLineColor(config, source.name, colors) ?? getSeriesColor(config, source.name, seriesIndex)
     const style = config.seriesStyles[source.name]
-    const marker = { visible: true as const, shape: style?.markerShape ?? 'circle' as const, size: style?.markerSize ?? 11, fill: style?.markerFill ?? color, stroke: style?.markerBorder ?? color, strokeWidth: style?.markerBorderWidth ?? 2 }
+    const [start, end] = source.data
+    const descriptor = start == null || end == null ? undefined : describeChange(start, end)
+    const directionColor = descriptor && config.slopeColorByChange && !activeLineColorDistribution(config)
+      ? changeColor(descriptor, config.slopeIncreaseColor ?? '#168a72', config.slopeDecreaseColor ?? '#db5a5a', config.slopeNeutralColor ?? '#777580')
+      : undefined
+    const resolvedColor = directionColor ?? color
+    const marker = { visible: true as const, shape: style?.markerShape ?? 'circle' as const, size: style?.markerSize ?? 11, fill: directionColor ?? style?.markerFill ?? color, stroke: directionColor ?? style?.markerBorder ?? color, strokeWidth: style?.markerBorderWidth ?? 2 }
     const points = prepared.categories.map((category, categoryIndex): CartesianPointScene => {
       const value = source.data[categoryIndex]
-      const rowIndex = sourceRowIndex(table, config, category, source.name)
-      const datumId = config.aggregation === 'none' && rowIndex >= 0 ? rawDatumId(rowIndex, source.name) : aggregateDatumId(category, source.name)
+      const rowIndex = sourceRow?.(category, source.name)
+      const datumId = rowIndex != null ? rawDatumId(rowIndex, source.name) : aggregateDatumId(category, source.name)
       const legacyKey = legacyPointElementKey(source.name, category)
+      const override = config.elementStyles[legacyKey]
       return {
         type: 'point', id: markElementId(id, datumId), datumId, seriesId: id, legacyKey, category, categoryIndex, value,
         displayCategory: formatTimeValue(category, table.timeProfiles?.[config.xField], config.dateLabelFormat),
-        displayValue: value == null ? 'пропуск' : formatChartNumber(value, config), marker,
-        label: { visible: false, text: value == null ? '' : formatChartNumber(value, config), style: config.valueText, position: 'auto' },
+        displayValue: value == null ? 'пропуск' : formatChartNumber(value, config),
+        marker: { ...marker, shape: override?.markerShape ?? marker.shape, size: override?.markerSize ?? marker.size, fill: override?.markerFill ?? override?.color ?? marker.fill, stroke: override?.markerBorder ?? override?.color ?? marker.stroke, strokeWidth: override?.markerBorderWidth ?? marker.strokeWidth, opacity: override?.fillOpacity ?? 1 },
+        label: { visible: override?.showLabel ?? false, text: override?.label || (value == null ? '' : formatChartNumber(value, config)), style: override?.valueText ?? config.valueText, position: override?.labelPosition ?? 'top' },
       }
     }) as [CartesianPointScene, CartesianPointScene]
-    const start = points[0].value, end = points[1].value
-    const descriptor = start == null || end == null ? undefined : describeChange(start, end)
-    const resolvedColor = descriptor && config.slopeColorByChange
-      ? changeColor(descriptor, config.slopeIncreaseColor ?? '#168a72', config.slopeDecreaseColor ?? '#db5a5a', config.slopeNeutralColor ?? '#777580')
-      : color
     return {
       id, name: source.name, color, visible: true,
       stroke: { color: resolvedColor, width: style?.lineWidth ?? 2.5, type: style?.lineType ?? 'solid', opacity: 1 },
-      marker: config.slopeColorByChange && descriptor ? { ...marker, fill: resolvedColor, stroke: resolvedColor } : marker,
+      marker,
       points,
       change: descriptor ? {
         descriptor,
         showLabel: config.slopeShowChange ?? false,
         label: formatChange(descriptor, config.slopeChangeFormat ?? 'absolute', config, config.slopeChangePercentDecimals ?? 0),
         labelPosition: config.slopeChangePosition ?? 'middle',
-        colorByDirection: config.slopeColorByChange ?? false,
+        colorByDirection: directionColor != null,
         resolvedColor,
       } : undefined,
     }
@@ -97,17 +115,19 @@ export function compileNativeSlopeScene(table: DataTable, config: ChartConfig): 
   const categoryStyle = config.xAxisLabelText ?? config.axisLabelText
   const valueStyle = config.yAxisLabelText ?? config.axisLabelText
   const categoryAxis: AxisSpec = { id: 'category', channel: 'category', orientation: 'horizontal', placement: { kind: 'side', side: config.xAxisPosition }, line: { visible: false }, ticks: { visible: config.showXTicks, length: config.tickLength }, labels: { visible: config.showXAxisLabels ?? true, size: 0, gap: config.xAxisLabelGap ?? 8, rotation: typeof config.xAxisLabelRotate === 'number' ? config.xAxisLabelRotate : 0, style: categoryStyle }, title: { visible: config.showXAxisTitle, text: config.xAxisTitle, size: 0, gap: config.xAxisTitleGap, style: config.xAxisTitleText ?? config.axisTitleText } }
-  const valueAxis: AxisSpec = { id: 'value', channel: 'value', orientation: 'vertical', placement: { kind: 'side', side: config.yAxisPosition }, line: { visible: config.showYAxisLine }, ticks: { visible: config.showYTicks, length: config.tickLength }, labels: { visible: false, size: 0, gap: config.yAxisLabelGap ?? 8, style: valueStyle }, title: { visible: config.showYAxisTitle, text: config.yAxisTitle, size: 0, gap: config.yAxisTitleGap, style: config.yAxisTitleText ?? config.axisTitleText } }
-  const showValues = config.slopeShowValues ?? true, showNames = config.slopeShowSeriesNames ?? true
+  const valueAxis: AxisSpec = { id: 'value', channel: 'value', orientation: 'vertical', placement: { kind: 'side', side: config.yAxisPosition }, line: { visible: config.showYAxisLine }, ticks: { visible: config.showYTicks, length: config.tickLength }, labels: { placement: config.yAxisScaleType === 'log' ? undefined : config.valueAxisLabelPlacement, visible: false, size: 0, gap: config.yAxisLabelGap ?? 8, style: valueStyle }, title: { visible: config.showYAxisTitle, text: config.yAxisTitle, size: 0, gap: config.yAxisTitleGap, style: config.yAxisTitleText ?? config.axisTitleText } }
+  const showValues = [config.slopeShowStartValue ?? config.slopeShowValues ?? true, config.slopeShowEndValue ?? config.slopeShowValues ?? true]
+  const showNames = config.slopeShowSeriesNames ?? true
   const endpointItems: SlopeEndpointLabelScene[] = []
   series.forEach((item) => item.points.forEach((point, index) => {
-    if (point.value == null || index === 0 && !showValues || index === 1 && !showValues && !showNames) return
+    const endpointValue = showValues[index] && config.elementStyles[point.legacyKey]?.showLabel == null
+    if (point.value == null || index === 0 && !endpointValue || index === 1 && !endpointValue && !showNames) return
     const color = item.change?.colorByDirection ? item.change.resolvedColor : item.color
-    endpointItems.push({ id: `slope-label:${point.id}`, pointId: point.id, seriesId: item.id, side: index === 0 ? 'left' : 'right', valueText: showValues ? point.displayValue : undefined, seriesText: index === 1 && showNames ? config.seriesStyles[item.name]?.legendLabel?.trim() || item.name : undefined, color, style: { ...config.valueText, color } })
+    endpointItems.push({ id: `slope-label:${point.id}`, pointId: point.id, seriesId: item.id, side: index === 0 ? 'left' : 'right', valueText: endpointValue ? point.displayValue : undefined, seriesText: index === 1 && showNames ? config.seriesStyles[item.name]?.legendLabel?.trim() || item.name : undefined, color, style: { ...config.valueText, color } })
   }))
   const plot: CartesianSlopePlotScene = {
     kind: 'slope', positions, series, valueDomain, categoryAxis, valueAxis,
-    guides: { horizontal: config.showHorizontalGrid, vertical: config.showVerticalGrid, xAxisLine: config.showXAxisLine, internalValueLabels: Boolean(config.slopeShowYAxis && (config.showYAxisLabels ?? true)), grid: { color: config.gridColor, width: config.gridWidth, type: config.gridType }, axisLine: { color: config.axisLineColor, width: config.axisLineWidth, type: config.axisLineType } },
+    guides: { horizontal: config.showHorizontalGrid, vertical: config.showVerticalGrid, xAxisLine: config.showXAxisLine, internalValueLabels: config.showYAxisLabels ?? true, grid: { color: config.gridColor, width: config.gridWidth, type: config.gridType }, axisLine: { color: config.axisLineColor, width: config.axisLineWidth, type: config.axisLineType } },
     endpointLabels: { distance: 8, collision: 'shift-y', hideOverlap: false, items: endpointItems },
   }
   const elements: ChartElement[] = [

@@ -1,0 +1,20 @@
+/* Shared square controls, sized in screen pixels even on a zoomed canvas. */
+.annotation-floating-toolbar.text-fragment-toolbar.portal-text-toolbar{display:flex;align-items:center;flex-wrap:wrap;height:auto;min-height:50px;width:max-content;box-sizing:border-box;gap:6px;padding:8px;border:1px solid var(--line,#d4d4d4);border-radius:0;background:#fff;color:var(--ink,#202027)!important;box-shadow:none;overflow:visible;font:400 12px/1.4 'Wix Madefor Text',sans-serif!important}
+.text-fragment-toolbar.portal-text-toolbar :is(button,select,input){box-sizing:border-box;border-radius:0;height:32px;min-height:32px;font:500 12px/1.2 'Wix Madefor Text',sans-serif!important;color:inherit;background:#fff}
+.text-fragment-toolbar.portal-text-toolbar select{width:156px!important;padding:5px 8px;border:1px solid var(--line);font-weight:400!important}
+.text-fragment-toolbar.portal-text-toolbar .text-size-field{height:32px;width:92px;grid-template-columns:26px 38px 26px}
+.text-fragment-toolbar.portal-text-toolbar .text-size-field input{width:38px;padding:0;font-size:12px!important}
+.text-fragment-toolbar.portal-text-toolbar .text-size-field button{width:26px;padding:0;font-size:16px!important}
+.text-fragment-toolbar.portal-text-toolbar :is(.annotation-format-group,.annotation-align){display:flex;gap:2px;border:0;padding:0 0 0 6px;border-left:1px solid var(--line)}
+.text-fragment-toolbar.portal-text-toolbar :is(.annotation-format-group,.annotation-align) button{display:grid;place-items:center;width:30px;padding:0;border:1px solid transparent}
+.text-fragment-toolbar.portal-text-toolbar button:hover{background:var(--surface-subtle,#f7f7f7)}
+.text-fragment-toolbar.portal-text-toolbar button[aria-pressed=true]{background:var(--ink,#202027);border-color:var(--ink,#202027);color:#fff}
+.text-fragment-toolbar.portal-text-toolbar :is(button,input,select):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.text-fragment-toolbar.portal-text-toolbar .hero-color-control.compact{width:30px;height:32px;border:0}
+.text-fragment-toolbar.portal-text-toolbar .hero-color-control.compact .hero-color-trigger{width:30px;height:32px;min-height:32px;border:0;box-shadow:none}
+.text-fragment-toolbar.portal-text-toolbar .hero-color-control.compact:not(.line-indicator) .hero-color-trigger :is(.color-swatch,[data-slot=color-swatch]){position:absolute;inset:6px 5px;width:20px;height:20px;border-radius:0}
+.text-fragment-toolbar.portal-text-toolbar .hero-color-control.line-indicator.compact{width:30px;height:32px;border:0}
+.text-fragment-toolbar.portal-text-toolbar .hero-color-control.line-indicator .hero-color-trigger{width:30px;height:32px;min-height:32px;border:0;box-shadow:none}
+.text-fragment-toolbar.portal-text-toolbar .hero-color-control.line-indicator .hero-color-trigger :is(.color-swatch,[data-slot=color-swatch]){position:absolute;inset:auto 5px 3px;width:20px;height:3px;border:0;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 24%,transparent);border-radius:0}
+.text-fragment-toolbar.portal-text-toolbar .hero-color-control.line-indicator .hero-color-icon{position:absolute;inset:3px 0 auto;width:100%;height:19px;padding:0;align-items:start;filter:none}
+@media(max-width:600px){.text-fragment-toolbar.portal-text-toolbar select{width:140px!important}.annotation-floating-toolbar.text-fragment-toolbar.portal-text-toolbar{gap:6px;padding:8px}}

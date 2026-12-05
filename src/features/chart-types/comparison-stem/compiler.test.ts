@@ -6,6 +6,7 @@ import { resolveNativeComparisonStemScene } from './layout'
 import { createDefaultChartConfig } from '../../../entities/chart/model/defaultChartConfig'
 import type { NativeComparisonStemChartScene } from '../../../entities/chart/model/ChartScene'
 import { applySeriesVisualState } from '../../../components/ChartCanvas'
+import { softenColor } from '../../../core/color'
 
 const table: DataTable = {
   name: 'comparison', columns: ['category', 'value', 'before', 'after'], rows: [
@@ -19,6 +20,91 @@ const table: DataTable = {
 const config = (kind: ChartConfig['kind']): ChartConfig => ({ ...createDefaultChartConfig(), kind, xField: 'category', yField: 'value', yFields: ['value'], aggregation: 'none' })
 
 describe('native comparison/stem compiler', () => {
+  it.each(['dumbbell', 'dot-plot'] as const)('%s puts direct labels outside the point rows on the correct edge', (kind) => {
+    for (const side of ['top', 'left', 'right'] as const) {
+      const source: ChartConfig = { ...config(kind), yFields: ['before', 'after'], dumbbellStartField: 'before', dumbbellEndField: 'after',
+        dumbbellOrientation: side === 'top' ? 'horizontal' : 'vertical', yAxisPosition: side === 'left' ? 'right' : 'left',
+        showDirectLabels: true, showDirectLabelLines: true, directLabelGap: 30 }
+      const resolved = resolveNativeComparisonStemScene(getChartPlugin(kind).compile(table, source) as NativeComparisonStemChartScene)
+      const { plot } = resolved.geometry
+      const rail = resolved.resolvedReservations.find(({ reservation }) => reservation.id === 'guide:direct-series')!
+      expect(rail.reservation.side).toBe(side)
+      const { graphic } = renderScene(resolved) as { graphic: Array<{ id?: string; style: { x: number; y: number }; shape?: { points: number[][] } }> }
+      const texts = graphic.filter(({ id }) => id?.startsWith('direct-guide-text:'))
+      expect(texts).toHaveLength(2)
+      for (const { id, style } of texts) {
+        if (side === 'top') expect(style.y).toBeLessThan(plot.y)
+        else {
+          const distance = side === 'right' ? style.x - plot.x - plot.width : plot.x - style.x
+          const radius = Math.max(...resolved.plot.series.flatMap((series) => series.points.map(({ marker }) => (marker.size + marker.strokeWidth) / 2)))
+          expect(distance - radius).toBeCloseTo(30)
+        }
+        const line = graphic.find((element) => element.id === id!.replace('text:', 'line:'))!
+        const series = resolved.plot.series.find((series) => id === `direct-guide-text:${series.id}`)!
+        const points = series.points.map(({ id }) => resolved.comparisonGeometry.points[id])
+        const [anchorX, anchorY] = line.shape!.points[0]
+        if (side === 'top') expect(anchorY).toBeCloseTo(Math.min(...points.map((point) => point.y)))
+        else expect(anchorX).toBeCloseTo((side === 'left' ? Math.min : Math.max)(...points.map((point) => point.x)))
+      }
+    }
+  })
+
+  it.each(['horizontal', 'vertical'] as const)('dot plots keep editable values, negative values and gaps without stems: %s', (dumbbellOrientation) => {
+    const source = { ...config('dot-plot'), dumbbellOrientation, yFields: ['before', 'after'], showValues: true }
+    const scene = getChartPlugin('dot-plot').compile({ ...table, rows: [...table.rows, { category: 'Negative', value: -2, before: -4, after: 0 }] }, source) as NativeComparisonStemChartScene
+    expect(scene.plot.variant).toBe('dot')
+    expect(scene.plot.orientation).toBe(dumbbellOrientation)
+    expect(scene.document.chart).toMatchObject({ family: 'dot-plot', orientation: dumbbellOrientation })
+    expect(scene.plot.connectors).toEqual([])
+    expect(scene.plot.series[0].points.map((point) => point.value)).toContain(-4)
+    expect(scene.plot.series[1].points).toHaveLength(4)
+    expect(scene.elements.filter((element) => element.role === 'mark')).toHaveLength(9)
+    expect(scene.plot.valueDomain.min).toBeLessThanOrEqual(-4)
+    expect(() => renderScene(scene)).not.toThrow()
+  })
+
+  it.each(['horizontal', 'vertical'] as const)('arrow plots keep pair semantics and point arrowheads toward the end value: %s', (dumbbellOrientation) => {
+    const source = { ...config('arrow-plot'), dumbbellOrientation, dumbbellStartField: 'before', dumbbellEndField: 'after', dumbbellColorByChange: true, dumbbellShowDifference: true, showValues: true }
+    const scene = getChartPlugin('arrow-plot').compile({ ...table, rows: [...table.rows, { category: 'Equal', value: 0, before: 0, after: 0 }] }, source) as NativeComparisonStemChartScene
+    expect(scene.plot.variant).toBe('arrow')
+    expect(scene.document.chart).toMatchObject({ family: 'arrow-plot', orientation: dumbbellOrientation })
+    expect(scene.plot.categories.map((category) => category.value)).toEqual(['A', 'B', 'C', 'Equal'])
+    expect(scene.plot.connectors.map((connector) => [connector.fromValue, connector.toValue])).toEqual([[10, 14], [20, 18], [8, 17], [0, 0]])
+    const resolved = resolveNativeComparisonStemScene(scene)
+    const option = renderScene(resolved) as { series: Array<{ renderItem(params: { dataIndex: number }): { children: Array<{ type: string; shape: { points?: number[][] }; style: { stroke: string; opacity: number } }> } }> }
+    const ends = option.series[1]
+    for (const index of [0, 1]) {
+      const head = ends.renderItem({ dataIndex: index }).children[0]
+      expect(head.type).toBe('polyline')
+      const geometry = resolved.comparisonGeometry.points[scene.plot.series[1].points[index].id]
+      expect(head.shape.points![1]).toEqual([geometry.x, geometry.y])
+      const dimension = dumbbellOrientation === 'horizontal' ? 0 : 1
+      const direction = (scene.plot.connectors[index].toValue - scene.plot.connectors[index].fromValue) * (dumbbellOrientation === 'horizontal' ? 1 : -1)
+      expect((head.shape.points![1][dimension] - head.shape.points![0][dimension]) * direction).toBeGreaterThan(0)
+      expect(head.style.stroke).toBe(scene.plot.connectors[index].stroke.color)
+    }
+    expect(ends.renderItem({ dataIndex: 3 }).children[0].type).toBe('circle')
+    expect(option.series[0].renderItem({ dataIndex: 0 }).children.every((child) => child.type === 'text')).toBe(true)
+
+    const start = scene.plot.series[0].points[0]
+    const customColor = source.color
+    const edited = getChartPlugin('arrow-plot').compile(table, {
+      ...source, dumbbellShowStartValue: false, valueLabelPosition: 'bottom',
+      elementStyles: { [start.legacyKey]: { showLabel: true }, [scene.plot.series[1].points[0].legacyKey]: { color: customColor } },
+    }) as NativeComparisonStemChartScene
+    expect(edited.plot.series[0].points.every((point) => !point.label.visible)).toBe(true)
+    expect(edited.plot.series[1].points[0].label.position).toBe(dumbbellOrientation === 'horizontal' ? 'left' : 'bottom')
+    expect(edited.plot.connectors[0].stroke.color).toBe(customColor)
+    expect(edited.plot.series[1].points[0].marker.stroke).toBe(customColor)
+  })
+
+  it('validates arrow pairs and places all three chart types in their own category', () => {
+    expect(getChartPlugin('arrow-plot').validate(table, config('arrow-plot')).ok).toBe(false)
+    expect(getChartPlugin('arrow-plot').validate(table, { ...config('arrow-plot'), dumbbellStartField: 'before', dumbbellEndField: 'before' }).ok).toBe(false)
+    expect(getChartPlugin('arrow-plot').validate(table, { ...config('arrow-plot'), dumbbellStartField: 'before', dumbbellEndField: 'after' }).ok).toBe(true)
+    for (const kind of ['dot-plot', 'dumbbell', 'arrow-plot'] as const) expect(getChartPlugin(kind).category).toBe('point-comparison')
+  })
+
   it.each(['lollipop', 'horizontal-lollipop'] as const)('%s emits editable source points and derived stable stems', (kind) => {
     const plugin = getChartPlugin(kind), source = config(kind)
     const scene = plugin.compile(table, source)
@@ -113,6 +199,19 @@ describe('native comparison/stem compiler', () => {
     expect(option.graphic.filter((item) => item.id?.startsWith('comparison-category-grid:'))).toHaveLength(scene.plot.categories.length)
   })
 
+  it.each(['horizontal-lollipop', 'dumbbell'] as const)('%s independently renders both grid directions', (kind) => {
+    for (const showHorizontalGrid of [false, true]) for (const showVerticalGrid of [false, true]) {
+      const source = { ...config(kind), yFields: kind === 'dumbbell' ? ['before', 'after'] : ['value'], showHorizontalGrid, showVerticalGrid }
+      const scene = getChartPlugin(kind).compile(table, source) as NativeComparisonStemChartScene
+      const resolved = resolveNativeComparisonStemScene(scene)
+      const option = renderScene(resolved) as { xAxis: { splitLine: { show: boolean } }; graphic: Array<{ id?: string; shape?: { x1: number; x2: number; y1: number; y2: number } }> }
+      const lines = option.graphic.filter((item) => item.id?.startsWith('comparison-category-grid:'))
+      expect(lines).toHaveLength(showHorizontalGrid ? scene.plot.categories.length : 0)
+      expect(lines.every((line) => line.shape?.y1 === line.shape?.y2 && line.shape!.x1 < line.shape!.x2)).toBe(true)
+      expect(option.xAxis.splitLine.show).toBe(showVerticalGrid)
+    }
+  })
+
   it('preserves custom mark/stem interaction styling and fully resolved direct guides', () => {
     const source = { ...config('lollipop'), yFields: ['before', 'after'], showDirectLabels: true, showDirectLabelLines: true, seriesStyles: { before: { legendNote: 'baseline' }, after: {} } }
     const scene = getChartPlugin('lollipop').compile(table, source)
@@ -122,10 +221,10 @@ describe('native comparison/stem compiler', () => {
     expect(resolved.comparisonGeometry.directLabels[before.id]).toMatchObject({ collision: 'shift-y', leader: { points: expect.any(Array) }, noteY: expect.any(Number) })
     const option = renderScene(resolved) as { series: Array<{ name: string; data: Array<{ itemStyle: Record<string, unknown>; selectionTarget?: string }>; renderItem(params: { dataIndex: number }): { children: Array<{ info?: { selectionTarget?: string }; style?: Record<string, unknown> }> } }>; graphic: Array<{ comparisonConnectorSeriesNames?: string[]; children?: Array<{ style?: { opacity?: number } }> }> }
     applySeriesVisualState(option as unknown as Record<string, unknown>, source, 'before')
-    expect(option.series.find((series) => series.name === 'after')?.data[0].itemStyle.opacity).toBe(.22)
+    expect(option.series.find((series) => series.name === 'after')?.data[0].itemStyle.opacity).toBe(1)
     const afterMark = option.series.find((series) => series.name === 'after')!
-    expect(afterMark.renderItem({ dataIndex: 0 }).children[0].style?.opacity).toBe(.22)
-    expect(option.graphic.find((item) => item.comparisonConnectorSeriesNames?.includes('after'))?.children?.[0].style?.opacity).toBeCloseTo(.72 * .22)
+    expect(afterMark.renderItem({ dataIndex: 0 }).children[0].style).toMatchObject({ opacity: 1, fill: softenColor(after.points[0].marker.fill) })
+    expect(option.graphic.find((item) => item.comparisonConnectorSeriesNames?.includes('after'))?.children?.[0].style?.opacity).toBeCloseTo(.72)
     const beforeGuide = option.series.find((series) => series.name === '__comparison-direct-guide:before')!
     expect(beforeGuide.data[0].selectionTarget).toBe('guide')
     expect(beforeGuide.renderItem({ dataIndex: 0 }).children.some((child) => child.info?.selectionTarget === 'guide')).toBe(true)

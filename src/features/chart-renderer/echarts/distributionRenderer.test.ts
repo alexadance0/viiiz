@@ -8,7 +8,7 @@ import { renderScene } from './renderScene'
 
 const table: DataTable = { name: 'renderer', columns: ['value'], rows: [{ value: 1 }, { value: 1 }, { value: 2 }] }
 const config = (kind: NativeDistributionKind, overrides: Partial<ChartConfig> = {}): ChartConfig => ({ ...createDefaultChartConfig(), kind, xField: 'value', yField: 'value', yFields: ['value'], aggregation: 'none', ...overrides })
-const render = (kind: NativeDistributionKind, overrides: Partial<ChartConfig> = {}) => renderScene(resolveNativeDistributionScene(compileNativeDistributionScene(table, config(kind, overrides)))) as { series: Array<{ type: string; data: Array<{ elementId: string; datumId: string; seriesId: string; elementKey: string; symbolSize?: number }> }>; graphic: Array<{ id?: string }>; xAxis: { type: string; axisLabel: { align: string } }; yAxis: { type: string; axisLabel: { align: string } }; nativeSelectionHits: unknown[]; nativeCategoryLayouts: Array<{ category: string }> }
+const render = (kind: NativeDistributionKind, overrides: Partial<ChartConfig> = {}) => renderScene(resolveNativeDistributionScene(compileNativeDistributionScene(table, config(kind, overrides)))) as { series: Array<{ type: string; data: Array<{ elementId: string; datumId: string; seriesId: string; elementKey: string; symbolSize?: number }> }>; graphic: Array<{ id?: string }>; xAxis: { type: string; axisLabel: { align: string } }; yAxis: { type: string; axisLabel: { align: string } }; nativeSelectionHits: unknown[]; nativeCategoryLayouts: Array<{ category: string }>; tooltip: { formatter(input: unknown): string } }
 
 describe('native Distribution renderer', () => {
   it('maps resolved points/counts and barcode primitives with native metadata', () => {
@@ -21,7 +21,7 @@ describe('native Distribution renderer', () => {
   })
 
   it('draws semantic lane grids and summaries without fake series', () => {
-    const option = render('jitter-plot', { showHorizontalGrid: true, showVerticalGrid: false })
+    const option = render('jitter-plot', { showHorizontalGrid: true, showVerticalGrid: false, distributionShowMedian: true })
     expect(option.series.some((series) => (series as unknown as { name?: string }).name === '__distribution-grid')).toBe(false)
     expect(option.graphic.some((item) => item.id?.startsWith('distribution-grid:'))).toBe(true)
     expect(option.graphic.some((item) => item.id?.startsWith('summary:'))).toBe(true)
@@ -48,11 +48,25 @@ describe('native Distribution renderer', () => {
   })
 
   it('adapts resolved Histogram and KDE geometry without renderer-side math', () => {
-    const histogram = render('histogram', { distributionBinCount: 4 })
+    const histogram = render('histogram', { distributionBinCount: 4, distributionShowMedian: true })
     expect(histogram.series).toHaveLength(1)
     expect(histogram.series[0]).toMatchObject({ type: 'custom', data: expect.arrayContaining([expect.objectContaining({ elementId: expect.any(String), datumId: expect.any(String) })]) })
     expect(histogram.graphic.some((item) => item.id?.includes('frequency-summary'))).toBe(true)
     expect(render('kde-plot').series[0]).toMatchObject({ type: 'custom' })
+  })
+
+  it.each([
+    ['histogram', ['Наблюдений']],
+    ['kde-plot', ['Плотность']],
+    ['boxplot', ['Медиана', 'Среднее', 'Q1–Q3', 'Наблюдений']],
+    ['counts-plot', ['Наблюдений']],
+  ] as const)('uses the common tooltip with the relevant data for %s', (kind, labels) => {
+    const option = render(kind)
+    const entries = option.series.flatMap((series) => series.data.slice(0, 1).map((data) => ({ data })))
+    const html = option.tooltip.formatter(kind === 'kde-plot' ? entries : entries[0])
+    expect(html).toContain('chart-tooltip-header')
+    expect(html).toContain('chart-tooltip-value')
+    for (const label of labels) expect(html).toContain(label)
   })
 
   it('keeps semantic legend identity when display labels and colors are equal', () => {

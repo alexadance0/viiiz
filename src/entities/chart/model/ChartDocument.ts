@@ -11,5 +11,5 @@ export interface ChartDocument {
   chart: ChartSpec
   annotations: ChartAnnotation[]
   decorations: ChartDecoration[]
-  overrides: Pick<ChartConfig, 'elementStyles' | 'seriesStyles' | 'categoryLabelOverrides'>
+  overrides: Pick<ChartConfig, 'elementStyles' | 'seriesStyles' | 'categoryLabelOverrides' | 'canvasTextOverrides'>
 }

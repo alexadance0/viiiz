@@ -1,20 +1,28 @@
-import { isBarChart } from './chartKinds'
 import type { ChartConfig } from './types'
 
-export const valueLabelPosition = (config: ChartConfig, kind: ChartConfig['kind']) => {
-  const configured = config.valueLabelPosition ?? 'auto'
-  if (isBarChart(kind) && config.barOrientation === 'horizontal') return ({ auto: 'right', top: 'right', bottom: 'left', 'inside-top': 'insideRight', 'inside-center': 'inside', 'inside-bottom': 'insideLeft' } as const)[configured]
+export const valueLabelPosition = (position: ChartConfig['valueLabelPosition'], horizontal: boolean, value = 0) => {
+  const configured = position ?? 'auto'
+  if (configured === 'auto' && value < 0) return horizontal ? 'left' : 'bottom'
+  if (horizontal) return ({ auto: 'right', top: 'right', bottom: 'left', 'inside-top': 'insideRight', 'inside-center': 'inside', 'inside-bottom': 'insideLeft' } as const)[configured]
   if (configured === 'auto') return 'top'
   return ({ 'inside-top': 'insideTop', 'inside-center': 'inside', 'inside-bottom': 'insideBottom' } as const)[configured as 'inside-top' | 'inside-center' | 'inside-bottom'] ?? configured
 }
 
 export const valueLabelAlignment = (position: string) => ({
-  align: position === 'left' ? 'right' as const : position === 'right' ? 'left' as const : 'center' as const,
-  verticalAlign: position === 'top' ? 'bottom' as const : position === 'bottom' ? 'top' as const : 'middle' as const,
+  align: position === 'left' || position === 'insideRight' ? 'right' as const : position === 'right' || position === 'insideLeft' ? 'left' as const : 'center' as const,
+  verticalAlign: position === 'top' || position === 'insideBottom' ? 'bottom' as const : position === 'bottom' || position === 'insideTop' ? 'top' as const : 'middle' as const,
 })
 
 export const isInsideValueLabel = (config: Pick<ChartConfig, 'valueLabelPosition'>) =>
   ['inside-top', 'inside-center', 'inside-bottom'].includes(config.valueLabelPosition ?? '')
+
+export const insideBarLabelPosition = (position: ChartConfig['valueLabelPosition']) =>
+  position === 'inside-top' || position === 'inside-bottom' ? position : 'inside-center' as const
+
+export const barLabelPosition = (position: ChartConfig['valueLabelPosition'], insideOnly: boolean) =>
+  insideOnly ? insideBarLabelPosition(position) : position === 'bottom' ? 'top' : position ?? 'auto'
+
+export const supportsBarLabelAbsorption = (kind: ChartConfig['kind']) => kind === 'bar' || kind === 'horizontal-bar'
 
 export const absorbedBarLabelPlacement = (
   horizontal: boolean,
@@ -49,13 +57,13 @@ export const absorbedBarLabelPlacement = (
   return { inside, x: category, y: coordinate, align: 'center' as const, verticalAlign: verticalAlign as 'top' | 'bottom' }
 }
 
-export const barSeriesGeometry = (band: number, config: Pick<ChartConfig, 'barWidth' | 'barSeriesGap'>, seriesCount: number, seriesIndex: number, stacked: boolean) => {
+export const barSeriesGeometry = (band: number, config: Pick<ChartConfig, 'barWidth' | 'barSeriesGap'>, seriesCount: number, seriesIndex: number, stacked: boolean, widthScale = 100) => {
   const groupWidth = band * Math.max(.1, Math.min(1, (config.barWidth ?? 68) / 100))
   const count = stacked ? 1 : Math.max(1, seriesCount)
   const gapRatio = Math.max(-.9, (config.barSeriesGap ?? 30) / 100)
   const width = groupWidth / Math.max(.1, count + Math.max(0, count - 1) * gapRatio)
   const offset = stacked ? 0 : -groupWidth / 2 + width / 2 + seriesIndex * width * (1 + gapRatio)
-  return { groupWidth, width, offset }
+  return { groupWidth, width: width * Math.max(.1, Math.min(2, Number.isFinite(widthScale) ? widthScale / 100 : 1)), offset }
 }
 
 export const denseValueLabelStride = (
@@ -95,8 +103,10 @@ export const valueLabelBoxPlacement = ({
   }
   const inside = configured.startsWith('inside-')
   let x = category - width / 2, y = value - height - 3
+  if (configured === 'auto' && value > baseline) y = value + 3
   if (horizontal) {
     x = value + 3
+    if (configured === 'auto' && value < baseline) x = value - width - 3
     y = category - height / 2
     if (inside) x = configured === 'inside-center' ? (baseline + value) / 2 - width / 2 : configured === 'inside-bottom' ? baseline + (value >= baseline ? 3 : -width - 3) : value + (value >= baseline ? -width - 3 : 3)
     else if (configured === 'bottom') x = baseline + (value >= baseline ? -width - 3 : 3)

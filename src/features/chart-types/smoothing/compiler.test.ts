@@ -16,6 +16,17 @@ const config = (kind: 'moving-average-line' | 'moving-average-scatter', override
 })
 
 describe('native smoothing compiler', () => {
+  it('scales and labels the visible moving average even when its window includes older values', () => {
+    const source: DataTable = { name: 'dates', columns: ['period', 'a'], rows: [
+      { period: new Date(2020, 0, 1), a: 1000 }, { period: new Date(2021, 0, 1), a: 10 },
+      { period: new Date(2022, 0, 1), a: 20 }, { period: new Date(2023, 0, 1), a: 30 },
+    ] }
+    const scene = compileNativeSmoothingScene(source, config('moving-average-line', { yFields: ['a'], movingAverageWindow: 2, xAxisMin: '2021-01-01', xAxisMax: '2022-01-01', showValues: true, valueLabelMode: 'ends' }))
+    const average = scene.plot.layers.find((layer) => layer.role === 'average')!
+    expect(average.points.map((point) => point.label.visible)).toEqual([false, true, true, false])
+    expect(scene.plot.valueDomain.max).toBeGreaterThanOrEqual(505)
+    expect(scene.plot.valueDomain.max).toBeLessThan(1000)
+  })
   it.each(smoothingFixtures)('compiles deterministic characterization fixture: $name', ({ table: sourceTable, config: sourceConfig }) => {
     for (const kind of ['moving-average-line', 'moving-average-scatter'] as const) {
       const scene = compileNativeSmoothingScene(sourceTable, { ...sourceConfig, kind })
@@ -30,6 +41,7 @@ describe('native smoothing compiler', () => {
     expect(normalizeMovingAverageWindow(-20)).toBe(2)
     expect(normalizeMovingAverageWindow(999)).toBe(999)
     expect(movingAverage([1, 2, 3, 4, null, 6], 3)).toEqual([null, null, 2, 3, null, null])
+    expect(movingAverage([1, null, 3, null, null, 9, 11], 3, 2)).toEqual([null, null, 2, null, null, null, 10])
   })
 
   it.each(['moving-average-line', 'moving-average-scatter'] as const)('%s compiles source groups and explicit stable layers', (kind) => {
@@ -54,9 +66,9 @@ describe('native smoothing compiler', () => {
   })
 
   it('keeps raw points editable and derived points out of source-data selection', () => {
-    const scene = compileNativeSmoothingScene(table, config('moving-average-line', { showValues: true }))
+    const scene = compileNativeSmoothingScene(table, config('moving-average-line', { showValues: true, valueLabelMode: 'all' }))
     expect(scene.plot.layers.filter((layer) => layer.role === 'raw').flatMap((layer) => layer.points).every((point) => point.editable && !point.label.visible)).toBe(true)
-    expect(scene.plot.layers.filter((layer) => layer.role === 'average').flatMap((layer) => layer.points).every((point) => !point.editable && point.role === 'derived' && point.label.visible)).toBe(true)
+    expect(scene.plot.layers.filter((layer) => layer.role === 'average').flatMap((layer) => layer.points).every((point) => !point.editable && point.role === 'derived' && (point.value == null || point.label.visible))).toBe(true)
     expect(nativeMarkSelections(scene)).toHaveLength(table.rows.length * 2)
     expect(chartValueLabelSelections(table, config('moving-average-line'))).toHaveLength(table.rows.length * 2 - 1)
   })

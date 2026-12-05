@@ -1,0 +1,22 @@
+.line-inset-artwork,.line-inset-range-picker{position:absolute;inset:auto;touch-action:none}
+.line-inset-artwork{inset:0;width:100%;height:100%;pointer-events:none;z-index:2}
+.line-inset-range-picker{z-index:150;cursor:crosshair;user-select:none}
+.line-inset-range-picker:focus-visible{outline:1px dashed var(--canvas-ui-ink);outline-offset:2px}
+.line-inset-draft{position:absolute;background:color-mix(in srgb,var(--canvas-ui-ink) 7%,transparent);border:1px dashed var(--canvas-ui-ink);pointer-events:none}
+.line-inset-range-notice{position:absolute;left:8px;top:8px;padding:6px 8px;background:var(--canvas-ui-paper);color:var(--canvas-ui-ink);border:1px solid currentColor;font-size:12px;pointer-events:none}
+.line-inset-controls,.line-inset-area-controls{position:absolute;z-index:4;touch-action:none}
+.line-inset-area-controls{z-index:3}
+.line-inset-move,.line-inset-resize{position:absolute;margin:0;padding:0;border:0;background:transparent;color:var(--canvas-ui-ink);border-radius:0;touch-action:none}
+.line-inset-move{inset:0;width:100%;height:100%;cursor:grab}
+.line-inset-move:active{cursor:grabbing}
+.line-inset-move.docked{cursor:pointer}
+.line-inset-move:hover,.line-inset-move:focus-visible{outline:1px dashed var(--canvas-ui-ink);outline-offset:0}
+.line-inset-resize{width:22px;height:22px;transform:translate(-50%,-50%);display:grid;place-items:center}
+.line-inset-resize::after{content:"";width:8px;height:8px;border:1px solid currentColor;background:var(--canvas-ui-paper)}
+.line-inset-divider{position:absolute;z-index:5;display:grid;place-items:center;transform:translateX(-50%);cursor:col-resize;touch-action:none;user-select:none;color:var(--canvas-ui-ink)}
+.line-inset-divider:is(:hover,:focus-visible,.dragging)::before{content:"";width:1px;height:100%;background:currentColor;opacity:.85}
+.line-inset-divider:focus-visible{outline:1px dashed currentColor}
+.line-inset-proportions{position:absolute;z-index:4;display:grid;color:var(--canvas-ui-ink);font:600 24px/1.2 'Wix Madefor Text',sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+.line-inset-proportions>span{display:grid;place-items:center;overflow:hidden}
+.chart-canvas-shell:has(>.line-inset-proportions){background:var(--canvas-ui-paper)}
+.chart-canvas-shell:has(>.line-inset-proportions)>:is(.chart-canvas,.line-inset-artwork,.line-inset-controls,.line-inset-area-controls,.chart-shared-hover,.canvas-annotation,.decoration-overlay){visibility:hidden}

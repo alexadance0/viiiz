@@ -1,0 +1,27 @@
+.settings-panel .number-affix-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.number-affix-field { display: grid; min-width: 0; grid-template-columns: minmax(0, 1fr) 42px; align-items: end; gap: 4px; }
+.number-affix-field > label { min-width: 0; }
+.settings-panel .number-affix-field .number-affix-symbol {
+  width: 100%;
+  min-width: 0;
+  padding-left: 7px;
+  padding-right: 18px !important;
+  background-position: right 4px center !important;
+  background-size: 12px !important;
+}
+.number-affix-group { display: grid; min-width: 0; gap: var(--settings-control-gap); }
+.number-affix-group[hidden] { display: none; }
+.settings-panel .number-affix-tabs .tabs__tab { padding-inline: 8px; }
+.settings-panel .number-affix-tabs .tabs__panel[data-inert] { display: none; }
+.number-format-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; align-items: end; }
+.number-format-pair > :only-child { grid-column: 1 / -1; }
+.settings-panel .number-format-settings .number-format-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, .74fr);
+  gap: 8px;
+  align-items: center;
+}
+.number-format-conversion { display: grid; gap: var(--settings-control-gap); padding-top: calc(var(--settings-group-gap) - var(--settings-control-gap)); border-top: 1px solid var(--line); }
+.settings-panel .number-format-settings .number-format-row input:disabled { background: var(--surface-subtle); color: var(--chart-axis); }
+.settings-panel .number-affix-preview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; padding: 9px 10px 11px; background: var(--surface-subtle); color: var(--chart-axis); overflow-wrap: anywhere; }
+.settings-panel .number-affix-preview output { display: block; width: 100%; padding: 0; color: var(--ink); text-align: center; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }

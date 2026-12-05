@@ -19,6 +19,72 @@ function resolve(kind: 'bar' | 'line' | 'area', categories: Array<string | Date>
 }
 
 describe('native ECharts line and area adapter', () => {
+  it('adds the above-grid Y label gap only between labels and plot', () => {
+    const settings = { valueAxisLabelPlacement: 'above-grid' as const, showYAxisLabels: true, yAxisPosition: 'left' as const }
+    const small = resolve('line', ['A', 'B', 'C'], { ...settings, yAxisLabelGap: 10 })
+    const large = resolve('line', ['A', 'B', 'C'], { ...settings, yAxisLabelGap: 50 })
+    expect(large.geometry.plot.x - small.geometry.plot.x).toBeCloseTo(40)
+    const axis = renderScene(large).yAxis as { axisLabel: { margin: number } }
+    expect(axis.axisLabel.margin).toBe(large.plot.valueAxis.labels.size + 50)
+  })
+  it('keeps label padding with manual dates without showing observations outside the selected period', () => {
+    const table: DataTable = { name: 'date range', columns: ['period', 'first'], rows: [1, 11, 21, 31].map((day, index) => ({ period: new Date(2025, 0, day), first: index * 10 })) }
+    const config = { ...lineAreaFixtures[0].config, kind: 'line' as const, xField: 'period', yField: 'first', yFields: ['first'], xAxisMin: '2025-01-06', xAxisMax: '2025-01-26', showValues: true, valueLabelMode: 'ends' as const, missingMode: 'connect' as const }
+    const scene = resolveNativeCartesianScene(getChartPlugin('line').compile(table, config))
+    if (scene.plot.kind !== 'line') throw new Error('Expected a line plot')
+    expect(scene.plot.categoryAxis.pointInset).toBeGreaterThan(0)
+    const seriesId = scene.plot.series[0].id
+    const option = renderScene(scene) as { series: Array<{ id?: string; data: Array<{ value: [number, number | null] }> }> }
+    const data = option.series.find((series) => series.id === seriesId)!.data
+    expect(data.map((point) => point.value[0])).toEqual([+new Date(2025, 0, 6), +new Date(2025, 0, 11), +new Date(2025, 0, 21), +new Date(2025, 0, 26)])
+    expect(data.map((point) => point.value[1])).toEqual([5, 10, 20, 25])
+  })
+  it('anchors a direct series label to the last visible observation', () => {
+    const table: DataTable = { name: 'date range', columns: ['period', 'first'], rows: [1, 11, 21, 31].map((day, index) => ({ period: new Date(2025, 0, day), first: index + 1 })) }
+    const config = { ...lineAreaFixtures[0].config, kind: 'line' as const, xField: 'period', yField: 'first', yFields: ['first'], xAxisMin: '2025-01-06', xAxisMax: '2025-01-26', showDirectLabels: true }
+    const option = renderScene(getChartPlugin('line').compile(table, config)) as { series: Array<{ name?: string; data: Array<{ directLegendLabel?: boolean; value: [number, number] }> }> }
+    const label = option.series.find((item) => item.name?.startsWith('__point-direct-label:'))
+    expect(label?.data[0].value[0]).toBe(+new Date(2025, 0, 21))
+  })
+  it.each(['bar', 'line', 'area'] as const)('uses only full %s intervals for ticks, grid lines and labels', (kind) => {
+    const axisAt = (max: number) => {
+      const scene = resolve(kind, ['a', 'b'], { yAxisMin: 0.1, yAxisMax: max, yAxisStep: 0.2 })
+      return renderScene(scene).yAxis
+    }
+    expect(axisAt(0.74)).toMatchObject({
+      max: 0.74, interval: 0.2, axisTick: { customValues: [0.1, 0.3, 0.5, 0.7] }, axisLabel: { customValues: [0.1, 0.3, 0.5, 0.7] },
+    })
+    expect(axisAt(0.7)).toMatchObject({ axisTick: { customValues: null }, axisLabel: { customValues: null } })
+  })
+
+  it('preserves aligned numeric-category bounds instead of shrinking them again for labels', () => {
+    const source = lineAreaFixtures[0]
+    const table: DataTable = { name: 'years', columns: ['period', 'first'], rows: [{ period: 2000, first: 30000 }, { period: 2020, first: 75000 }] }
+    const config = { ...source.config, kind: 'line' as const, xField: 'period', yField: 'first', yFields: ['first'], minimumPlotInsets: { top: 100, left: 80, right: 30, bottom: 60 } }
+    const option = renderScene(getChartPlugin('line').compile(table, config))
+    expect(option.grid).toMatchObject({ containLabel: false, outerBoundsMode: 'none' })
+  })
+  it.each([['area', [30, 10]], ['stacked-area', [30, 70]]] as const)('anchors %s series names at the center of the visible fill', (kind, expected) => {
+    const fixture = lineAreaFixtures[0]
+    const table = { name: 'Area label anchors', columns: ['period', 'first', 'second'], rows: [
+      { period: 'A', first: 40, second: 15 }, { period: 'B', first: 60, second: 20 },
+    ] }
+    const option = getChartPlugin(kind).buildOption(table, { ...fixture.config, kind, xField: 'period', yField: 'first', yFields: ['first', 'second'], yAxisPosition: 'left', showDirectLabels: true }) as {
+      series: Array<{ name: string; data: Array<{ value: [unknown, number]; label?: { position: string } }> }>
+    }
+    const anchors = option.series.filter((series) => series.name.startsWith('__point-direct-label:'))
+    expect(anchors.map((series) => series.data[0].value[1])).toEqual(expected)
+    expect(anchors.every((series) => series.data[0].label?.position === 'right')).toBe(true)
+  })
+
+  it('keeps spline tangents natural instead of horizontal at every sample', () => {
+    const fixture = lineAreaFixtures[0]
+    const option = renderScene(getChartPlugin('spline').compile(fixture.table, { ...fixture.config, kind: 'spline' })) as { series: Array<{ type: string; smooth?: number; smoothMonotone?: string }> }
+    for (const series of option.series.filter((item) => item.type === 'line')) {
+      expect(series.smooth).toBe(.45)
+      expect(series.smoothMonotone).toBeUndefined()
+    }
+  })
   it.each([...NATIVE_LINE_KINDS, ...NATIVE_AREA_KINDS])('%s never reaches the legacy builder', (kind) => {
     const fixture = lineAreaFixtures[10]
     const table = kind === 'seasonal-line' ? { ...fixture.table, rows: [...fixture.table.rows, ...fixture.table.rows.map((row) => ({ ...row, period: new Date((row.period as Date).getFullYear() + 1, (row.period as Date).getMonth(), 1) }))] } : fixture.table
@@ -40,7 +106,7 @@ describe('native ECharts line and area adapter', () => {
     const scene = getChartPlugin(source.config.kind).compile(source.table, source.config)
     const resolved = resolveNativeCartesianScene(scene)
     const option = renderScene(resolved) as { grid: Record<string, number | boolean>; xAxis: { boundaryGap: boolean }; series: Array<{ areaStyle?: unknown }> }
-    expect(option.grid).toEqual({ left: resolved.geometry.plot.x, top: resolved.geometry.plot.y, right: resolved.geometry.canvas.width - resolved.geometry.plot.x - resolved.geometry.plot.width, bottom: resolved.geometry.canvas.height - resolved.geometry.plot.y - resolved.geometry.plot.height, containLabel: false })
+    expect(option.grid).toEqual({ left: resolved.geometry.plot.x, top: resolved.geometry.plot.y, right: resolved.geometry.canvas.width - resolved.geometry.plot.x - resolved.geometry.plot.width, bottom: resolved.geometry.canvas.height - resolved.geometry.plot.y - resolved.geometry.plot.height, containLabel: false, outerBoundsMode: resolved.plot.categories.every((category) => typeof category.value === 'string') ? 'none' : 'auto' })
     expect(option.xAxis.boundaryGap).toBe(false)
     expect(option.series[0].areaStyle).toBeTruthy()
   })
@@ -81,13 +147,22 @@ describe('native ECharts line and area adapter', () => {
     expect(scene.geometry.plot.x).toBe(reference.geometry.plot.x)
   })
 
+  it('centers a stacked left guide in its layer without replacing values', () => {
+    const fixture = lineAreaFixtures[0]
+    const table: DataTable = { name: 'stack', columns: ['period', 'first', 'second'], rows: [{ period: 'Alpha', first: 10, second: 20 }] }
+    const config: ChartConfig = { ...fixture.config, kind: 'stacked-area', yFields: ['first', 'second'], showValues: true, showDirectLabels: true, yAxisPosition: 'right' }
+    const option = renderScene(getChartPlugin('stacked-area').compile(table, config)) as { series: Array<{ name: string; data: Array<{ value: unknown; label?: { formatter: string } }> }> }
+    expect(option.series.find((series) => series.name === 'second')?.data[0].value).toEqual([0, 20])
+    expect(option.series.find((series) => series.name.startsWith('__point-direct-label:second'))?.data[0].value).toEqual([0, 20])
+  })
+
   it('uses the same shared edge contract for Area and keeps value labels rail-aligned', () => {
     for (const kind of ['line', 'area'] as const) {
       const scene = resolve(kind, ['Long first category', 'Middle', 'Long last category'])
       const option = renderScene(scene) as { grid: { left: number }; yAxis: { axisLabel: { align: string } } }
       expect(scene.geometry.axes.value.x).toBe(scene.geometry.content.x)
       expect(option.grid.left).toBe(scene.geometry.plot.x)
-      expect(option.yAxis.axisLabel.align).toBe('right')
+      expect(option.yAxis.axisLabel.align).toBe('left')
     }
   })
 
@@ -96,14 +171,16 @@ describe('native ECharts line and area adapter', () => {
     const option = renderScene(scene) as { series: Array<{ name: string; z?: number; lineStyle?: { color?: string; opacity?: number }; endLabel?: { formatter?: string } }> }
     expect(option.series.find((series) => series.name === '2023')).toMatchObject({ lineStyle: { color: '#d9d7df', opacity: .45 } })
     expect(option.series.find((series) => series.name === '2024')).toMatchObject({ z: 1001, lineStyle: { color: seasonalTrendConfig.color, opacity: 1 }, endLabel: { formatter: '{name|2024}' } })
-    expect(option.series.find((series) => series.name === '2023')?.endLabel).toBeUndefined()
+    expect(option.series.find((series) => series.name === '2023')).toMatchObject({
+      endLabel: { show: false }, emphasis: { endLabel: { show: false } }, select: { endLabel: { show: false } },
+    })
   })
 
   it('renders indexed values consistently in marks, labels, tooltip metadata, and zero line', () => {
     const scene = getChartPlugin('indexed-line').compile(indexedTrendTable, { ...indexedTrendConfig, showValues: true, showZeroLine: true })
     const option = renderScene(scene) as { series: Array<{ name: string; markLine?: unknown; data: Array<{ value?: number | null; displayValue?: string; label?: { formatter?: string } }> }> }
     const series = option.series.find((item) => item.name === 'value')!
-    expect(series.data.map((point) => point.value)).toEqual([100, 150, null, 50])
+    expect(series.data.map((point) => Array.isArray(point.value) ? point.value[1] : point.value)).toEqual([100, 150, null, 50])
     expect(series.data[0]).toMatchObject({ displayValue: '100', label: { formatter: '100' } })
     expect(series.markLine).toBeTruthy()
   })
@@ -115,8 +192,11 @@ describe('native ECharts line and area adapter', () => {
     expect(option.legend.formatter('value')).toBe('Индекс')
   })
 
-  it('renders a generic categorical group item without a fake series or Seasonal config', () => {
-    const scene = getChartPlugin('indexed-line').compile(indexedTrendTable, { ...indexedTrendConfig, showLegend: true, showDirectLabels: false })
+  it('styles a generic categorical group item without a fake series', () => {
+    const scene = getChartPlugin('indexed-line').compile(indexedTrendTable, {
+      ...indexedTrendConfig, showLegend: true, showDirectLabels: false,
+      canvasTextOverrides: { [JSON.stringify(['legend', 'item', 'legend:group:test'])]: { style: { weight: 700 } } },
+    })
     if (scene.plot.kind !== 'line') throw new Error('Expected native line plot')
     const guide = scene.guides.find((item) => item.kind === 'categorical-legend')!
     guide.items = [{ id: 'legend:group:test', label: 'Группа', visible: true, color: '#778899', target: { kind: 'group', seriesIds: [scene.plot.series[0].id] } }]
@@ -126,7 +206,7 @@ describe('native ECharts line and area adapter', () => {
       id: 'categorical-legend:legend:group:test',
       children: expect.arrayContaining([
         expect.objectContaining({ style: expect.objectContaining({ stroke: '#778899' }) }),
-        expect.objectContaining({ style: expect.objectContaining({ text: 'Группа' }) }),
+        expect.objectContaining({ style: expect.objectContaining({ text: 'Группа', fontWeight: 700 }) }),
       ]),
     }))
     expect(option.series.some((series) => series.name === 'Группа' || series.name === 'legend:group:test')).toBe(false)

@@ -1,12 +1,31 @@
 export type DataValue = string | number | boolean | Date | null
 export type DataRow = Record<string, DataValue>
 
+export interface SourceMapping {
+  xField: string
+  aggregation?: 'none' | 'sum' | 'average' | 'min' | 'max' | 'count'
+}
+export interface DataSource {
+  id: string
+  name: string
+  table: Omit<DataTable, 'sources'>
+  types: Record<string, ColumnType>
+  fields: Record<string, string>
+  selection?: { rows: number[]; columns: number[] }
+}
 export interface DataTable {
+  /** Chart-only observation keys distinguish another series’ dates from real missing cells. */
+  sourceObservations?: Record<string, string[]>
+  sources?: DataSource[]
   name: string
   columns: string[]
   rows: DataRow[]
+  headerRow?: Record<string, string | null>
+  textColumns?: string[]
   importWarnings?: string[]
   rawRows?: DataRow[]
+  cellEdits?: Record<string, Record<number, { value: DataValue; raw: DataValue }>>
+  headerEdits?: Record<string, string | null>
   normalizations?: Record<string, NormalizationSummary>
   observationFlags?: Record<string, Record<number, string[]>>
   timeProfiles?: Record<string, TimeProfile>
@@ -53,14 +72,16 @@ export interface DataIssue {
   examples?: string[]
 }
 
-export type ChartKind = 'bar' | 'stacked-bar' | 'normalized-stacked-bar' | 'waterfall'
+export type ChartKind = 'dual-axis' | 'bar' | 'stacked-bar' | 'normalized-stacked-bar' | 'waterfall'
   | 'horizontal-bar' | 'butterfly' | 'horizontal-stacked-bar' | 'horizontal-normalized-stacked-bar'
-  | 'lollipop' | 'horizontal-lollipop' | 'dumbbell'
-  | 'line' | 'spline' | 'step-line' | 'indexed-line' | 'seasonal-line' | 'slope' | 'range-line' | 'step-range-line' | 'confidence-line'
-  | 'moving-average-line' | 'moving-average-scatter' | 'heatmap' | 'treemap' | 'pie' | 'donut' | 'waffle'
-  | 'area' | 'stacked-area' | 'normalized-stacked-area' | 'scatter' | 'bubble'
+  | 'lollipop' | 'horizontal-lollipop' | 'dumbbell' | 'dot-plot' | 'arrow-plot'
+  | 'bump' | 'line' | 'spline' | 'step-line' | 'indexed-line' | 'seasonal-line' | 'slope' | 'range-line' | 'step-range-line' | 'confidence-line'
+  | 'map-russia' | 'map-usa' | 'map-europe' | 'map-world' | 'tilemap-russia' | 'tilemap-usa' | 'tilemap-europe' | 'tilemap-world' | 'moving-average-line' | 'moving-average-scatter' | 'heatmap' | 'calendar-heatmap' | 'treemap' | 'sankey' | 'pie' | 'donut' | 'waffle' | 'marimekko' | 'marimekko-absolute'
+  | 'area' | 'stacked-area' | 'normalized-stacked-area' | 'stream-graph' | 'scatter' | 'bubble' | 'connected-scatter'
   | 'boxplot' | 'violinplot' | 'raincloud' | 'histogram' | 'kde-plot' | 'ridgeline' | 'beeswarm' | 'strip-plot' | 'jitter-plot' | 'counts-plot' | 'barcode-plot'
 export interface ChartTextStyle {
+  underline?: boolean
+  backgroundColor?: string
   fontFamily: string
   size: number
   color: string
@@ -70,11 +91,30 @@ export interface ChartTextStyle {
   align: 'left' | 'center' | 'right'
 }
 export type MarkerShape = 'circle' | 'rect' | 'roundRect' | 'triangle' | 'diamond'
+export type LineColorDistribution = 'first' | 'last' | 'direction' | 'change'
+export interface PaletteSnapshot {
+  colors: string[]
+  name?: string
+  reversed?: boolean
+  baseColor?: string
+  monoSteps?: number
+  gradientSteps?: number
+  gradientColors?: [string, string] | [string, string, string]
+}
 export interface MarkerStyle { showMarker?: boolean; markerShape?: MarkerShape; markerSize?: number; markerFill?: string; markerBorder?: string; markerBorderWidth?: number }
 export type TreemapLabelPosition = 'top-left' | 'top-center' | 'top-right' | 'center-left' | 'center' | 'center-right' | 'bottom-left' | 'bottom-center' | 'bottom-right'
-export interface ChartElementStyle extends MarkerStyle { color?: string; fillOpacity?: number; borderColor?: string; borderWidth?: number; barWidth?: number; showLabel?: boolean; showName?: boolean; showValue?: boolean; labelAutoContrast?: boolean; label?: string; labelPosition?: 'top' | 'right' | 'bottom' | 'left'; waterfallLabelPosition?: ChartConfig['valueLabelPosition']; treemapLabelPosition?: TreemapLabelPosition; valueText?: ChartTextStyle; lineWidth?: number; lineType?: 'solid' | 'dashed' | 'dotted' }
+export interface ChartElementStyle extends MarkerStyle { color?: string; fillOpacity?: number; borderColor?: string; borderWidth?: number; barWidth?: number; showLabel?: boolean; showName?: boolean; showValue?: boolean; labelAutoContrast?: boolean; label?: string; labelPosition?: 'top' | 'right' | 'bottom' | 'left'; barLabelPosition?: ChartConfig['valueLabelPosition']; waterfallLabelPosition?: ChartConfig['valueLabelPosition']; treemapLabelPosition?: TreemapLabelPosition; valueText?: ChartTextStyle; lineWidth?: number; lineType?: 'solid' | 'dashed' | 'dotted' }
 export interface ChartSeriesStyle extends MarkerStyle {
+  repeatInPanels?: boolean
+  connectIrregularPoints?: boolean
+  missingMode?: 'gap' | 'zero' | 'connect'
+  valueLabelMode?: 'auto' | 'all' | 'ends' | 'none'
+  valueLabelCount?: number
+  dualAxisSide?: 'left' | 'right'
   color?: string
+  paletteColorIndex?: number
+  automaticColorIndex?: number
+  linkedPaletteColor?: true
   fillOpacity?: number
   borderColor?: string
   borderWidth?: number
@@ -98,10 +138,18 @@ export interface ChartSeriesStyle extends MarkerStyle {
   distributionSummaryLength?: number
 }
 export interface LegendItemOverride { label?: string; visible?: boolean }
+export interface NumericColorScale {
+  mode: 'linear' | 'log' | 'symlog'
+  min?: number | null
+  max?: number | null
+  count?: number
+  legacy?: 'sequential' | 'diverging' | 'logarithmic'
+}
 export interface ChartElementSelection { key: string; seriesName: string; category: string; value: string; label?: string; color?: string; target?: 'element' | 'value-label' | 'category-label' | 'guide'; axis?: 'x' | 'y' }
 export interface ChartSeriesSelection { name: string; color: string }
 export interface AnnotationFragment { id: string; text: string; color: string; bold: boolean; italic: boolean; underline?: boolean; backgroundColor?: string }
 export interface ChartAnnotation {
+  repeatInPanels?: boolean
   id: string
   name?: string
   hidden?: boolean
@@ -123,6 +171,7 @@ export interface ChartAnnotation {
 export type DecorationAnchor = { annotationId: string; side: 'auto' | 'left' | 'right' | 'top' | 'bottom'; position?: { x: number; y: number }; elementKey?: never } | { elementKey: string; annotationId?: never; side?: never; position?: never }
 
 export interface ChartDecoration {
+  repeatInPanels?: boolean
   id: string
   name?: string
   hidden?: boolean
@@ -148,29 +197,116 @@ export interface ChartDecoration {
   controlPoints?: { first: { x: number; y: number }; second: { x: number; y: number } }
 }
 
+export type DualAxisSide = 'left' | 'right'
+export const DUAL_AXIS_SETTING_KEYS = ['yAxisScaleType', 'yAxisMin', 'yAxisMax', 'yAxisStep', 'yAxisTitle', 'showYAxisTitle', 'showYAxisLabels', 'valueAxisLabelPlacement', 'showYAxisLine', 'showYTicks', 'yAxisTitleText', 'yAxisLabelText', 'yAxisTitleGap', 'yAxisLabelGap', 'numberLocale', 'numberDecimals', 'numberOperation', 'numberFactor', 'numberGrouping', 'numberZeroLabel', 'numberPrefix', 'numberSuffix', 'yAxisAffixScope', 'valueLabelAffixesLinked', 'valueLabelPrefix', 'valueLabelSuffix'] as const
+export type DualAxisOverrides = Partial<Pick<ChartConfig, typeof DUAL_AXIS_SETTING_KEYS[number]>>
+export interface DualAxisGroup {
+  type: 'line' | 'bar' | 'area'
+  stacking: 'none' | 'stacked' | 'normalized'
+  interpolation: 'linear' | 'spline' | 'step'
+  stepPosition?: 'start' | 'end'
+  axis?: DualAxisOverrides
+}
+export interface DualAxisConfig {
+  left: DualAxisGroup
+  right: DualAxisGroup
+  tickAlignment: 'independent' | 'aligned'
+  gridSide: DualAxisSide
+  matchColors: boolean
+  legendSideLabels: boolean
+  axisTitlePosition?: 'top' | 'side'
+  legendLayout?: 'split' | 'combined'
+  legendLabels?: 'none' | 'series' | 'groups'
+}
+export type SharedHeatmapAppearance = Pick<ChartConfig,
+  'colorScaleLengthPercent' | 'colorScaleThickness' |
+  'heatmapScaleMode' | 'heatmapScaleMin' | 'heatmapScaleMax' | 'heatmapMidpoint' |
+  'heatmapLowColor' | 'heatmapMidColor' | 'heatmapHighColor' | 'heatmapMissingColor' | 'heatmapMissingLabel'>
+
+export const LINE_INSET_RIGHT_WIDTH = { min: 25, max: 65, default: 42 } as const
+
+export interface LineInset {
+  xField: string
+  from: number
+  to: number
+  frame: { x: number; y: number; width: number; height: number }
+  placement?: 'overlay' | 'right'
+  rightWidthPercent?: number
+  snapToObservations?: boolean
+  valueRange?: { min: number; max: number }
+  valueScale?: 'shared' | 'local' | 'manual'
+  yAxis?: { min?: number; max?: number; step?: number }
+  dateLabelFormat?: DateLabelFormat
+  backgroundColor?: string
+  connector?: boolean
+}
+
 export interface ChartConfig {
+  lineInset?: LineInset
+  dataSourceIds?: string[]
+  seriesMappings?: Record<string, SourceMapping>
+  connectIrregularPoints?: boolean
+  timeAlignment?: 'original' | 'daily' | 'weekly' | 'monthly' | 'quarterly' | 'annual'
+  sourceMappings?: Record<string, SourceMapping>
+  panelReferenceLines?: Array<{ id: string; name: string; source: ChartConfig; style: ChartSeriesStyle }>
+  dualAxis?: DualAxisConfig
+  colorEncoding?: {
+    mode: 'single' | 'categories' | 'bins'
+    field?: string
+    categories?: Array<{ value: string; label?: string; color: string; customColor?: boolean }>
+    thresholds?: number[]
+    binColors?: string[]
+    binLabels?: string[]
+    lineTransition?: 'smooth' | 'hard'
+    barTransition?: 'smooth' | 'hard'
+    mapTransition?: 'smooth' | 'hard'
+    numericScale?: NumericColorScale
+    mapScale?: NumericColorScale
+    scatterTransition?: 'smooth' | 'hard'
+    missingColor?: string
+    missingLabel?: string
+    missingPattern?: 'none' | 'diagonal'
+  }
   multiples?: {
     columns: number
     rows: number
     gap: number
+    columnWeights?: number[]
+    rowWeights?: number[]
+    trackHeadings?: { rows: string[]; columns: string[]; hidden?: boolean }
+    usePanelMargins?: boolean
+    alignPlots?: boolean
+    sharedLegend?: boolean
+    sharedHeatmapAppearance?: SharedHeatmapAppearance
+    sharedLegendPosition?: ChartConfig['legendPosition']
+    sharedLegendMarker?: ChartConfig['legendMarker']
+    sharedLegendColorByCategory?: boolean
+    sharedLegendItemOverrides?: ChartConfig['legendItemOverrides']
     sharedValueScale?: boolean
     sharedXScale?: boolean
-    sharedScaleLabels?: 'all' | 'left' | 'bottom'
+    sharedScaleLabels?: 'all' | 'left' | 'bottom' | 'outer'
+    /** Legacy composition setting migrated to each chart on load. */
+    valueAxisLabelsAboveGrid?: boolean
     equalCategorySpacing?: boolean
     sharedCategoryLabels?: boolean
     valueMin?: number | null
     valueMax?: number | null
     valueStep?: number | null
-    panels: Array<{ id: string; config: ChartConfig } | null>
+    panels: Array<{ id: string; config: ChartConfig; matrixCell?: { index: number; title: string } } | null>
   }
   /** Plot alignment supplied by the multiples renderer. */
   minimumPlotInsets?: { top: number; right: number; bottom: number; left: number }
   categoryOrder?: string[]
   customFonts?: Array<{ name: string; dataUrl: string; fileName?: string; weight?: number; style?: 'normal' | 'italic' }>
   paletteName?: string
+  paletteOriginal?: PaletteSnapshot
+  lineColorDistribution?: LineColorDistribution
   palette?: string[]
   paletteBaseColor?: string
-  paletteGradientColors?: [string, string, string]
+  paletteReversed?: boolean
+  paletteGradientSteps?: number
+  paletteMonoSteps?: number
+  paletteGradientColors?: [string, string] | [string, string, string]
   canvasPreset?: 'square' | 'portrait' | 'presentation-wide' | 'presentation-standard' | 'custom'
   canvasWidth?: number
   canvasHeight?: number
@@ -189,7 +325,12 @@ export interface ChartConfig {
   noteSourceGap?: number
   kind: ChartKind
   /** User-selected roles retained while a chart kind temporarily narrows its effective mapping. */
-  preferredDataSelection?: { xField: string; yFields: string[]; seriesField: string }
+  facetFilters?: Array<{ field: string; key: string }>
+  /** Runtime inset for the common X domain, including space for endpoint labels. */
+  sharedXPointInset?: number
+  centerXAxisLabels?: boolean
+  facetSharedX?: boolean
+  preferredDataSelection?: { xField: string; yFields: string[]; seriesField: string; adaptedFor?: ChartKind }
   xField: string
   /** Two X positions shown by a slope chart. Values use `slopePositionKey`. */
   slopeXValues?: string[]
@@ -244,6 +385,11 @@ export interface ChartConfig {
   /** @deprecated Use xAxisNumberPrefix/xAxisNumberSuffix for every numeric X tick. */
   xAxisEndLabel?: string
   valueLabelPosition?: 'auto' | 'top' | 'inside-top' | 'inside-center' | 'inside-bottom' | 'bottom'
+  valueLabelMode?: 'auto' | 'all' | 'ends' | 'none'
+  valueLabelCount?: number
+  valueLabelEnds?: 'both' | 'first' | 'last' | 'none'
+  showValueLabelMarkers?: boolean
+  showStackTotals?: boolean
   valueLabelAutoContrast?: boolean
   valueLabelHideOverlap?: boolean
   barValueLabelAbsorption?: boolean
@@ -253,11 +399,21 @@ export interface ChartConfig {
   barCategorySort?: 'none' | 'value-asc' | 'value-desc' | 'name-asc' | 'name-desc'
   barCategorySortSeries?: string
   waterfallShowTotal?: boolean
+  waterfallInput?: 'changes' | 'totals'
+  waterfallGroupField?: string
+  waterfallSubtotals?: boolean
+  waterfallFocusChanges?: boolean
+  waterfallTotalStyle?: 'bar' | 'faded'
   waterfallTotalLabel?: string
+  waterfallStartColor?: string
   waterfallIncreaseColor?: string
   waterfallDecreaseColor?: string
   waterfallTotalColor?: string
   waterfallConnectorColor?: string
+  waterfallShowConnectors?: boolean
+  waterfallConnectorWidth?: number
+  waterfallConnectorType?: 'solid' | 'dashed' | 'dotted'
+  waterfallConnectorOpacity?: number
   waterfallLabelContent?: 'change' | 'cumulative' | 'both'
   waterfallSignMode?: 'negative-only' | 'plus-minus' | 'none' | 'custom'
   waterfallPositivePrefix?: string
@@ -296,6 +452,7 @@ export interface ChartConfig {
   elementStyles: Record<string, ChartElementStyle>
   seriesStyles: Record<string, ChartSeriesStyle>
   seriesOrder?: string[]
+  annotationLayout?: { width: number; height: number; plot: { x: number; y: number; width: number; height: number } }
   annotations: ChartAnnotation[]
   decorations?: ChartDecoration[]
   color: string
@@ -306,17 +463,30 @@ export interface ChartConfig {
   barBorderWidth?: number
   barBorderRadius?: number
   barSeriesGap?: number
+  marimekkoMode?: 'normalized' | 'absolute'
+  marimekkoWidthField?: string
+  marimekkoColumnWidth?: number
   barOrientation?: 'vertical' | 'horizontal'
   butterflyLeftFields?: string[]
   butterflyRightFields?: string[]
   butterflyCategoryPosition?: 'center' | 'left' | 'right'
+  butterflyLeftBarWidth?: number
+  butterflyRightBarWidth?: number
   categoryAxisInverse?: boolean
   areaFillOpacity?: number
+  streamBaseline?: 'wiggle' | 'centered'
+  streamOrder?: 'inside-out' | 'data'
+  streamSmooth?: boolean
+  directLabelWrap?: boolean
+  directLabelMaxWidth?: number
+  directLabelPositions?: Record<string, { x: number; y: number }>
   stepPosition?: 'start' | 'end'
   intervalFillOpacity?: number
   /** Use the colour of the boundary that is above, or one chosen colour for the whole interval. */
   intervalFillMode?: 'by-bound' | 'custom'
   intervalFillColor?: string
+  intervalShowMainValues?: boolean
+  intervalShowBoundValues?: boolean
   rangeLowerField?: string
   rangeUpperField?: string
   dumbbellStartField?: string
@@ -339,7 +509,10 @@ export interface ChartConfig {
   dumbbellSort?: 'none' | 'difference' | 'start' | 'end'
   dumbbellSortDirection?: 'asc' | 'desc'
   slopeShowValues?: boolean
+  slopeShowStartValue?: boolean
+  slopeShowEndValue?: boolean
   slopeShowSeriesNames?: boolean
+  /** @deprecated Older projects used this field. Y-axis labels now follow showYAxisLabels. */
   slopeShowYAxis?: boolean
   slopeShowChange?: boolean
   slopeChangeFormat?: 'absolute' | 'percent'
@@ -349,19 +522,29 @@ export interface ChartConfig {
   slopeIncreaseColor?: string
   slopeDecreaseColor?: string
   slopeNeutralColor?: string
+  bumpMode?: 'rank' | 'value'
+  bumpRankDirection?: 'desc' | 'asc'
+  bumpShowStartLabels?: boolean
+  bumpSmooth?: boolean
   indexBaseXValue?: string
   seasonalAccentYears?: string[]
   seasonalMutedColor?: string
   seasonalMutedOpacity?: number
   movingAverageWindow?: number
+  movingAverageMinObservations?: number
+  movingAverageDayOfYear?: boolean
   movingAverageRawOpacity?: number
   heatmapYField?: string
+  calendarHeatmapLayout?: 'weeks' | 'month-days' | 'month-years'
+  calendarSquareCells?: boolean
   heatmapLowColor?: string
   heatmapMidColor?: string
   heatmapHighColor?: string
-  heatmapScaleMode?: 'sequential' | 'diverging'
+  heatmapScaleMode?: 'sequential' | 'diverging' | 'logarithmic'
   heatmapMidpoint?: number
   heatmapShowScale?: boolean
+  colorScaleLengthPercent?: number
+  colorScaleThickness?: number
   heatmapScalePosition?: 'right' | 'left' | 'top' | 'bottom'
   heatmapScaleMin?: number | null
   heatmapScaleMax?: number | null
@@ -374,16 +557,45 @@ export interface ChartConfig {
   waffleLabelColor?: 'text' | 'category' | 'auto'
   waffleLabelBackground?: boolean
   waffleShowValues?: boolean
-  waffleFillDirection?: 'bottom' | 'top'
+  waffleFillDirection?: 'bottom' | 'top' | 'corner'
+  waffleCorner?: 'top-left' | 'top-right' | 'bottom-left' | 'bottom-right'
+  waffleCellValue?: number
+  /** Resolved by the composition layout for its rendered panels. */
+  waffleCellLayout?: { pitch: number; gap: number; top: number }
+  waffleShowUnitLegend?: boolean
+  waffleUnitLegendPosition?: 'top' | 'bottom' | 'left' | 'right'
+  waffleUnitLabel?: string
+  waffleUnitLegendText?: ChartTextStyle
   waffleDescriptionText?: ChartTextStyle
   waffleColumns?: number
   waffleRows?: number
   waffleGap?: number
   waffleRadius?: number
   pieInnerRadius?: number
+  pieStartAngle?: number
   pieLabelPosition?: 'outside' | 'inside'
   pieValueFormat?: 'absolute' | 'percent' | 'both'
   pieShowNames?: boolean
+  mapShowNames?: boolean
+  mapLabelFormat?: 'name' | 'code'
+  mapBorderColor?: string
+  mapBorderWidth?: number
+  mapTileGap?: number
+  sankeyTargetField?: string
+  sankeyOrientation?: 'horizontal' | 'vertical'
+  sankeyNodeWidth?: number
+  sankeyNodeGap?: number
+  sankeyLinkOpacity?: number
+  sankeyCurvature?: number
+  sankeyLinkColor?: 'source' | 'target' | 'single'
+  sankeyUniformLinkColor?: string
+  sankeyLabelPosition?: 'outside' | 'inside'
+  sankeyCompactLabels?: boolean
+  sankeyShowNames?: boolean
+  sankeyPercentBase?: 'total' | 'parent'
+  sankeyValueFormat?: 'absolute' | 'percent' | 'both'
+  sankeyLabelColorByCategory?: boolean
+  sankeyNodeAlign?: 'left' | 'justify'
   treemapSubcategoryField?: string
   treemapGap?: number
   treemapGroupGap?: number
@@ -399,7 +611,12 @@ export interface ChartConfig {
   treemapLeafOrder?: Record<string, string[]>
   treemapHiddenCategories?: string[]
   treemapValueFormat?: 'absolute' | 'percent'
-  intervalGroups?: Array<{ main: string; lower: string; upper: string; showBounds?: boolean }>
+  intervalGroups?: Array<{ main: string; lower: string; upper: string; showBounds?: boolean; showBoundNames?: boolean }>
+  scatterOrderField?: string
+  scatterOrderDirection?: 'asc' | 'desc'
+  scatterConnectionWidth?: number
+  scatterConnectionType?: 'solid' | 'dashed' | 'dotted'
+  scatterConnectionOpacity?: number
   scatterLabelField?: string
   scatterSizeField?: string
   scatterColorField?: string
@@ -413,7 +630,7 @@ export interface ChartConfig {
   scatterBorderWidth?: number
   scatterHollow?: boolean
   scatterShowLabels?: boolean
-  scatterLabelPosition?: 'top' | 'right' | 'bottom' | 'left'
+  scatterLabelPosition?: 'auto' | 'top' | 'right' | 'bottom' | 'left'
   distributionLabelField?: string
   distributionShowLabels?: boolean
   distributionLabelPosition?: 'top' | 'right' | 'bottom' | 'left'
@@ -456,6 +673,9 @@ export interface ChartConfig {
   distributionSummaryWidth?: number
   distributionSummaryLength?: number
   distributionShowOutliers?: boolean
+  distributionHistogramUnit?: 'count' | 'percent'
+  /** Resolved by the composition layout for histogram panels. */
+  distributionFrequencyDomain?: { min: number; max: number; step: number }
   distributionBinCount?: number
   distributionHistogramMin?: number | null
   distributionHistogramMax?: number | null
@@ -490,8 +710,11 @@ export interface ChartConfig {
   xAxisLabelRotate?: 0 | 30 | 45 | 60 | 90 | 'auto'
   xAxisLabelOverflow?: 'auto' | 'wrap' | 'truncate'
   categoryAxisLabelAlignment?: 'plot' | 'outer'
+  valueAxisLabelPlacement?: 'outside' | 'above-grid'
   categoryLabelOverrides?: { x?: Record<string, string>; y?: Record<string, string> }
+  canvasTextOverrides?: Record<string, { text?: string; style?: Partial<ChartTextStyle> }>
   legendMarker?: 'auto' | 'circle' | 'square' | 'line' | 'diamond' | 'triangle'
+  legendLabelColorByCategory?: boolean
 }
 
 export type DateLabelFormat = 'auto' | 'year-full' | 'year-short' | 'year-first-full'
@@ -504,7 +727,7 @@ export type DateLabelFormat = 'auto' | 'year-full' | 'year-short' | 'year-first-
 export interface ChartPlugin {
   id: ChartKind
   label: string
-  category: 'comparison' | 'bar-horizontal' | 'trend' | 'smoothing' | 'area' | 'relationship' | 'distribution' | 'heatmap' | 'hierarchy' | 'composition'
+  category: 'dual-axis' | 'point-comparison' | 'comparison' | 'bar-horizontal' | 'trend' | 'smoothing' | 'area' | 'relationship' | 'distribution' | 'heatmap' | 'hierarchy' | 'composition' | 'geography'
   capabilities: ChartCapabilities
   settings: ChartSettingsCapabilities
   defaultConfig: Partial<ChartConfig>

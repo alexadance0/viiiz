@@ -127,11 +127,34 @@ Workflow stages and chart categories may each own one accent from this palette. 
 
 ## 3. Typography
 
-- **Display:** Wix Madefor Display, 700. Used for page, article, workflow, dialog, and panel headings.
+- **Display:** Wix Madefor Display, 700. Used for page, article, workflow, and dialog headings.
 - **Body/UI:** Wix Madefor Text, 400–700. Used for navigation, controls, descriptions, and metadata.
 - **Chart library:** Onest is the preferred chart font. Other export-only choices remain available in the chart font selector.
 
 Use weight, scale, alignment, and whitespace for emphasis. Labels may be compact, but text below 11px must remain high contrast.
+
+### Settings inspector typography
+
+Use **Wix Madefor Text** throughout the inspector for individual charts and the whole composition. The same role keeps the same typography in every chart type, at every panel width, and in both themes.
+
+| Role | Size | Weight | Line height | Examples |
+| --- | ---: | ---: | ---: | --- |
+| Inspector title | 18 px | 600 | 1.25 | «Оформление» |
+| Active category heading | 14 px | 600 | 1.4 | «Оси и шкалы», «Общие шкалы» |
+| Section heading | 13 px | 600 | 1.45 | «Легенда», «Размер и фон», «Выравнивание и отступы» |
+| Subheading or nested editor title | 12 px | 600 | 1.45 | «Элементы легенды», «Преобразование значений», «Текст легенды» |
+| Field label | 12 px | 500 | 1.4 | «Расположение», «Маркер», «Тип линий осей», «Минимум» |
+| Field value or option text | 12 px | 400 | 1.4 | «Сверху», «Авто» in a dropdown, entered numbers and text |
+| Checkbox or toggle text, list item name, body copy | 12 px | 400 | 1.45 | «Цвет подписей как у категорий», a series or category name |
+| Text tab or segmented button | 12 px | 500 | 1.2 | «Без легенды», «Обычная», «Справа у рядов» |
+| Settings action | 12 px | 600 | 1.4 | «Сбросить легенду», «Сбросить пропорции» |
+| Help text and metadata | 11 px | 400 | 1.5 | «Авто — по данным совместимых графиков», counts and format details |
+
+Choose the role by what the text labels. A caption for one choice uses the field-label style for a select, a numeric input, or an icon picker. In particular, «Расположение» and «Маркер» are both field labels even though their HTML uses different elements. A heading over several settings uses the subheading style. A series name keeps the list-item style when it opens a row editor. Selection or expansion may emphasize that name with weight 600 at the same size.
+
+The field-value style also covers placeholder text. Use the secondary text color for placeholders, help, and metadata. Compact lists, the layout matrix, and palette swatches use tighter spacing with the same text roles. Show HEX codes in the existing 11 px monospace style and keep visual samples in their own preview styles.
+
+Use the shared rules in [SettingsPanel.css](src/components/SettingsPanel.css). When reviewing a new setting, compare its computed size, weight, and line height with a control of the same role.
 
 ## 4. Geometry and elevation
 
@@ -181,3 +204,13 @@ Don’t:
 - Add rounded cards or pill-shaped labels for style alone.
 - Wrap every group in another container.
 - Remove the chart gallery or animated trails; they are intentional brand elements.
+
+### Inspector rules
+
+Use the settings inspector type scale above. Standard fields are 36 px high. Use 7 px between a label and its control or between a control and its help, 14 px between independent settings, and 20 px between groups within a section. Keep spacing compact within the layout matrix, palette, and editable lists.
+
+The heading scrolls normally. Search and category tabs form one sticky block inside a single scrolling panel. Content must remain reachable to the bottom on desktop and narrow screens; controls scrolled into view must clear the navigation block.
+
+Category headings, active tabs, and focus use the category’s assigned accent. Templates remain a full-width bordered button below the inspector heading.
+
+Opacity controls combine a slider with an exact percentage field in 0.1% steps. Bar and area fills default to full opacity. Trend bands, distributions, and Sankey flows use translucent defaults. Both edit the same setting, support the keyboard, and inherit undo and persistence. Inspector color controls use a square swatch; the floating toolbar for chart headings and credits uses the T icon with a color underline.

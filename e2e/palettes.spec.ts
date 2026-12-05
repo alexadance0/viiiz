@@ -1,0 +1,240 @@
+import { expect, test, type Locator } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+
+async function choosePalette(panel: Locator, name: string) {
+  const picker = panel.getByRole('button', { name: /^Выбрать палитру/ })
+  if (await picker.getAttribute('aria-expanded') === 'false') await picker.click()
+  await panel.getByRole('button', { name, exact: true }).click()
+  await expect(picker).toHaveAttribute('aria-expanded', 'false')
+  await expect(picker).toHaveAccessibleName(`Выбрать палитру · ${name}`)
+}
+
+async function openPaletteEditor(panel: Locator) {
+  const edit = panel.getByRole('button', { name: 'Редактировать палитру', exact: true })
+  if (await edit.getAttribute('aria-expanded') === 'false') await edit.click()
+}
+
+test('series colors follow their chosen source when the palette changes', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/editor')
+  await page.locator('.upload-card input').setInputFiles({
+    name: 'color-sources.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('X,A,B,C\nFirst,10,20,30\nSecond,12,22,32'),
+  })
+  await page.getByRole('button', { name: /Выбрать график/ }).click()
+  await page.getByRole('button', { name: 'Линия', exact: true }).click()
+  for (const name of ['B', 'C']) {
+    const field = page.getByRole('checkbox', { name, exact: true })
+    if (!(await field.isChecked())) await field.press('Space')
+  }
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
+  const palette = page.locator('.palette-settings')
+  const openPalette = async () => {
+    if (await palette.getAttribute('open') === null) await palette.locator(':scope > summary').click()
+  }
+  const item = (name: string) => palette.getByRole('button', { name: `Настроить цвет ряда ${name}`, exact: true })
+  const sample = (name: string) => item(name).getByRole('img')
+  await openPalette()
+  await expect(item('A')).toContainText('Автоматически из палитры')
+  await expect(sample('A')).toBeVisible()
+  await expect(palette.locator('.series-color-overview code')).toHaveCount(0)
+  await item('B').click()
+  const selected = (name: string) => page.locator(`.series-settings [data-series-name="${name}"]`)
+  const source = selected('B').getByRole('combobox', { name: 'Источник цвета' })
+  await expect(source.locator('option')).toHaveText(['Автоматически из палитры', 'Закрепить позицию в палитре', 'Свой цвет'])
+  await expect(selected('B').locator('.series-color-sample')).toHaveCount(0)
+  await source.selectOption('palette')
+  await selected('B').getByRole('button', { name: '4-й цвет палитры', exact: true }).click()
+  await expect(selected('B').getByRole('button', { name: '4-й цвет палитры', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  await openPalette()
+  await expect(item('B')).toContainText('4-й цвет палитры')
+  await item('C').click()
+  await selected('C').getByRole('combobox', { name: 'Источник цвета' }).selectOption('custom')
+  await selected('C').getByRole('button', { name: 'Свой цвет ряда' }).click()
+  await page.getByRole('button', { name: 'Цвет #36a476', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await openPalette()
+  await choosePalette(palette, 'Океан')
+  await expect(sample('A')).toHaveAttribute('aria-label', '#29175c')
+  await expect(sample('B')).toHaveAttribute('aria-label', '#16b7ae')
+  await expect(sample('C')).toHaveAttribute('aria-label', /^#36a476$/i)
+  await expect(item('C')).toContainText('Свой цвет')
+  await page.getByRole('button', { name: 'Снять выделение', exact: true }).click()
+  const canvas = page.locator('.chart-canvas-shell')
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  for (const color of ['#29175c', '#16b7ae', '#36a476']) {
+    await expect(canvas.locator(`svg path[stroke="${color}" i]`).first()).toBeVisible()
+  }
+  await openPalette()
+  const actions = palette.locator('.palette-actions')
+  const edit = actions.getByRole('button', { name: 'Редактировать палитру', exact: true })
+  await expect(actions.getByRole('button', { name: 'Развернуть цвета', exact: true })).toBeVisible()
+  await expect(edit).toHaveText('')
+  const editor = palette.locator('.palette-edit-fields')
+  await expect(editor).toBeHidden()
+  await openPaletteEditor(palette)
+  await expect(edit).toHaveAttribute('aria-expanded', 'true')
+  await expect(editor.locator('.palette-position').first()).toHaveText('1')
+  await edit.click()
+  await expect(editor).toBeHidden()
+  await openPaletteEditor(palette)
+  const removeSample = async (index: number) => {
+    const sample = palette.locator(`[data-palette-index="${index - 1}"]`)
+    await sample.hover()
+    await sample.getByRole('button', { name: `Удалить цвет ${index}`, exact: true }).click()
+  }
+  await removeSample(4)
+  await expect(sample('B')).toHaveAttribute('aria-label', '#99dbbf')
+  for (const index of [6, 5, 4]) await removeSample(index)
+  await expect(item('B')).toContainText('образец недоступен')
+  await expect(item('B')).toContainText('4-й цвет палитры')
+  await expect(sample('B')).toHaveAttribute('aria-label', '#08639d')
+  await palette.getByRole('button', { name: 'Сбросить палитру', exact: true }).click()
+  await expect(sample('B')).toHaveAttribute('aria-label', '#16b7ae')
+  await expect(sample('C')).toHaveAttribute('aria-label', /^#36a476$/i)
+  await palette.getByRole('combobox', { name: 'Распределение цветов' }).selectOption('direction')
+  await expect(sample('A')).toHaveAttribute('aria-label', '#ffffdf')
+  await expect(sample('B')).toHaveAttribute('aria-label', '#16b7ae')
+  await expect(sample('C')).toHaveAttribute('aria-label', /^#36a476$/i)
+  await palette.getByRole('combobox', { name: 'Распределение цветов' }).selectOption('')
+  await item('B').click()
+  await selected('B').getByRole('combobox', { name: 'Источник цвета' }).selectOption('automatic')
+  await expect(selected('B').locator('.series-color-sample')).toHaveCount(0)
+  await openPalette()
+  await expect(item('B')).toContainText('Автоматически из палитры')
+  await expect(sample('B')).toHaveAttribute('aria-label', '#08639d')
+})
+
+test('line color rules update both the preview and the plotted lines', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/editor')
+  await page.locator('.upload-card input').setInputFiles({
+    name: 'color-rules.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('Period,Rise,Fall,Flat\n1,10,30,20\n2,40,5,20\n3,30,10,20'),
+  })
+  await page.getByRole('button', { name: /Выбрать график/ }).click()
+  await page.getByRole('button', { name: 'Линия', exact: true }).click()
+  for (const name of ['Fall', 'Flat']) {
+    const field = page.getByRole('checkbox', { name, exact: true })
+    if (!(await field.isChecked())) await field.press('Space')
+  }
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
+  const palette = page.locator('.palette-settings')
+  await expect(palette.locator(':scope > summary')).toHaveText('Цвета и палитра')
+  await palette.locator(':scope > summary').click()
+  await choosePalette(palette, 'Океан')
+  const mode = palette.getByRole('combobox', { name: 'Распределение цветов' })
+  const sample = (name: string) => palette.getByRole('button', { name: `Настроить цвет ряда ${name}`, exact: true }).getByRole('img')
+  const canvas = page.locator('.chart-canvas-shell')
+  for (const [rule, rise, fall] of [
+    ['first', '#29175c', '#ffffdf'],
+    ['last', '#ffffdf', '#29175c'],
+    ['direction', '#ffffdf', '#29175c'],
+    ['change', '#ffffdf', '#29175c'],
+  ]) {
+    await mode.selectOption(rule)
+    await expect(sample('Rise')).toHaveAttribute('aria-label', rise)
+    await expect(sample('Fall')).toHaveAttribute('aria-label', fall)
+    await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+    await expect(canvas.locator(`svg path[stroke="${rise}" i]`).first()).toBeVisible()
+    await expect(canvas.locator(`svg path[stroke="${fall}" i]`).first()).toBeVisible()
+  }
+  await mode.selectOption('direction')
+  await page.getByRole('tab', { name: 'Оси и шкалы', exact: true }).click()
+  const scales = page.locator('.axis-scale-settings')
+  await scales.locator(':scope > summary').click()
+  const xPanel = scales.getByRole('tabpanel', { name: 'Ось X', exact: true })
+  await xPanel.getByRole('spinbutton', { name: 'Минимум', exact: true }).fill('2')
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  await page.getByRole('tab', { name: 'Линия', exact: true }).click()
+  await palette.locator(':scope > summary').click()
+  await expect(sample('Rise')).toHaveAttribute('aria-label', '#29175c')
+  await expect(sample('Fall')).toHaveAttribute('aria-label', '#ffffdf')
+  for (const color of ['#29175c', '#ffffdf']) await expect(canvas.locator(`svg path[stroke="${color}" i]`).first()).toBeVisible()
+})
+
+test('new palettes and optional middle gradient color update the chart and SVG export', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/editor')
+  await page.getByRole('button', { name: 'Арсенал ZywOo', exact: true }).click()
+  await page.getByRole('button', { name: /Выбрать график/ }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
+  const panel = page.locator('.palette-settings')
+  await panel.locator('summary').click()
+  const canvas = page.locator('.chart-canvas-shell')
+  await expect(panel.getByRole('button', { name: /^Выбрать палитру/ })).toHaveAttribute('aria-expanded', 'false')
+  await expect(panel.getByRole('button', { name: 'Сирень', exact: true })).toHaveCount(0)
+  await openPaletteEditor(panel)
+  const seriesCount = await panel.locator('.series-color-overview li').count()
+  const shadeCount = panel.getByRole('spinbutton', { name: 'Число оттенков', exact: true })
+  for (const name of ['Сирень', 'Пламя', 'Закат', 'Океан', 'Spectral 11', 'Viridis', 'Монохромная', 'Градиент']) {
+    await choosePalette(panel, name)
+    await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+    if (name === 'Градиент' || name === 'Монохромная') {
+      await expect(shadeCount).toHaveValue(String(seriesCount))
+      await expect(panel.locator('.custom-palette > span')).toHaveCount(seriesCount)
+    }
+    if (name === 'Монохромная') {
+      await shadeCount.fill('3')
+      await shadeCount.press('Tab')
+      await expect(panel.locator('.custom-palette > span')).toHaveCount(3)
+    }
+    if (name === 'Spectral 11') await expect(panel.locator('.custom-palette > span')).toHaveCount(11)
+  }
+  await expect(panel.locator('.palette-gradient-colors > label')).toHaveCount(2)
+  await panel.getByRole('button', { name: '＋ Добавить средний цвет', exact: true }).click()
+  await expect(panel.locator('.palette-gradient-colors > label')).toHaveCount(3)
+  await panel.locator('.palette-gradient-colors > label').filter({ hasText: 'Средний цвет' }).getByRole('button', { name: 'Выбрать цвет', exact: true }).click()
+  await page.getByRole('button', { name: 'Цвет #ffffff', exact: true }).click()
+  await page.keyboard.press('Escape')
+  await expect(panel.locator('.palette-gradient-preview')).toHaveCSS('background-image', /rgb\(255, 255, 255\)/)
+  await panel.getByRole('button', { name: 'Убрать средний цвет', exact: true }).click()
+  await expect(panel.locator('.palette-gradient-colors > label')).toHaveCount(2)
+  await expect(panel.locator('.palette-gradient-preview')).not.toHaveCSS('background-image', /rgb\(255, 255, 255\)/)
+  for (const count of [2, 24, 4]) {
+    await shadeCount.fill(String(count))
+    await shadeCount.press('Tab')
+    await expect(panel.locator('.custom-palette > span')).toHaveCount(count)
+  }
+  const colors = () => panel.locator('.custom-palette .color-swatch').evaluateAll((swatches) => swatches.map((swatch) => getComputedStyle(swatch).backgroundColor))
+  const gradientColors = await colors()
+  expect(gradientColors).toHaveLength(4)
+  await panel.getByRole('button', { name: 'Развернуть цвета', exact: true }).click()
+  expect(await colors()).toEqual(gradientColors.toReversed())
+  await expect(shadeCount).toHaveValue('4')
+  await panel.getByRole('button', { name: 'Развернуть цвета', exact: true }).click()
+  expect(await colors()).toEqual(gradientColors)
+  const swatch = panel.getByRole('button', { name: 'Цвет палитры 1', exact: true })
+  await swatch.scrollIntoViewIfNeeded()
+  const from = (await swatch.boundingBox())!
+  const to = (await panel.locator('.custom-palette > span').nth(2).boundingBox())!
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2)
+  await page.mouse.down()
+  await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 })
+  await page.mouse.up()
+  await expect(page.locator('.hero-color-popover')).toHaveCount(0)
+  expect(await colors()).toEqual([gradientColors[1], gradientColors[2], gradientColors[0], gradientColors[3]])
+  await panel.getByRole('button', { name: 'Цвет палитры 3', exact: true }).press('ArrowLeft')
+  expect(await colors()).toEqual([gradientColors[1], gradientColors[0], gradientColors[2], gradientColors[3]])
+  await choosePalette(panel, 'Градиент')
+  await expect(shadeCount).toHaveValue(String(seriesCount))
+  expect(await colors()).toHaveLength(seriesCount)
+  await choosePalette(panel, 'Spectral 11')
+  const original = await colors()
+  await expect(panel.getByRole('button', { name: 'Перемешать цвета', exact: true })).toHaveCount(0)
+  await panel.getByRole('button', { name: 'Цвет палитры 1', exact: true }).click()
+  await page.getByRole('button', { name: 'Цвет #ffffff', exact: true }).click()
+  await page.keyboard.press('Escape')
+  expect((await colors())[0]).toBe('rgb(255, 255, 255)')
+  await panel.getByRole('button', { name: 'Сбросить палитру', exact: true }).click()
+  expect(await colors()).toEqual(original)
+  await expect(panel.getByRole('button', { name: 'Сбросить палитру', exact: true })).toBeDisabled()
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  for (const color of ['#9e0142', '#d53e4f', '#f46d43', '#fdae61']) await expect(canvas.locator(`svg path[fill="${color}"]`).first()).toBeVisible()
+  await page.screenshot({ path: '/tmp/viiiz-new-palettes.png' })
+  await page.locator('.export-menu > summary').click()
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Скачать SVG', exact: true }).click()
+  const svg = await readFile((await (await download).path())!, 'utf8')
+  for (const color of ['#9e0142', '#d53e4f', '#f46d43', '#fdae61']) expect(svg).toContain(color)
+})

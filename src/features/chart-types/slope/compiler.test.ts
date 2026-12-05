@@ -31,6 +31,17 @@ describe('native Slope compiler', () => {
     expect(scene.plot.positions[0].id).not.toBe(scene.plot.positions[1].id)
   })
 
+  it.each([
+    ['year-full', ['2024', '2025']],
+    ['month-context-ru', ['июл.\n2024', 'мар.\n2025']],
+    ['day-month-year', ['16.07.2024', '17.03.2025']],
+  ] as const)('labels both selected dates in %s format', (dateLabelFormat, expected) => {
+    const dates = [new Date(2024, 6, 16), new Date(2025, 0, 1), new Date(2025, 2, 17)]
+    const table: DataTable = { name: 'dates', columns: ['period', 'value'], rows: dates.map((period, index) => ({ period, value: index + 1 })) }
+    const config = slopeConfig({ xField: 'period', yField: 'value', yFields: ['value'], dateLabelFormat, slopeXValues: [slopePositionKey(dates[0]), slopePositionKey(dates[2])] })
+    expect(compileNativeSlopeScene(table, config).plot.positions.map(({ label }) => label)).toEqual(expected)
+  })
+
   it('preserves multiline category overrides and rotated top-axis measurement', () => {
     const scene = compileNativeSlopeScene(slopeTable, slopeConfig({ xAxisPosition: 'top', xAxisLabelRotate: 45, categoryLabelOverrides: { x: { '0:Было': 'До\nизменения' } } }))
     expect(scene.plot.positions[0].label).toBe('До\nизменения')
@@ -68,6 +79,15 @@ describe('native Slope compiler', () => {
     expect(scene.compatibilityConfig).toMatchObject({ showLegend: true, showDirectLabels: true })
   })
 
+  it('lets each endpoint override the shared setting in existing projects', () => {
+    const startOnly = labels(slopeConfig({ yFields: ['actual'], slopeShowValues: false, slopeShowStartValue: true }))
+    expect(startOnly.map(({ side, valueText, seriesText }) => [side, valueText, seriesText])).toEqual([
+      ['left', '12', undefined], ['right', undefined, 'actual'],
+    ])
+    const endOnly = labels(slopeConfig({ yFields: ['actual'], slopeShowValues: true, slopeShowStartValue: false, slopeShowEndValue: true }))
+    expect(endOnly.map(({ side, valueText, seriesText }) => [side, valueText, seriesText])).toEqual([['right', '24', 'actual']])
+  })
+
   it('preserves formatting, renamed series identity, and dedicated Slope styles', () => {
     const config = slopeConfig({
       yFields: ['actual'], numberLocale: 'en-US', numberDecimals: 1, numberPrefix: '$', numberSuffix: 'm',
@@ -85,11 +105,11 @@ describe('native Slope compiler', () => {
     ] }
     const scene = compileNativeSlopeScene(table, slopeConfig({ xField: 'period', yField: 'value', yFields: ['value'], seriesField: 'group', aggregation: 'sum', valueMode: 'percent', seriesOrder: ['first', 'second'] }))
     expect(scene.plot.series.map((series) => series.name)).toEqual(['first', 'second'])
-    expect(scene.plot.series.map((series) => series.points.map((point) => point.value))).toEqual([[0, 40], [100, 60]])
+    expect(scene.plot.series.map((series) => series.points.map((point) => point.value))).toEqual([[null, 40], [100, 60]])
   })
 
   it('models guides, manual domain, axes, and the characterized log-scale guide quirk', () => {
-    const config = slopeConfig({ slopeShowYAxis: true, showYAxisLabels: true, showHorizontalGrid: false, showVerticalGrid: true, showXAxisLine: true, showYAxisLine: true, showYTicks: true, showYAxisTitle: true, yAxisPosition: 'right', xAxisPosition: 'top', yAxisMin: -10, yAxisMax: 30, yAxisStep: 5 })
+    const config = slopeConfig({ showYAxisLabels: true, showHorizontalGrid: false, showVerticalGrid: true, showXAxisLine: true, showYAxisLine: true, showYTicks: true, showYAxisTitle: true, yAxisPosition: 'right', xAxisPosition: 'top', yAxisMin: -10, yAxisMax: 30, yAxisStep: 5 })
     const scene = compileNativeSlopeScene(slopeTable, config)
     expect(scene.plot.valueDomain).toEqual({ min: -10, max: 30, step: 5 })
     expect(scene.plot.guides).toMatchObject({ horizontal: false, vertical: true, xAxisLine: true, internalValueLabels: true })
@@ -107,7 +127,7 @@ describe('native Slope compiler', () => {
   })
 
   it('resolves bounded comparison geometry without moving document anchors', () => {
-    const scene = compileNativeSlopeScene(slopeTable, slopeConfig({ title: 'Title', note: 'Note', showTitle: true, showNote: true, slopeShowYAxis: true, showYAxisLabels: true }))
+    const scene = compileNativeSlopeScene(slopeTable, slopeConfig({ title: 'Title', note: 'Note', showTitle: true, showNote: true, showYAxisLabels: true }))
     const resolved = resolveNativeSlopeScene(scene), { content, plot } = resolved.geometry, slope = resolved.slopeGeometry
     expect(slope.guideLeft).toBeLessThan(slope.firstX)
     expect(slope.firstX).toBeLessThan(slope.lastX)

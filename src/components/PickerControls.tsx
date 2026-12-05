@@ -6,7 +6,7 @@ import { CalendarIcon, ChevronDown, ChevronLeft, ChevronRight, Pipette, Shuffle,
 import './PickerControls.css'
 
 const safeColor = (value: string) => {
-  try { return parseColor(value || '#202027') } catch { return parseColor('#202027') }
+  try { return parseColor(value === 'transparent' ? '#00000000' : value || '#202027') } catch { return parseColor('#202027') }
 }
 const safeDate = (value?: string) => {
   try { return value ? parseDate(value) : null } catch { return null }
@@ -14,8 +14,9 @@ const safeDate = (value?: string) => {
 const monthNames = ['Янв', 'Фев', 'Мар', 'Апр', 'Май', 'Июн', 'Июл', 'Авг', 'Сен', 'Окт', 'Ноя', 'Дек']
 const channelLabels: Record<ColorChannel, string> = { hue: 'H', saturation: 'S', brightness: 'B', lightness: 'L', red: 'R', green: 'G', blue: 'B', alpha: 'A' }
 const channelsBySpace: Record<ColorSpace, ColorChannel[]> = { hsb: ['hue', 'saturation', 'brightness'], hsl: ['hue', 'saturation', 'lightness'], rgb: ['red', 'green', 'blue'] }
-const baseSwatches = ['#202027', '#55515e', '#777580', '#1677a6', '#36a476', '#e4a52c', '#db5a5a', '#ffffff']
+const baseSwatches = ['#202027', '#55515e', '#777580', '#1923e3', '#36a476', '#e4a52c', '#db5a5a', '#ffffff']
 const colorText = (color: ReturnType<typeof parseColor>) => color.getChannelValue('alpha') < 1 ? color.toString('css') : color.toString('hex')
+export const defaultTextHighlightColor = '#fff1a833'
 export const normalizeRecentColor = (value: string) => colorText(safeColor(value).toFormat('hsb')).toLowerCase()
 export const mergeRecentColor = (recent: string[], value: string, limit = 12) => {
   const normalized = normalizeRecentColor(value)
@@ -32,27 +33,34 @@ const readRecentColors = () => {
 
 interface ColorControlProps {
   value: string
+  emptyColor?: string
   code?: React.ReactNode
   icon?: React.ReactNode
   title?: string
   compact?: boolean
   swatches?: string[]
   popoverContent?: React.ReactNode
+  indicator?: 'swatch' | 'line'
   onChange(value: string): void
 }
 
-export function ColorControl({ value, code, icon, title = 'Выбрать цвет', compact = false, swatches = [], popoverContent, onChange }: ColorControlProps) {
-  const [color, setColor] = useState(() => safeColor(value).toFormat('hsb'))
+export function ColorControl({ value, emptyColor, code, icon, title = 'Выбрать цвет', compact = false, swatches = [], popoverContent, indicator = 'swatch', onChange }: ColorControlProps) {
+  const isEmpty = value === 'transparent' && emptyColor !== undefined
+  const startingColor = isEmpty ? emptyColor : value
+  const [color, setColor] = useState(() => safeColor(startingColor).toFormat('hsb'))
   const colorRef = useRef(color)
   const [recentColors, setRecentColors] = useState<string[]>(() => readRecentColors())
   const [colorSpace, setColorSpace] = useState<ColorSpace>('hsl')
   useEffect(() => {
-    const next = safeColor(value).toFormat('hsb')
+    const next = safeColor(startingColor).toFormat('hsb')
     colorRef.current = next
     setColor(next)
-  }, [value])
+  }, [startingColor])
   const draft = colorText(color)
-  const palette = useMemo(() => [...new Map([...recentColors, ...swatches, ...baseSwatches].filter(Boolean).map((item) => [normalizeRecentColor(item), item])).values()].slice(0, 18), [recentColors, swatches])
+  const palette = useMemo(() => {
+    const colors = [...new Map([...recentColors, ...swatches, ...baseSwatches].filter(Boolean).map((item) => [normalizeRecentColor(item), item])).values()].slice(0, 18)
+    return colors.some((color) => normalizeRecentColor(color) === '#ffffff') ? colors : [...colors.slice(0, 17), '#ffffff']
+  }, [recentColors, swatches])
   const rememberColor = (next: string) => {
     setRecentColors((current) => {
       const colors = mergeRecentColor(current, next)
@@ -65,11 +73,14 @@ export function ColorControl({ value, code, icon, title = 'Выбрать цве
     setColor(next)
   }
   const publish = (next = colorText(colorRef.current), remember = false) => {
+    if (isEmpty && !remember && next === colorText(safeColor(startingColor).toFormat('hsb'))) return
     onChange(next)
     if (remember) rememberColor(next)
   }
+  const withDraftOpacity = (next: ReturnType<typeof parseColor>) =>
+    emptyColor && next.getChannelValue('alpha') === 1 ? next.withChannelValue('alpha', colorRef.current.getChannelValue('alpha')) : next
   const commit = (next: string, remember = false) => {
-    const parsed = safeColor(next).toFormat('hsb')
+    const parsed = withDraftOpacity(safeColor(next)).toFormat('hsb')
     updateDraft(parsed)
     publish(colorText(parsed), remember)
   }
@@ -79,36 +90,42 @@ export function ColorControl({ value, code, icon, title = 'Выбрать цве
     if (!EyeDropper) return
     try { commit((await new EyeDropper().open()).sRGBHex, true) } catch { /* user cancelled */ }
   }
-  return <div className={`color-control hero-color-control ${compact ? 'compact' : ''}`}>
+  return <div className={`color-control hero-color-control ${compact ? 'compact' : ''} ${indicator === 'line' ? 'line-indicator' : ''}`}>
     <ColorPicker aria-label={title} value={color} onChange={updateDraft} className="hero-color-picker">
       <ColorPicker.Trigger className="hero-color-trigger" aria-label={title}>
-        <ColorSwatch color={color} />
+        <ColorSwatch color={isEmpty ? safeColor(value) : color} />
         {icon && <span className="hero-color-icon">{icon}</span>}
-        {!compact && <><code>{code ?? value}</code><ChevronDown className="hero-color-chevron" size={14} /></>}
+        {!compact && <><code>{code ?? (isEmpty ? value : draft.toLowerCase())}</code><ChevronDown className="hero-color-chevron" size={14} /></>}
       </ColorPicker.Trigger>
       <ColorPicker.Popover className="hero-color-popover" placement="bottom left"><div className="hero-color-popover-content" onBlurCapture={() => publish()}>
-        <ColorArea aria-label={`${title}: насыщенность и яркость`} value={color} onChange={updateDraft} colorSpace="hsb" xChannel="saturation" yChannel="brightness" onPointerUp={finishGesture}><ColorArea.Thumb /></ColorArea>
-        <ColorSlider aria-label={`${title}: оттенок`} value={color} onChange={updateDraft} colorSpace="hsb" channel="hue" onPointerUp={finishGesture}><span>Hue</span><ColorSlider.Track><ColorSlider.Thumb /></ColorSlider.Track></ColorSlider>
-        <ColorSlider aria-label={`${title}: прозрачность`} value={color} onChange={updateDraft} colorSpace="hsb" channel="alpha" onPointerUp={finishGesture}><span>Alpha</span><ColorSlider.Track><ColorSlider.Thumb /></ColorSlider.Track></ColorSlider>
+        <div className="hero-color-mixer">
+          <ColorArea aria-label={`${title}: насыщенность и яркость`} value={color} onChange={updateDraft} colorSpace="hsb" xChannel="saturation" yChannel="brightness" onPointerUp={finishGesture}><ColorArea.Thumb /></ColorArea>
+          <div className="hero-color-sliders">
+            <ColorSlider aria-label={`${title}: оттенок`} value={color} onChange={updateDraft} colorSpace="hsb" channel="hue" onPointerUp={finishGesture}><span>Оттенок</span><ColorSlider.Track><ColorSlider.Thumb /></ColorSlider.Track></ColorSlider>
+            <ColorSlider aria-label={`${title}: прозрачность`} value={color} onChange={updateDraft} colorSpace="hsb" channel="alpha" onPointerUp={finishGesture}><span>Прозрачность</span><ColorSlider.Track><ColorSlider.Thumb /></ColorSlider.Track></ColorSlider>
+          </div>
+        </div>
         <div className="hero-color-actions">
           <button type="button" onClick={pickScreenColor} disabled={!('EyeDropper' in window)} title="Взять цвет с экрана"><Pipette size={13} />Пипетка</button>
-          <button type="button" onClick={() => commit(randomColor(), true)} title="Случайный цвет"><Shuffle size={13} />Рандом</button>
+          <button type="button" onClick={() => commit(randomColor(), true)}><Shuffle size={13} />Случайный</button>
         </div>
         {popoverContent}
-        <div className="hero-color-swatches">{palette.map((next) => <button type="button" key={next} aria-label={`Цвет ${next}`} className={normalizeRecentColor(next) === normalizeRecentColor(draft) ? 'active' : ''} onClick={() => commit(next, true)}><i style={{ background: next }} /></button>)}</div>
-        <select aria-label="Цветовая модель" className="hero-color-space" value={colorSpace} onChange={(event) => setColorSpace(event.target.value as ColorSpace)}>
-          <option value="hsl">HSL</option>
-          <option value="hsb">HSB</option>
-          <option value="rgb">RGB</option>
-        </select>
+        <div className="hero-color-swatches" role="group" aria-label="Образцы цвета">{palette.map((next) => <button type="button" key={next} aria-label={`Цвет ${next}`} aria-pressed={normalizeRecentColor(next) === normalizeRecentColor(draft)} onClick={() => commit(next, true)}><i style={{ background: next }} /></button>)}</div>
+        <div className="hero-color-format">
+          <select aria-label="Цветовая модель" className="hero-color-space" value={colorSpace} onChange={(event) => setColorSpace(event.target.value as ColorSpace)}>
+            <option value="hsl">HSL</option>
+            <option value="hsb">HSB</option>
+            <option value="rgb">RGB</option>
+          </select>
+          <div onBlurCapture={() => publish()}><ColorField aria-label={`${title}: HEX`} value={color} onChange={(next) => next && updateDraft(withDraftOpacity(next).toFormat('hsb'))}>
+            <ColorField.Group><ColorField.Input /></ColorField.Group>
+          </ColorField></div>
+        </div>
         <div className="hero-color-fields" onBlurCapture={() => publish()}>
           {channelsBySpace[colorSpace].map((channel) => <ColorField key={channel} aria-label={`${title}: ${channel}`} channel={channel} colorSpace={colorSpace}>
             <ColorField.Group><ColorField.Prefix>{channelLabels[channel]}</ColorField.Prefix><ColorField.Input /></ColorField.Group>
           </ColorField>)}
         </div>
-        <div onBlurCapture={() => publish()}><ColorField aria-label={`${title}: HEX`} value={color} onChange={(next) => next && updateDraft(next.toFormat('hsb'))}>
-          <ColorField.Group><ColorField.Prefix>#</ColorField.Prefix><ColorField.Input /></ColorField.Group>
-        </ColorField></div>
       </div></ColorPicker.Popover>
     </ColorPicker>
   </div>
@@ -119,10 +136,11 @@ interface DateControlProps {
   min?: string
   max?: string
   label: string
+  placeholder?: string
   onChange(value: string): void
 }
 
-export function DateControl({ value = '', min, max, label, onChange }: DateControlProps) {
+export function DateControl({ value = '', min, max, label, placeholder = 'Авто', onChange }: DateControlProps) {
   const date = safeDate(value)
   const dateKey = date?.toString() ?? ''
   const [focusedDate, setFocusedDate] = useState(date ?? today(getLocalTimeZone()))
@@ -138,9 +156,9 @@ export function DateControl({ value = '', min, max, label, onChange }: DateContr
   return <DatePicker aria-label={label} value={date} minValue={safeDate(min)} maxValue={safeDate(max)} onOpenChange={(open) => { if (!open) { setYearOpen(false); setMonthOpen(false) } }} onChange={(next) => onChange(next?.toString() ?? '')} className="hero-date-picker">
     <DateField.Group className={`hero-date-group ${value ? '' : 'empty'}`} fullWidth>
       <DateField.Input className="hero-date-input">{(segment) => <DateField.Segment className="hero-date-segment" segment={segment} />}</DateField.Input>
-      {!value && <span className="hero-date-placeholder">Авто</span>}
+      {!value && <span className="hero-date-placeholder">{placeholder}</span>}
       <DateField.Suffix className="hero-date-suffix">
-        <DatePicker.Trigger className="hero-date-trigger" aria-label={label}>
+        <DatePicker.Trigger className="hero-date-trigger" aria-label="Открыть календарь">
           <DatePicker.TriggerIndicator><CalendarIcon size={14} /></DatePicker.TriggerIndicator>
         </DatePicker.Trigger>
       </DateField.Suffix>

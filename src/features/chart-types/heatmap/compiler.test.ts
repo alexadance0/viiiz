@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { createDefaultChartConfig } from '../../../entities/chart/model/defaultChartConfig'
 import type { ChartConfig, DataTable } from '../../../core/types'
+import { measureTextWidth } from '../../../core/textMetrics'
 import { compileNativeHeatmapScene } from './compiler'
 import { resolveNativeHeatmapScene } from './layout'
 import { renderHeatmapScene } from '../../chart-renderer/echarts/renderHeatmapScene'
@@ -23,6 +24,18 @@ describe('native Heatmap compiler, layout, and renderer', () => {
     const sorted = compileNativeHeatmapScene(table, config({ heatmapRowSort: 'last', heatmapRowSortDirection: 'descending' }))
     expect(sorted.plot.rows.map((row) => row.name)).toEqual(['south', 'north', 'empty'])
     expect(new Set(sorted.plot.rows.flatMap((row) => row.cells.map((cell) => cell.id)))).toEqual(new Set(original.plot.rows.flatMap((row) => row.cells.map((cell) => cell.id))))
+  })
+
+  it('uses one color scale across rows and preserves individual cell overrides', () => {
+    const base = compileNativeHeatmapScene(table, config())
+    const [first, ...others] = base.plot.rows[0].cells
+    const styled = compileNativeHeatmapScene(table, config({
+      seriesStyles: { north: { color: '#36a476' } },
+      elementStyles: { [first.legacyKey]: { color: '#e033ab' } },
+    }))
+    expect(styled.plot.rows[0].cells.map(({ color }) => color)).toEqual(['#e033ab', ...others.map(({ color }) => color)])
+    expect(styled.plot.rows.slice(1)).toEqual(base.plot.rows.slice(1))
+    expect(styled.guides).toEqual(base.guides)
   })
 
   it.each([
@@ -52,7 +65,24 @@ describe('native Heatmap compiler, layout, and renderer', () => {
     const scale = resolved.geometry.heatmap.scale!
     if (position === 'left' || position === 'right') {
       expect(scale.bar.height).toBeLessThanOrEqual(360)
-      expect(scale.bar.y + scale.bar.height / 2).toBeCloseTo(resolved.geometry.plot.y + resolved.geometry.plot.height / 2)
+      const missing = scale.missing!
+      const style = resolved.compatibilityConfig.legendText
+      const halfLineHeight = Math.round(style.size * style.lineHeight / 100) / 2
+      expect(scale.bar.y).toBeGreaterThanOrEqual(resolved.geometry.plot.y)
+      expect(missing.bar.y).toBeGreaterThan(scale.bar.y + scale.bar.height)
+      expect(missing.label.y + halfLineHeight).toBeLessThanOrEqual(resolved.geometry.plot.y + resolved.geometry.plot.height)
+    }
+  })
+
+  it.each(['top', 'right', 'bottom', 'left'] as const)('centers the %s scale when no missing-data key is needed', (position) => {
+    const resolved = resolveNativeHeatmapScene(compileNativeHeatmapScene(table, config({ yFields: ['north'], heatmapScalePosition: position })))
+    const scale = resolved.geometry.heatmap.scale!
+    const plot = resolved.geometry.plot
+    expect(scale.missing).toBeUndefined()
+    if (position === 'left' || position === 'right') {
+      expect(scale.bar.y + scale.bar.height / 2).toBeCloseTo(plot.y + plot.height / 2)
+    } else {
+      expect(scale.bar.x + scale.bar.width / 2).toBeCloseTo(plot.x + plot.width / 2)
     }
   })
 
@@ -63,6 +93,26 @@ describe('native Heatmap compiler, layout, and renderer', () => {
     expect(option.series[0].data).toHaveLength(9)
     expect(option.visualMap).toBeUndefined()
     expect(option.graphic.some((item) => item.id === 'heatmap-scale-bar')).toBe(true)
+  })
+
+  it.each([1, 5])('keeps full-width date cells inside the plot for %s visible dates', (count) => {
+    const datedTable: DataTable = {
+      ...table,
+      rows: Array.from({ length: 7 }, (_, index) => ({ month: new Date(2025, 0, index + 1), north: index })),
+    }
+    const source = config({ yFields: ['north'], xAxisMin: '2025-01-02', xAxisMax: `2025-01-0${count + 1}`, xAxisStep: 1, dateAxisStepUnit: 'day' })
+    const resolved = resolveNativeHeatmapScene(compileNativeHeatmapScene(datedTable, source))
+    const { plot, heatmap } = resolved.geometry
+    const cells = resolved.plot.rows[0].cells.map(({ id }) => heatmap.cells[id])
+    const { xAxis } = renderHeatmapScene(resolved) as { xAxis: { min: number; max: number; axisTick: { customValues: number[] } } }
+    expect(cells).toHaveLength(count)
+    expect(xAxis.axisTick.customValues).toHaveLength(count)
+    cells.forEach((cell, index) => {
+      expect(cell.x).toBeCloseTo(plot.x + index * plot.width / count)
+      expect(cell.width).toBeCloseTo(plot.width / count)
+      const tickFraction = (xAxis.axisTick.customValues[index] - xAxis.min) / (xAxis.max - xAxis.min)
+      expect(plot.x + tickFraction * plot.width).toBeCloseTo(cell.x + cell.width / 2)
+    })
   })
 
   it('mirrors plot-edge and outer-edge row alignment with the axis side', () => {
@@ -91,7 +141,7 @@ describe('native Heatmap compiler, layout, and renderer', () => {
     expect(layout.top + lineHeight / 2).toBeCloseTo(cell.y + cell.height / 2)
   })
 
-  it('centers horizontal labels on their cells and isolates a compact bottom scale', () => {
+  it('centers horizontal labels on their cells and leaves room for the longer bottom scale', () => {
     const resolved = resolveNativeHeatmapScene(compileNativeHeatmapScene(table, config({ heatmapScalePosition: 'bottom', xAxisLabelRotate: 0 })))
     const option = renderHeatmapScene(resolved) as { xAxis: { boundaryGap: boolean; axisTick: { alignWithLabel: boolean }; axisLabel: { align: string } } }
     const firstCell = resolved.geometry.heatmap.cells[resolved.plot.rows[0].cells[0].id]
@@ -102,12 +152,17 @@ describe('native Heatmap compiler, layout, and renderer', () => {
     const scaleRail = resolved.geometry.reservations['guide:color-scale']
     const footer = resolved.geometry.reservations['frame:footer']
     const lineHeight = Math.round(resolved.compatibilityConfig.legendText.size * resolved.compatibilityConfig.legendText.lineHeight / 100)
-    expect(scale.bar.width).toBeLessThanOrEqual(360)
-    expect(scale.bar.x + scale.bar.width / 2).toBeCloseTo(resolved.geometry.plot.x + resolved.geometry.plot.width / 2)
+    expect(scale.bar.width).toBeCloseTo(resolved.geometry.plot.width * .75)
+    const missing = scale.missing!
+    const style = resolved.compatibilityConfig.legendText
+    const missingHalfWidth = measureTextWidth(missing.label.label, style.size, style.fontFamily, style.weight) / 2
+    expect(scale.bar.x).toBeGreaterThanOrEqual(resolved.geometry.plot.x)
+    expect(missing.label.x - missingHalfWidth).toBeGreaterThan(scale.bar.x + scale.bar.width)
+    expect(missing.label.x + missingHalfWidth).toBeLessThanOrEqual(resolved.geometry.plot.x + resolved.geometry.plot.width)
     expect(scale.ticks.every((tick) => tick.y > scale.bar.y + scale.bar.height && tick.verticalAlign === 'top')).toBe(true)
     expect(Math.max(...scale.ticks.map((tick) => tick.y + lineHeight))).toBeLessThanOrEqual(scaleRail.y + scaleRail.height)
-    expect(scaleRail.y - (resolved.geometry.plot.y + resolved.geometry.plot.height)).toBeGreaterThanOrEqual(12)
-    expect(scaleRail.y + scaleRail.height + resolved.document.composition.plotFooter).toBeLessThanOrEqual(footer.y)
+    expect(scaleRail.y - (resolved.geometry.plot.y + resolved.geometry.plot.height)).toBeGreaterThanOrEqual(resolved.document.composition.legendPlot)
+    expect(footer.y - (scaleRail.y + scaleRail.height)).toBe(resolved.document.composition.headerLegend)
   })
 
   it('does not inherit horizontal bar geometry from Butterfly', () => {

@@ -1,17 +1,33 @@
-import type { ChartTextStyle } from '../../core/types'
+import { measureTextWidth } from '../../core/textMetrics'
+import type { ChartConfig, ChartTextStyle, DataValue } from '../../core/types'
+import type { CalendarAxis } from '../../core/chartDateAxis'
 import type { Rect } from './geometry'
 import type { LayoutReservation } from './reservations'
 
 export type AxisPlacement = { kind: 'side'; side: 'top' | 'right' | 'bottom' | 'left' } | { kind: 'internal'; anchor: 'center' | 'zero' }
 export interface AxisSpec {
+  /** Symmetric inset as a fraction of the axis length. */
+  pointInset?: number
+  timeScale?: CalendarAxis
+  calendarTicks?: Array<{ value: number; label: string; position: number }>
   id: string
   channel: 'category' | 'value' | 'lane' | 'x' | 'y'
   orientation: 'horizontal' | 'vertical'
   placement: AxisPlacement
   line: { visible: boolean }
   ticks: { visible: boolean; length: number }
-  labels: { visible: boolean; size: number; gap: number; rotation?: number; style: ChartTextStyle }
+  labels: { visible: boolean; size: number; gap: number; rotation?: number; placement?: ChartConfig['valueAxisLabelPlacement']; style: ChartTextStyle }
   title?: { visible: boolean; text: string; size: number; gap: number; style: ChartTextStyle }
+}
+
+export function categoryAxisFraction(categories: Array<{ value: DataValue }>, axis: AxisSpec, index: number, placement: 'band' | 'point' = 'band') {
+  const inset = axis.pointInset ?? 0
+  if (axis.timeScale) {
+    if (axis.timeScale.min === axis.timeScale.max) return .5
+    const value = categories[index]?.value
+    return value instanceof Date ? inset + (1 - 2 * inset) * (+value - axis.timeScale.min) / Math.max(1, axis.timeScale.max - axis.timeScale.min) : 1 - .5 / Math.max(1, categories.length)
+  }
+  return placement === 'point' ? categories.length < 2 ? .5 : inset + (1 - 2 * inset) * index / (categories.length - 1) : inset + (1 - 2 * inset) * (index + .5) / Math.max(1, categories.length)
 }
 export interface AxisLayout { spec: AxisSpec; bounds: Rect; reservation?: LayoutReservation }
 
@@ -22,11 +38,24 @@ export function resolveLogicalAxes(orientation: 'vertical' | 'horizontal', categ
   } as const
 }
 
+export function axisLabelRailSize(axis: AxisSpec) {
+  if (axis.labels.placement === 'above-grid' && axis.labels.visible) {
+    return Math.max(axis.labels.size + axis.labels.gap, axis.ticks.visible ? axis.ticks.length : 0)
+  }
+  const label = axis.labels.visible ? axis.labels.size + axis.labels.gap : 0
+  const ticks = axis.ticks.visible ? Math.max(0, axis.ticks.length - (axis.labels.visible ? axis.labels.gap : 0)) : 0
+  return label + ticks
+}
+
 export function axisReservation(axis: AxisSpec, priority = 50): LayoutReservation | undefined {
   if (axis.placement.kind === 'internal') return undefined
-  const label = axis.labels.visible ? axis.labels.size + axis.labels.gap : 0
-  const ticks = axis.ticks.visible ? axis.ticks.length : 0
   const title = axis.title?.visible && axis.title.text ? axis.title.size + axis.title.gap : 0
-  const size = label + ticks + title
+  const size = axisLabelRailSize(axis) + title
   return size ? { id: `axis:${axis.id}`, side: axis.placement.side, size, gap: 0, mode: 'outside', priority } : undefined
+}
+
+// Keep manual positive angles; zero also falls back to rotation when text cannot fit.
+export function categoryLabelRotation(labels: string[], style: ChartTextStyle, slots: number[], requested: ChartConfig['xAxisLabelRotate']) {
+  if (typeof requested === 'number' && requested > 0) return requested
+  return labels.some((label, index) => Math.max(0, ...label.split('\n').map((line) => measureTextWidth(line, style.size, style.fontFamily, style.weight))) > Math.max(1, slots[index] ?? 0) * .92) ? 90 : 0
 }

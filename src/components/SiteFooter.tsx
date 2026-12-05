@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { BrandLogo } from './BrandLogo'
+import { FooterBrandMark } from './BrandLogo'
 import { APP_NAME } from '../shared/config/app'
 import './SiteFooter.css'
 
@@ -21,10 +21,7 @@ export function SiteFooter() {
         <span>Сделано для хороших данных</span>
         <span>© 2026 {APP_NAME}</span>
       </div>
-      <div className="footer-pattern" aria-hidden="true">
-        <BrandLogo variant="mark" decorative/>
-        <BrandLogo variant="mark" decorative/>
-      </div>
+      <FooterBrandMark/>
     </footer>
   )
 }

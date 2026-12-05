@@ -39,25 +39,25 @@ describe('native Waterfall compiler and layout', () => {
   it.each([
     ['auto', 'top'],
     ['bottom', 'bottom'],
-  ] as const)('reserves the native %s rail and keeps an external extrema label inside content', (valueLabelPosition, side) => {
+  ] as const)('keeps %s extrema labels inside the plot without external rails', (valueLabelPosition, side) => {
     const resolved = resolveNativeWaterfallScene(compileNativeWaterfallScene(table, config({ valueLabelPosition, barValueLabelAbsorption: false })))
-    expect(resolved.geometry.reservations[`waterfall:value-labels:${side}`]).toBeTruthy()
+    expect(resolved.geometry.reservations[`waterfall:value-labels:${side}`]).toBeUndefined()
     const labels = Object.values(resolved.waterfallGeometry.marks).flatMap((mark) => mark.label && !mark.label.inside ? [mark.label] : [])
     const edges = labels.map((label) => ({ top: label.verticalAlign === 'top' ? label.y : label.verticalAlign === 'bottom' ? label.y - label.height : label.y - label.height / 2, bottom: label.verticalAlign === 'bottom' ? label.y : label.verticalAlign === 'top' ? label.y + label.height : label.y + label.height / 2 }))
-    expect(Math.min(...edges.map((edge) => edge.top))).toBeGreaterThanOrEqual(resolved.geometry.content.y)
-    expect(Math.max(...edges.map((edge) => edge.bottom))).toBeLessThanOrEqual(resolved.geometry.content.y + resolved.geometry.content.height)
+    expect(Math.min(...edges.map((edge) => edge.top))).toBeGreaterThanOrEqual(resolved.geometry.plot.y)
+    expect(Math.max(...edges.map((edge) => edge.bottom))).toBeLessThanOrEqual(resolved.geometry.plot.y + resolved.geometry.plot.height)
   })
 
-  it('includes the maximum configured gap in source and total extrema rails', () => {
+  it('contains source and total labels even with the maximum configured gap', () => {
     const extreme: DataTable = { name: 'extreme', columns: ['factor', 'change'], rows: [{ factor: 'Only', change: 100 }] }
     const resolved = resolveNativeWaterfallScene(compileNativeWaterfallScene(extreme, config({ valueLabelPosition: 'bottom', waterfallLabelGap: 40, yAxisMin: 0, yAxisMax: 100, barValueLabelAbsorption: false })))
     const topRail = resolved.geometry.reservations['waterfall:value-labels:top'], bottomRail = resolved.geometry.reservations['waterfall:value-labels:bottom']
-    expect(topRail.height).toBeGreaterThanOrEqual(40)
-    expect(bottomRail.height).toBeGreaterThanOrEqual(40)
+    expect(topRail).toBeUndefined()
+    expect(bottomRail).toBeUndefined()
     const labels = Object.values(resolved.waterfallGeometry.marks).flatMap((mark) => mark.label && !mark.label.inside ? [mark.label] : [])
     const edges = labels.map((label) => ({ top: label.verticalAlign === 'top' ? label.y : label.y - label.height, bottom: label.verticalAlign === 'bottom' ? label.y : label.y + label.height }))
-    expect(Math.min(...edges.map((edge) => edge.top))).toBeGreaterThanOrEqual(resolved.geometry.content.y)
-    expect(Math.max(...edges.map((edge) => edge.bottom))).toBeLessThanOrEqual(resolved.geometry.content.y + resolved.geometry.content.height)
+    expect(Math.min(...edges.map((edge) => edge.top))).toBeGreaterThanOrEqual(resolved.geometry.plot.y)
+    expect(Math.max(...edges.map((edge) => edge.bottom))).toBeLessThanOrEqual(resolved.geometry.plot.y + resolved.geometry.plot.height)
   })
 
   it('keeps source-family document semantics and honors element color and label-position overrides', () => {

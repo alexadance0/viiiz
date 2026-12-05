@@ -1,0 +1,14 @@
+.plot-resize-controls{position:absolute;inset:0;pointer-events:none;z-index:45;--resize-ink:var(--ink);--resize-stroke:calc(2px / var(--resize-scale))}
+.plot-resize-handle{position:absolute;display:grid;place-items:center;pointer-events:auto;padding:0;border:0;background:transparent;color:var(--resize-ink);touch-action:none;user-select:none;opacity:.6}
+.plot-resize-handle:hover,.plot-resize-handle:focus-visible,.plot-resize-handle:active{opacity:1}
+.plot-resize-handle:focus-visible{outline:calc(2px / var(--resize-scale)) solid var(--resize-ink);outline-offset:calc(2px / var(--resize-scale))}
+.plot-resize-handle::after{content:'';display:block;background:transparent}
+.plot-resize-handle.width{left:100%;top:50%;width:calc(28px / var(--resize-scale));height:calc(44px / var(--resize-scale));transform:translateY(-50%);cursor:ew-resize}
+.plot-resize-handle.width::after{width:0;height:calc(24px / var(--resize-scale));border-right:var(--resize-stroke) solid var(--resize-ink)}
+.plot-resize-handle.height{top:100%;left:50%;height:calc(28px / var(--resize-scale));width:calc(44px / var(--resize-scale));transform:translateX(-50%);cursor:ns-resize}
+.plot-resize-handle.height::after{height:0;width:calc(24px / var(--resize-scale));border-bottom:var(--resize-stroke) solid var(--resize-ink)}
+.plot-resize-handle.both{left:100%;top:100%;width:calc(28px / var(--resize-scale));height:calc(28px / var(--resize-scale));cursor:nwse-resize}
+.plot-resize-handle.both::after{width:calc(10px / var(--resize-scale));height:calc(10px / var(--resize-scale));background:transparent;border-right:var(--resize-stroke) solid var(--resize-ink);border-bottom:var(--resize-stroke) solid var(--resize-ink);box-shadow:none}
+
+.canvas-resize-preview{position:absolute;inset:0;z-index:40;display:flex;align-items:center;justify-content:center;background:var(--canvas-ui-paper,var(--paper));color:var(--canvas-ui-ink,var(--ink));font:600 24px/1.2 'Wix Madefor Text',sans-serif;font-variant-numeric:tabular-nums;pointer-events:none}
+.canvas-is-resizing>:not(.plot-resize-controls):not(.canvas-resize-preview){visibility:hidden}

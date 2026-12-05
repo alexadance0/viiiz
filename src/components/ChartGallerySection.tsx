@@ -3,43 +3,54 @@ import { Link } from 'react-router-dom'
 import './ChartGallerySection.css'
 
 type PreviewKind = 'bar' | 'line' | 'area' | 'scatter' | 'lollipop' | 'heatmap' | 'bubble' | 'slope' | 'boxplot'
-type Preview = { title: string; note: string; kind: PreviewKind; color: string; image: string }
+type Preview = { id: string; title: string; note: string; kind: PreviewKind; color: string; image?: string }
 
-const columns: Preview[][] = [
+const rows: Preview[][] = [
   [
-    { title: 'Столбчатый', note: 'Сравнение категорий', kind: 'bar', color: '#18aeda', image: '/chart-gallery/01.png' },
-    { title: 'Линейный', note: 'Динамика во времени', kind: 'line', color: '#1677a6', image: '/chart-gallery/02.png' },
-    { title: 'Точечный', note: 'Связь показателей', kind: 'scatter', color: '#e033ab', image: '/chart-gallery/03.png' },
-    { title: 'Lollipop', note: 'Компактное сравнение', kind: 'lollipop', color: '#4568e1', image: '/chart-gallery/04.png' },
-    { title: 'Тепловая карта', note: 'Плотность значений', kind: 'heatmap', color: '#e4a52c', image: '/chart-gallery/05.png' },
+    { title: 'Столбчатый', note: 'Сравнение категорий', kind: 'bar', color: '#18aeda', id: '01' },
+    { title: 'Линейный', note: 'Динамика во времени', kind: 'line', color: '#1677a6', id: '02' },
+    { title: 'Рыночная капитализация ASML и Novo Nordisk', note: 'Линейный · 2024–2026', kind: 'line', color: '#4568e1', id: '16', image: '/chart-gallery/16.png' },
+    { title: 'ИИ и закон Мура', note: 'Точечный · логарифмическая шкала', kind: 'scatter', color: '#e033ab', id: '03', image: '/chart-gallery/03.png' },
+    { title: 'Сакура в Киото стала зацветать раньше', note: 'Точки + среднее · 812–2025', kind: 'scatter', color: '#b83765', id: '18', image: '/chart-gallery/18.png' },
+    { title: 'Пуффендуй по характеру, Гриффиндор по выбору', note: 'Санкей · опрос фанатов Гарри Поттера', kind: 'area', color: '#9b6a17', id: '19', image: '/chart-gallery/19.png' },
+    { title: 'Гонка моделей ИИ', note: 'Соединённая диаграмма рассеивания', kind: 'scatter', color: '#146b59', id: '17', image: '/chart-gallery/17.png' },
+    { title: 'Lollipop', note: 'Компактное сравнение', kind: 'lollipop', color: '#4568e1', id: '04' },
+    { title: 'Тепловая карта', note: 'Плотность значений', kind: 'heatmap', color: '#e4a52c', id: '05' },
   ],
   [
-    { title: 'Областной', note: 'Изменение объёма', kind: 'area', color: '#e033ab', image: '/chart-gallery/06.png' },
-    { title: 'Пузырьковый', note: 'Три измерения', kind: 'bubble', color: '#18aeda', image: '/chart-gallery/07.png' },
-    { title: 'Slope chart', note: 'Изменение между точками', kind: 'slope', color: '#4568e1', image: '/chart-gallery/08.png' },
-    { title: 'Box plot', note: 'Распределение данных', kind: 'boxplot', color: '#e4a52c', image: '/chart-gallery/09.png' },
-    { title: 'С накоплением', note: 'Структура целого', kind: 'bar', color: '#1677a6', image: '/chart-gallery/10.png' },
+    { title: 'Областной', note: 'Изменение объёма', kind: 'area', color: '#e033ab', id: '06' },
+    { title: 'Пузырьковый', note: 'Три измерения', kind: 'bubble', color: '#18aeda', id: '07' },
+    { title: 'Slope chart', note: 'Изменение между точками', kind: 'slope', color: '#4568e1', id: '08' },
+    { title: 'Box plot', note: 'Распределение данных', kind: 'boxplot', color: '#e4a52c', id: '09' },
+    { title: 'География выручки ASML', note: 'По ключевым рынкам · 2015–2025', kind: 'area', color: '#8e109e', id: '10', image: '/chart-gallery/10.png' },
   ],
   [
-    { title: 'Bubble chart', note: 'Масштаб и положение', kind: 'bubble', color: '#e4a52c', image: '/chart-gallery/11.png' },
-    { title: 'Диапазоны', note: 'Минимум и максимум', kind: 'area', color: '#18aeda', image: '/chart-gallery/12.png' },
-    { title: 'Beeswarm', note: 'Каждое наблюдение', kind: 'scatter', color: '#4568e1', image: '/chart-gallery/13.png' },
-    { title: 'Ступенчатый', note: 'Дискретные изменения', kind: 'line', color: '#e033ab', image: '/chart-gallery/14.png' },
-    { title: 'Горизонтальный', note: 'Длинные подписи', kind: 'lollipop', color: '#1677a6', image: '/chart-gallery/15.png' },
+    { title: 'Bubble chart', note: 'Масштаб и положение', kind: 'bubble', color: '#e4a52c', id: '11' },
+    { title: 'Диапазоны', note: 'Минимум и максимум', kind: 'area', color: '#18aeda', id: '12' },
+    { title: 'Beeswarm', note: 'Каждое наблюдение', kind: 'scatter', color: '#4568e1', id: '13' },
+    { title: 'Ступенчатый', note: 'Дискретные изменения', kind: 'line', color: '#e033ab', id: '14' },
+    { title: 'Горизонтальный', note: 'Длинные подписи', kind: 'lollipop', color: '#1677a6', id: '15' },
   ],
 ]
 
-export const galleryPreviews = columns.flat()
+export const galleryPreviews = rows.flat()
 
 export function ChartGallerySection() {
   return (
-    <section className="chart-gallery-section" id="chart-types" aria-labelledby="chart-gallery-title">
-      <div className="chart-gallery-columns">
-        {columns.map((items, columnIndex) => (
-          <div className={`chart-marquee ${columnIndex === 1 ? 'is-reverse' : ''}`} key={columnIndex}>
-            <div className="chart-marquee-track" style={{ '--gallery-duration': `${32 + columnIndex * 4}s` } as CSSProperties}>
+    <section className="chart-gallery-section" id="chart-types" aria-label="Примеры графиков">
+      <div className="chart-gallery-copy">
+        <h2 id="chart-gallery-title">
+          <span className="chart-gallery-title-line">Найдется график</span><br/>
+          <span className="chart-gallery-title-line">для любой истории</span>
+        </h2>
+        <Link className="site-button dark chart-gallery-cta" to="/editor">Создай свой график</Link>
+      </div>
+      <div className="chart-gallery-rows">
+        {rows.map((items, rowIndex) => (
+          <div className={`chart-marquee ${rowIndex === 1 ? 'is-reverse' : ''}`} key={rowIndex}>
+            <div className="chart-marquee-track" style={{ '--gallery-duration': `${32 + rowIndex * 4}s` } as CSSProperties}>
               {[0, 1].map((copy) => (
-                <div className="chart-marquee-group" aria-hidden={copy === 1} key={copy}>
+                <div className="chart-marquee-group" aria-hidden={copy === 1} inert={copy === 1} key={copy}>
                   {items.map((item) => <ChartPreview {...item} key={`${copy}-${item.title}`} />)}
                 </div>
               ))}
@@ -47,25 +58,22 @@ export function ChartGallerySection() {
           </div>
         ))}
       </div>
-      <div className="chart-gallery-copy">
-        <h2 id="chart-gallery-title">
-          <span className="chart-gallery-title-line" data-mask="Найдется график">Найдется график</span><br/>
-          <span className="chart-gallery-title-line" data-mask="для любой истории">для любой истории</span>
-        </h2>
-        <Link className="site-button dark chart-gallery-cta" to="/editor">Создай свой график</Link>
-      </div>
+
     </section>
   )
 }
 
-export function ChartPreview({ title, note, kind, color, image }: Preview) {
+export function ChartPreview({ title, kind, color, image, onOpen }: Preview & { onOpen?: (chart: { title: string; image: string }) => void }) {
+  const art = image
+    ? <img src={image} alt="" loading="lazy" decoding="async"/>
+    : <ChartArt kind={kind}/>
+  const className = `chart-gallery-art${image ? ' is-photo' : ''}`
+  const label = `Открыть график «${title}» в полном размере`
   return (
     <figure className="chart-gallery-card" style={{ '--chart-color': color } as CSSProperties}>
-      <div className="chart-gallery-art">
-        <ChartArt kind={kind}/>
-        <img src={image} alt="" onError={(event) => { event.currentTarget.hidden = true }}/>
-      </div>
-      <figcaption><strong>{title}</strong><span>{note}</span></figcaption>
+      {image && onOpen && <button type="button" className={className} aria-label={label} aria-haspopup="dialog" onClick={() => onOpen({ title, image })}>{art}</button>}
+      {image && !onOpen && <a className={className} href={image} target="_blank" rel="noopener noreferrer" aria-label={label}>{art}</a>}
+      {!image && <div className={className}>{art}</div>}
     </figure>
   )
 }

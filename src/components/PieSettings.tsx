@@ -1,12 +1,10 @@
 import type { ChartConfig } from '../core/types'
-import { NumberInput } from './NumberInput'
 import { SettingsCheckbox } from './SettingsCheckbox'
 import { TextStyleEditor } from './TextStyleEditor'
 
 export function PieSettings({ config, onChange }: { config: ChartConfig; onChange(config: ChartConfig): void }) {
   const patch = (values: Partial<ChartConfig>) => onChange({ ...config, ...values })
-  return <details className="settings-group" open><summary>Секторы и подписи</summary><div>
-    {config.kind === 'donut' && <label>Размер отверстия, %<NumberInput min="10" max="85" value={config.pieInnerRadius ?? 55} onValueChange={(pieInnerRadius) => patch({ pieInnerRadius })}/></label>}
+  return <details className="settings-group value-label-settings"><summary>Подписи секторов</summary><div>
     <SettingsCheckbox isSelected={config.showValues} onChange={(showValues) => patch({ showValues })}>Показывать подписи секторов</SettingsCheckbox>
     {config.showValues && <>
       <SettingsCheckbox isSelected={config.pieShowNames !== false} onChange={(pieShowNames) => patch({ pieShowNames })}>Название категории в подписи</SettingsCheckbox>

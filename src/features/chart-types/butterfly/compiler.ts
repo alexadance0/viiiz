@@ -1,3 +1,4 @@
+import { barLabelPosition } from '../../../core/chartLabels'
 import { niceNumericScale } from '../../../core/chartScale'
 import { formatChartNumber } from '../../../core/numberFormat'
 import type { ChartConfig, DataTable } from '../../../core/types'
@@ -21,7 +22,7 @@ export function validateNativeButterflyMapping(table: DataTable, config: ChartCo
 export function compileNativeButterflyScene(table: DataTable, sourceConfig: ChartConfig): NativeButterflyChartScene {
   if (sourceConfig.kind !== 'butterfly') throw new Error(`Native Butterfly compiler cannot compile ${sourceConfig.kind}.`)
   const fields = butterflyFields(sourceConfig)
-  const config = { ...sourceConfig, yField: fields.all[0] ?? sourceConfig.yField, yFields: fields.all, seriesField: '', barCategorySort: 'none' as const, barOrientation: 'horizontal' as const, showDirectLabels: false }
+  const config = { ...sourceConfig, yField: fields.all[0] ?? sourceConfig.yField, yFields: fields.all, seriesField: '', barCategorySort: 'none' as const, barOrientation: 'horizontal' as const }
   const base = compileNativeBarScene(table, { ...config, kind: 'horizontal-bar' })
   const categoryPlacement = config.butterflyCategoryPosition ?? 'center'
   const categoryAxis = { ...base.plot.categoryAxis, placement: categoryPlacement === 'center' ? { kind: 'internal' as const, anchor: 'center' as const } : { kind: 'side' as const, side: categoryPlacement } }
@@ -35,7 +36,7 @@ export function compileNativeButterflyScene(table: DataTable, sourceConfig: Char
       const stackStart = starts[index]
       const stackEnd = stackStart + (value ?? 0)
       starts[index] = stackEnd
-      return { ...mark, value, displayValue: value == null ? 'пропуск' : formatChartNumber(value, config), side, stackStart, stackEnd }
+      return { ...mark, value, displayValue: value == null ? 'пропуск' : formatChartNumber(value, config), label: { ...mark.label, position: barLabelPosition(mark.label.position, fields[side].length > 1) }, side, stackStart, stackEnd }
     })
     running.set(side, starts)
     return { ...source, side, marks }
@@ -44,5 +45,6 @@ export function compileNativeButterflyScene(table: DataTable, sourceConfig: Char
   const automatic = niceNumericScale([-extent, extent], true)
   const absoluteMax = Math.max(Math.abs(config.yAxisMin ?? automatic.min), Math.abs(config.yAxisMax ?? automatic.max))
   const valueDomain = { min: -absoluteMax, max: absoluteMax, step: config.yAxisStep ?? automatic.step }
-  return { ...base, document: chartDocumentFromLegacy(table, sourceConfig), compatibilityConfig: config, plot: { kind: 'butterfly', categoryPlacement, categories: base.plot.categories, categoryAxis, valueAxis: base.plot.valueAxis, valueDomain, barWidth: config.barWidth ?? 68, seriesGap: config.barSeriesGap ?? 30, series } }
+  const totals = config.showStackTotals ? (['left', 'right'] as const).flatMap((side) => (running.get(side) ?? []).flatMap((value, categoryIndex) => series.some((item) => item.side === side && item.marks[categoryIndex]?.value != null) ? [{ categoryIndex, side, value, displayValue: formatChartNumber(value, config) }] : [])) : []
+  return { ...base, guides: base.guides.map((guide) => guide.kind === 'direct-series' ? { ...guide, placement: 'above' } : guide), document: chartDocumentFromLegacy(table, sourceConfig), compatibilityConfig: config, plot: { kind: 'butterfly', categoryPlacement, categories: base.plot.categories, categoryAxis, valueAxis: base.plot.valueAxis, valueDomain, barWidth: config.barWidth ?? 68, seriesGap: config.barSeriesGap ?? 30, series, totals } }
 }

@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest'
-import { indexSeriesToBase, prepareChartData, prepareSeasonalChartData, repeatedChartCategories } from './chartData'
+import { describe, expect, it, vi } from 'vitest'
+import { prepareVisibleChartData } from './chartScale'
+import { firstSourceRowIndex, indexSeriesToBase, prepareChartData, prepareSeasonalChartData, repeatedChartCategories } from './chartData'
 import type { ChartConfig, DataTable } from './types'
 
 const table: DataTable = { name: 'sales', columns: ['month', 'country', 'sales', 'cost'], rows: [
@@ -18,6 +19,52 @@ const config = (overrides: Partial<ChartConfig> = {}): ChartConfig => ({
 function style(size: number) { return { fontFamily: 'Arial', size, color: '#000', weight: 400, italic: false, lineHeight: 120, align: 'left' as const } }
 
 describe('chart data preparation', () => {
+  it('excludes stale category and calendar fields from value series', () => {
+    const source: DataTable = { name: 'periods', columns: ['year', 'date', 'value'], rows: [{ year: 2024, date: new Date(2024, 0, 1), value: 12 }] }
+    const prepared = prepareChartData(source, config({ kind: 'line', xField: 'year', yField: 'year', yFields: ['year', 'date', 'value'] }))
+    expect(prepared.series.map((series) => series.name)).toEqual(['value'])
+    expect(prepared.series[0].data).toEqual([12])
+  })
+  it('looks up the first source row by typed category and group', () => {
+    const date = new Date(2025, 0, 1)
+    const source: DataTable = { name: 'source', columns: ['x', 'group'], rows: [
+      { x: date, group: 'A:B' },
+      { x: new Date(+date), group: 'A:B' },
+      { x: date, group: null },
+      { x: 12, group: 'A:B' },
+      { x: '12', group: 'A:B' },
+      { x: NaN, group: 'A:B' },
+    ] }
+    const find = firstSourceRowIndex(source, 'x', 'group')
+    expect(find(new Date(+date), 'A:B')).toBe(0)
+    expect(find(date, '')).toBe(2)
+    expect(find(12, 'A:B')).toBe(3)
+    expect(find('12', 'A:B')).toBe(4)
+    expect(find(NaN, 'A:B')).toBeUndefined()
+    expect(find(date, 'A')).toBeUndefined()
+    expect(firstSourceRowIndex(source, 'x')(date, 'anything')).toBe(0)
+  })
+
+  it('reuses aggregation across styling changes and invalidates it when inputs change', () => {
+    const source = { ...table, rows: [...table.rows] }
+    const passes = vi.spyOn(source.rows, 'forEach')
+    const first = prepareChartData(source, config())
+    const count = passes.mock.calls.length
+    first.series[0].data[0] = -999
+    const styled = prepareChartData(source, config({ color: '#1677a6', title: 'New title', annotations: [] }))
+    expect(passes.mock.calls.length).toBe(count)
+    expect(styled.series[0].data).toEqual([30, 20])
+    expect(prepareChartData(source, config({ aggregation: 'average' })).series[0].data[0]).toBe(10)
+    expect(passes.mock.calls.length).toBeGreaterThan(count)
+    expect(prepareChartData({ ...source, rows: [...source.rows, { month: 'Фев', country: 'A', sales: 5, cost: 1 }] }, config()).series[0].data).toEqual([30, 25])
+    passes.mockRestore()
+  })
+
+  it('keeps cached absolute values intact after normalized stacking', () => {
+    const settings = config({ kind: 'normalized-stacked-bar', yFields: ['sales', 'cost'] })
+    expect(prepareVisibleChartData(table, settings)).toEqual(prepareVisibleChartData(table, settings))
+    expect(prepareChartData(table, settings).series[0].data).toEqual([30, 20])
+  })
   it('aggregates repeated categories', () => {
     expect(prepareChartData(table, config()).series[0].data).toEqual([30, 20])
   })

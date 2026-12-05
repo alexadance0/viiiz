@@ -1,29 +1,82 @@
 import { renderToString } from 'react-dom/server'
 import { MemoryRouter } from 'react-router-dom'
-import { describe, expect, it } from 'vitest'
-import App, { chartModeDefaults, chartModeState, compatibleMeasureSelection, designChangeKey, moveTreemapItem, rememberDataSelection, shouldHideXAxisTitle } from './App'
-import { chartRegistry } from './core/chartRegistry'
+import { describe, expect, it, vi } from 'vitest'
+import App, { resetChartPresentation, chartModeDefaults, chartModeState, compatibleMeasureSelection, designChangeKey, moveTreemapItem, rememberDataSelection, shouldHideXAxisTitle } from './App'
+import { applyCanvasTheme, canvasThemeColors } from './core/chartTextStyle'
+import { chartRegistry, getChartPlugin } from './core/chartRegistry'
 import { createDefaultChartConfig } from './entities/chart/model/defaultChartConfig'
 import { chartTransitionMode } from './components/ChartCanvas'
+import { ChartSettingsPanel } from './components/ChartSettingsPanel'
+import { NumberFormatSettings } from './components/NumberFormatSettings'
+
+vi.mock('./components/PickerControls', async (importOriginal) => ({
+  ...await importOriginal<typeof import('./components/PickerControls')>(),
+  ColorControl: () => <button type="button" aria-label="Выбрать цвет"/>,
+}))
+
+const chartSettings = (kind: Parameters<typeof getChartPlugin>[0], category: 'axes' | 'chart') => renderToString(
+  <ChartSettingsPanel category={category} config={{ ...createDefaultChartConfig(), kind, showValues: true, scatterShowLabels: true }} plugin={getChartPlugin(kind)} seriesNames={[]} xKind="date" onChange={() => {}}/>,
+)
+
+describe('chart settings with a visible effect', () => {
+  it.each(['heatmap', 'slope', 'waterfall', 'butterfly', 'dumbbell', 'dot-plot', 'arrow-plot', 'lollipop', 'horizontal-lollipop'] as const)('omits the unsupported zero line for %s', (kind) => {
+    expect(chartSettings(kind, 'axes')).not.toContain('Выделить нулевую линию')
+  })
+
+  it('keeps the zero line control for numeric axes that can draw it', () => {
+    for (const kind of ['line', 'bar', 'scatter'] as const) expect(chartSettings(kind, 'axes')).toContain('Выделить нулевую линию')
+  })
+
+  it('keeps date bounds on heatmaps and omits the fixed calendar bounds for yearly comparison', () => {
+    const heatmap = chartSettings('heatmap', 'axes'), seasonal = chartSettings('seasonal-line', 'axes')
+    expect(heatmap).toContain('Дата начала диапазона')
+    expect(heatmap).not.toContain('На линейной шкале равные расстояния')
+    expect(seasonal).not.toContain('Дата начала диапазона')
+    expect(seasonal).not.toContain('Формат подписей')
+  })
+
+  it('omits fixed label layout options for scatter plots and heatmaps', () => {
+    expect(chartSettings('scatter', 'axes')).not.toContain('Длинный текст')
+    for (const kind of ['heatmap', 'scatter', 'dumbbell', 'histogram'] as const) {
+      expect(chartSettings(kind, 'chart')).not.toContain('Скрывать пересекающиеся подписи')
+    }
+    for (const kind of ['line', 'dot-plot', 'lollipop', 'marimekko'] as const) {
+      expect(chartSettings(kind, 'chart')).toContain('Скрывать пересекающиеся подписи')
+    }
+  })
+
+  it('keeps number conversion only for source values on ranking charts', () => {
+    const config = { ...createDefaultChartConfig(), kind: 'bump' as const }
+    expect(renderToString(<NumberFormatSettings config={{ ...config, bumpMode: 'rank' }} onChange={() => {}}/>)).not.toContain('Преобразование чисел')
+    expect(renderToString(<NumberFormatSettings config={{ ...config, bumpMode: 'value' }} onChange={() => {}}/>)).toContain('Преобразование исходных значений в подсказке')
+  })
+})
 
 describe('editor startup', () => {
   it('renders the initial editor route without a runtime exception', () => {
     const html = renderToString(<MemoryRouter><App/></MemoryRouter>)
     expect(html).toContain('Добавьте данные')
-    expect(html).toContain('Трудности бизнеса')
+    expect(html).toContain('Восстанавливаем проект…')
+    expect(html).toContain('Открыть файл проекта')
+  })
+
+  it.each(['horizontal-bar', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'horizontal-lollipop', 'butterfly', 'dumbbell'] as const)('%s starts with a vertical value grid', (kind) => {
+    expect(chartModeDefaults(kind)).toMatchObject({ showHorizontalGrid: false, showVerticalGrid: true })
   })
 
   it('keeps chart-specific preview settings isolated by chart type', () => {
     const slope = chartModeDefaults('slope')
     const line = chartModeDefaults('line')
-    expect(slope).toMatchObject({ showValues: true, showLegend: false, showYAxisTitle: false, showHorizontalGrid: false })
+    expect(slope).toMatchObject({ showValues: true, showLegend: false, showYAxisTitle: false, showYAxisLabels: true, showHorizontalGrid: true })
     expect(line).toMatchObject({ showValues: false, showLegend: false, showXAxisTitle: false, showYAxisTitle: false, showHorizontalGrid: true })
-    for (const { id } of chartRegistry) expect(chartModeDefaults(id)).toMatchObject({ showXAxisTitle: false, showYAxisTitle: false })
+    for (const { id } of chartRegistry) expect(chartModeDefaults(id)).toMatchObject({ showXAxisTitle: false, showYAxisTitle: id === 'dual-axis' })
     expect(chartModeDefaults('moving-average-line').showLegend).toBe(false)
     expect(chartModeDefaults('moving-average-scatter').showLegend).toBe(false)
     expect(chartModeDefaults('histogram').showLegend).toBe(true)
     expect(chartModeDefaults('kde-plot').showLegend).toBe(true)
-    expect(chartModeDefaults('heatmap').showYAxisTitle).toBe(false)
+    const heatmapDefaults = { showYAxisTitle: false, showHorizontalGrid: false, showVerticalGrid: false, showXAxisLine: false, showYAxisLine: false, showXTicks: false, showYTicks: false }
+    expect(chartModeDefaults('heatmap')).toMatchObject(heatmapDefaults)
+    expect(chartRegistry.find(({ id }) => id === 'heatmap')?.defaultConfig).toMatchObject(heatmapDefaults)
     expect(chartModeDefaults('jitter-plot')).toMatchObject({ showXAxisLine: true, showYAxisLine: false, showXTicks: true, showYTicks: false, showHorizontalGrid: true, showVerticalGrid: false })
 
     const customized = createDefaultChartConfig()
@@ -31,6 +84,41 @@ describe('editor startup', () => {
     customized.showLegend = true
     customized.showVerticalGrid = true
     expect(chartModeState(customized)).toMatchObject({ showValues: true, showLegend: true, showVerticalGrid: true })
+  })
+
+  it('resets chart layout and marks while retaining the document and mapping', () => {
+    const previous = { ...createDefaultChartConfig(), kind: 'marimekko' as const, title: 'Мой график', canvasWidth: 1200, distributionGroupField: 'region', yFields: ['a', 'b'], xAxisLabelRotate: 0 as const, xAxisLabelOverflow: 'wrap' as const, showValues: true, showLegend: true, showVerticalGrid: true, yAxisPosition: 'right' as const, legendPosition: 'right' as const, yAxisMin: 10, elementStyles: { a: { color: '#ffffff' } }, butterflyCategoryPosition: 'right' as const }
+    const next = resetChartPresentation(previous)
+    expect(next).toMatchObject({ title: 'Мой график', canvasWidth: 1200, distributionGroupField: 'region', yFields: ['a', 'b'], xAxisLabelRotate: 'auto', xAxisLabelOverflow: 'auto', showValues: false, showLegend: false, showVerticalGrid: false, yAxisPosition: 'left', legendPosition: 'top', yAxisMin: null, elementStyles: {} })
+    expect(next.butterflyCategoryPosition).toBeUndefined()
+    expect(previous.showValues).toBe(true)
+  })
+
+  it.each(['light', 'dark'] as const)('keeps %s canvas colors when resetting for another chart type', (theme) => {
+    const previous = applyCanvasTheme(createDefaultChartConfig(), theme)
+    const next = resetChartPresentation(previous)
+    expect(next.canvasTheme).toBe(theme)
+    expect(next.canvasBackground).toBe(canvasThemeColors[theme].background)
+    expect(next.axisLineColor).toBe(previous.axisLineColor)
+    expect(next.gridColor).toBe(previous.gridColor)
+    for (const key of ['axisTitleText', 'axisLabelText', 'xAxisTitleText', 'yAxisTitleText', 'xAxisLabelText', 'yAxisLabelText', 'legendText', 'valueText', 'directLabelText', 'waffleUnitLegendText', 'treemapGroupText', 'treemapLeafText'] as const) {
+      expect(next[key]?.color, key).toBe(canvasThemeColors[theme].text)
+    }
+    expect(next.noteText.color).toBe(canvasThemeColors[theme].muted)
+  })
+
+  it('keeps individual text colors and shared fallbacks while resetting chart typography', () => {
+    const previous = createDefaultChartConfig()
+    previous.xAxisLabelText = { ...previous.axisLabelText, color: '#aaddff', size: 36 }
+    previous.yAxisLabelText = undefined
+    previous.axisLabelText = { ...previous.axisLabelText, color: '#ccffaa' }
+    previous.directLabelText = { ...previous.legendText, color: '#ffccee' }
+    const next = resetChartPresentation(previous)
+    expect(next.xAxisLabelText?.color).toBe('#aaddff')
+    expect(next.xAxisLabelText?.size).toBe(createDefaultChartConfig().xAxisLabelText?.size)
+    expect(next.yAxisLabelText?.color).toBe('#ccffaa')
+    expect(next.directLabelText?.color).toBe('#ffccee')
+    expect(previous.xAxisLabelText.size).toBe(36)
   })
 
   it('hides date-axis titles before a non-scatter chart is first rendered', () => {
@@ -64,6 +152,16 @@ describe('editor startup', () => {
     expect(moveTreemapItem(['A', 'B', 'Другое', 'C'], 'Другое', 'B')).toEqual(['A', 'Другое', 'B', 'C'])
     expect(moveTreemapItem(['A', 'B', 'Другое', 'C'], 'Другое', 'B', 'after')).toEqual(['A', 'B', 'Другое', 'C'])
     expect(moveTreemapItem(['A', 'B', 'Другое', 'C'], 'Другое')).toEqual(['A', 'B', 'C', 'Другое'])
+  })
+
+  it('records layout edits but ignores coordinate-frame registration in history', () => {
+    const initial = createDefaultChartConfig()
+    const annotationLayout = { width: 800, height: 600, plot: { x: 40, y: 100, width: 700, height: 400 } }
+    expect(designChangeKey(initial, { ...initial, annotationLayout })).toBe('')
+    const grid = { ...initial, multiples: { columns: 1, rows: 1, gap: 20, panels: [{ id: 'panel', config: initial }] } }
+    const registered = { ...grid, multiples: { ...grid.multiples, panels: [{ id: 'panel', config: { ...initial, annotationLayout } }] } }
+    expect(designChangeKey(grid, registered)).toBe('')
+    expect(designChangeKey(grid, { ...registered, multiples: { ...registered.multiples, gap: 30 } })).toBe('multiples')
   })
 
   it('groups only repeated edits of the same design property', () => {

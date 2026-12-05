@@ -29,6 +29,9 @@ it('applies canvas themes to the whole composition while preserving typography a
   const panel = createPanelConfig(original, 'Panel')
   panel.elementStyles.point = { color: '#db5a5a', valueText: { ...panel.valueText, size: 19 } }
   panel.annotations = [{ id: 'note', x: 0, y: 0, width: 100, fontFamily: 'Arial', fontSize: 16, textAlign: 'left', backgroundColor: 'transparent', borderColor: 'transparent', textStrokeColor: '#ffffff', html: '', fragments: [{ id: 'text', text: 'Note', color: '#222222', bold: true, italic: false }] }]
+  panel.annotations.push({ ...panel.annotations[0], id: 'callout', backgroundColor: '#ffffff' })
+  panel.decorations = [{ id: 'arrow', type: 'arrow', x: 0, y: 0, width: 40, height: 40, color: '#4f4b59', opacity: 1, lineWidth: 2, lineType: 'solid' }]
+  panel.canvasTextOverrides = { tick: { style: { color: '#222222', weight: 700 } } }
   original.multiples = { columns: 2, rows: 1, gap: 24, panels: [{ id: 'first', config: panel }, null] }
   const dark = applyCanvasTheme(original, 'dark')
   const child = dark.multiples!.panels[0]!.config
@@ -44,6 +47,10 @@ it('applies canvas themes to the whole composition while preserving typography a
   expect(child.elementStyles.point.valueText).toEqual({ ...panel.elementStyles.point.valueText, color: canvasThemeColors.dark.text })
   expect(child.annotations[0].fragments[0].color).toBe(canvasThemeColors.dark.text)
   expect(child.annotations[0].textStrokeColor).toBe(canvasThemeColors.dark.background)
+  expect(child.annotations[1].fragments[0].color).toBe('#202027')
+  expect(child.annotations[1].textStrokeColor).toBe('#ffffff')
+  expect(child.decorations?.[0].color).toBe(canvasThemeColors.dark.text)
+  expect(child.canvasTextOverrides?.tick.style).toEqual({ color: canvasThemeColors.dark.text, weight: 700 })
   expect(dark.titleText.fontFamily).toBe(original.titleText.fontFamily)
   expect(dark.titleText.size).toBe(original.titleText.size)
   expect(dark.palette).toEqual(original.palette)

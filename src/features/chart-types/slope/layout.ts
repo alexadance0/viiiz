@@ -2,7 +2,7 @@ import { formatYAxisNumber } from '../../../core/numberFormat'
 import { measureTextWidth } from '../../../core/textMetrics'
 import type { ChartTextStyle } from '../../../core/types'
 import type { NativeSlopeChartScene, ResolvedSceneGeometry, ResolvedSlopeGeometry } from '../../../entities/chart/model/ChartScene'
-import { axisReservation, type AxisSpec } from '../../chart-layout/axisLayout'
+import { axisReservation, categoryLabelRotation, type AxisSpec } from '../../chart-layout/axisLayout'
 import { resolveFrame } from '../../chart-layout/frameLayout'
 import type { Rect } from '../../chart-layout/geometry'
 import type { LayoutReservation, ResolvedReservation } from '../../chart-layout/reservations'
@@ -18,16 +18,17 @@ export const slopeGuideValues = (scene: NativeSlopeChartScene) => {
   if (scene.compatibilityConfig.yAxisScaleType === 'log') return []
   const { min, max, step } = scene.plot.valueDomain
   if (!Number.isFinite(min) || !Number.isFinite(max) || !Number.isFinite(step) || step <= 0) return []
-  return Array.from({ length: Math.min(50, Math.round((max - min) / step) + 1) }, (_, index) => min + index * step)
+  return Array.from({ length: Math.min(50, Math.floor((max - min) / step + 1e-9) + 1) }, (_, index) => min + index * step)
 }
 
 function measuredCategoryAxis(scene: NativeSlopeChartScene, available: Rect): AxisSpec {
   const source = scene.plot.categoryAxis
   const maxWidth = Math.max(1, available.width / 2)
-  const layouts = scene.plot.positions.map((position) => layoutText({ document: plainTextDocument(position.label, source.labels.style), maxWidth, rotation: source.labels.rotation, wrap: scene.compatibilityConfig.xAxisLabelOverflow === 'wrap' }))
+  const rotation = categoryLabelRotation(scene.plot.positions.map((position) => position.label), source.labels.style, scene.plot.positions.map(() => maxWidth - 8), scene.compatibilityConfig.xAxisLabelRotate)
+  const layouts = scene.plot.positions.map((position) => layoutText({ document: plainTextDocument(position.label, source.labels.style), maxWidth, rotation, wrap: scene.compatibilityConfig.xAxisLabelOverflow === 'wrap' && !rotation, breakWords: false }))
   const size = Math.ceil(Math.max(0, ...layouts.map((layout) => layout.rotatedSize.height)))
   const title = source.title && { ...source.title, size: Math.ceil(layoutText({ document: plainTextDocument(source.title.text, source.title.style), maxWidth: available.width }).size.height) }
-  return { ...source, labels: { ...source.labels, size }, title }
+  return { ...source, labels: { ...source.labels, size, rotation }, title }
 }
 
 function measuredValueAxis(scene: NativeSlopeChartScene): AxisSpec {
@@ -59,7 +60,7 @@ export type ResolvedSlopeScene = NativeSlopeChartScene & {
 
 export function resolveNativeSlopeScene(scene: NativeSlopeChartScene): ResolvedSlopeScene {
   const initial = resolveFrame({ canvas: scene.document.canvas, spacing: scene.document.composition })
-  const categoryAxis = measuredCategoryAxis(scene, initial.plot)
+  let categoryAxis = measuredCategoryAxis(scene, initial.plot)
   const valueAxis = measuredValueAxis(scene)
   const reservations = frameReservations(scene, initial.content)
   const categoryReservation = axisReservation(categoryAxis, 50)
@@ -68,25 +69,35 @@ export function resolveNativeSlopeScene(scene: NativeSlopeChartScene): ResolvedS
   if (valueReservation) reservations.push(valueReservation)
 
   const labels = scene.plot.endpointLabels.items
-  const endpointLayouts = new Map(labels.map((item) => [item.id, layoutText({ document: plainTextDocument(endpointText(item.valueText, item.seriesText), item.style), maxWidth: Math.max(1, initial.content.width / 2) })]))
-  const leftWidth = Math.ceil(Math.max(0, ...labels.filter((item) => item.side === 'left').map((item) => endpointLayouts.get(item.id)!.size.width)))
-  const rightWidth = Math.ceil(Math.max(0, ...labels.filter((item) => item.side === 'right').map((item) => endpointLayouts.get(item.id)!.size.width)))
   const valueStyle = scene.plot.valueAxis.labels.style
+  const scaleSide = valueAxis.placement.kind === 'side' && valueAxis.placement.side === 'right' ? 'right' : 'left'
   const scaleWidth = scene.plot.guides.internalValueLabels ? Math.ceil(Math.max(0, ...slopeGuideValues(scene).map((value) => measureTextWidth(formatYAxisNumber(value, scene.compatibilityConfig, tickPosition(value, scene.plot.valueDomain.min, scene.plot.valueDomain.max)), valueStyle.size, valueStyle.fontFamily, valueStyle.weight)))) : 0
-  if (scaleWidth) reservations.push({ id: 'slope:value-scale-labels', side: 'left', size: scaleWidth, gap: scene.plot.valueAxis.labels.gap, mode: 'outside', priority: 60 })
-  if (leftWidth) reservations.push({ id: 'slope:endpoint-left', side: 'left', size: leftWidth, gap: scene.plot.endpointLabels.distance, mode: 'outside', priority: 61 })
-  if (rightWidth) reservations.push({ id: 'slope:endpoint-right', side: 'right', size: rightWidth, gap: scene.plot.endpointLabels.distance, mode: 'outside', priority: 61 })
+  if (scaleWidth) reservations.push({ id: 'slope:value-scale-labels', side: scaleSide, size: scaleWidth, gap: scene.plot.valueAxis.labels.gap, mode: 'outside', priority: 60 })
+  if (scaleWidth && valueAxis.labels.placement === 'above-grid') {
+    reservations.push({ id: 'slope:value-edge-top', side: 'top', size: lineHeight(valueStyle) + 3, gap: 0, mode: 'outside', priority: 55 })
+  }
 
-  const frame = resolveFrame({ canvas: scene.document.canvas, spacing: scene.document.composition, reservations })
+  let frame = resolveFrame({ canvas: scene.document.canvas, spacing: scene.document.composition, reservations })
+  categoryAxis = measuredCategoryAxis(scene, frame.plot)
+  const revised = axisReservation(categoryAxis, 50)
+  const categoryIndex = reservations.findIndex((item) => item.id === 'axis:category')
+  if (categoryIndex >= 0 && revised) reservations[categoryIndex] = revised
+  frame = resolveFrame({ canvas: scene.document.canvas, spacing: scene.document.composition, reservations })
   const plot = frame.plot
-  const firstX = plot.x + plot.width / 4, lastX = plot.x + plot.width * 3 / 4
+  const markerRadius = Math.max(0, ...scene.plot.series.flatMap((series) => series.points.map((point) => (point.marker.size + point.marker.strokeWidth) / 2)))
+  const labelDistance = Math.max(scene.plot.endpointLabels.distance, markerRadius + 6)
+  const maxLabelWidth = Math.max(1, Math.floor(plot.width * .45 - labelDistance - 1))
+  const endpointLayouts = new Map(labels.map((item) => [item.id, layoutText({ document: plainTextDocument(endpointText(item.valueText, item.seriesText), item.style), maxWidth: maxLabelWidth })]))
+  const labelWidth = (side: 'left' | 'right') => Math.ceil(Math.max(0, ...labels.filter((item) => item.side === side).map((item) => endpointLayouts.get(item.id)!.size.width)))
+  const leftWidth = labelWidth('left'), rightWidth = labelWidth('right')
+  const inset = (width: number) => Math.min(plot.width * .45, Math.max(plot.width / 4, width + labelDistance))
+  const firstX = plot.x + inset(leftWidth), lastX = plot.x + plot.width - inset(rightWidth)
   const scaleGap = scaleWidth ? scene.plot.valueAxis.labels.gap : 0
-  const extension = Math.max(0, Math.min(80, plot.width * .16, firstX - frame.content.x - scaleWidth - scaleGap, frame.content.x + frame.content.width - lastX))
-  const guideLeft = firstX - extension, guideRight = lastX + extension
+  const guideLeft = plot.x, guideRight = plot.x + plot.width
   const axisY = categoryAxis.placement.kind === 'side' && categoryAxis.placement.side === 'top' ? plot.y : plot.y + plot.height
-  const leftEndpointLabelRail = leftWidth ? { x: firstX - scene.plot.endpointLabels.distance - leftWidth, y: plot.y, width: leftWidth, height: plot.height } : undefined
-  const rightEndpointLabelRail = rightWidth ? { x: lastX + scene.plot.endpointLabels.distance, y: plot.y, width: rightWidth, height: plot.height } : undefined
-  const valueScaleLabelRail = scaleWidth ? { x: guideLeft - scaleGap - scaleWidth, y: plot.y, width: scaleWidth, height: plot.height } : undefined
+  const leftEndpointLabelRail = leftWidth ? { x: firstX - labelDistance - leftWidth, y: plot.y, width: leftWidth, height: plot.height } : undefined
+  const rightEndpointLabelRail = rightWidth ? { x: lastX + labelDistance, y: plot.y, width: rightWidth, height: plot.height } : undefined
+  const valueScaleLabelRail = scaleWidth ? { x: scaleSide === 'right' ? guideRight + scaleGap : guideLeft - scaleGap - scaleWidth, y: plot.y, width: scaleWidth, height: plot.height } : undefined
   const pointValues = new Map(scene.plot.series.flatMap((series) => series.points.map((point) => [point.id, point.value] as const)))
   const valueY = (value: number) => {
     const { min, max } = scene.plot.valueDomain
@@ -100,7 +111,7 @@ export function resolveNativeSlopeScene(scene: NativeSlopeChartScene): ResolvedS
     const entries = labels.flatMap((item) => {
       const value = pointValues.get(item.pointId)
       const layout = endpointLayouts.get(item.id)!
-      return value == null || !Number.isFinite(value) || scene.compatibilityConfig.yAxisScaleType === 'log' && value <= 0 ? [] : [{ item, anchor: valueY(value), y: valueY(value), width: layout.size.width, height: layout.size.height }]
+      return value == null || !Number.isFinite(value) || scene.compatibilityConfig.yAxisScaleType === 'log' && value <= 0 ? [] : [{ item, anchor: valueY(value), y: valueY(value), text: layout.lines.join('\n'), width: layout.size.width, height: layout.size.height }]
     }).filter(({ item }) => item.side === side).sort((left, right) => left.anchor - right.anchor || left.item.seriesId.localeCompare(right.item.seriesId))
     const totalHeight = entries.reduce((sum, entry) => sum + entry.height, 0)
     const gap = entries.length > 1 ? Math.max(0, Math.min(2, (plot.height - totalHeight) / (entries.length - 1))) : 0
@@ -118,7 +129,7 @@ export function resolveNativeSlopeScene(scene: NativeSlopeChartScene): ResolvedS
       const rail = side === 'left' ? leftEndpointLabelRail! : rightEndpointLabelRail!
       const x = side === 'left' ? rail.x + rail.width : rail.x
       endpointLabels[entry.item.id] = {
-        id: entry.item.id, pointId: entry.item.pointId, seriesId: entry.item.seriesId, side,
+        id: entry.item.id, text: entry.text, pointId: entry.item.pointId, seriesId: entry.item.seriesId, side,
         anchorX: side === 'left' ? firstX : lastX, anchorY: entry.anchor,
         x, y: entry.y, width: entry.width, height: entry.height,
         displacementY: entry.y - entry.anchor, leaderRequired: Math.abs(entry.y - entry.anchor) > 3,

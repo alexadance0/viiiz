@@ -6,7 +6,7 @@ import { aggregateDatumId, markElementId, seriesId, syntheticDatumId, type Chart
 import type { NativeTreemapChartScene, TreemapNodeScene } from '../../../entities/chart/model/ChartScene'
 import { treemapAdaptiveFontSize } from './text'
 
-const paletteFallback = ['#1677a6', '#168a72', '#e56b45', '#d0a52b', '#3f8fba', '#a45ca4', '#6f9d45', '#c64f70']
+const paletteFallback = ['#1923e3', '#168a72', '#e56b45', '#d0a52b', '#3f8fba', '#a45ca4', '#6f9d45', '#c64f70']
 const key = (series: string, category: string) => `${series}\u001fstring:${category}`
 const ordered = <T extends { name: string; value: number }>(nodes: T[], order?: string[]) => {
   const fallback = [...nodes].sort((left, right) => right.value - left.value)
@@ -58,7 +58,7 @@ export function compileNativeTreemapScene(table: DataTable, config: ChartConfig)
       const leafSeriesId = seriesId('treemap-leaf', `${groupName}\u001f${leafName}`), datumId = aggregateDatumId(groupName, leafName)
       return { id: markElementId(leafSeriesId, datumId), datumId, seriesId: leafSeriesId, legacyKey, role: 'leaf', name: leafName, groupName, value, displayCategory: config.treemapSubcategoryField ? `${groupName} · ${leafName}` : groupName, displayValue: format(value), displayLabel: leafOverride?.label || leafName, color: fill, label: { visible: showName || showValue, text: [showName ? leafOverride?.label || leafName : '', showValue ? format(value) : ''].filter(Boolean).join('\n'), style, color: leafOverride?.labelAutoContrast ?? config.valueLabelAutoContrast ?? true ? contrastText(fill) : style.color, position: leafOverride?.treemapLabelPosition ?? config.treemapLabelPosition ?? 'bottom-right', adaptiveSize: treemapAdaptiveFontSize(style.size, value / Math.max(1, total), 6) }, children: [] }
     }), config.treemapLeafOrder?.[groupName])
-    if (!config.treemapSubcategoryField) return { ...children[0], color: groupColor }
+    if (!config.treemapSubcategoryField) return children[0]
     return { id: markElementId(groupSeriesId, groupDatumId), datumId: groupDatumId, seriesId: groupSeriesId, legacyKey, role: 'group', name: groupName, groupName, value: groupValue, displayCategory: groupName, displayValue: format(groupValue), displayLabel: override?.label || groupName, color: groupColor, label: { visible: showGroupName || showGroupValue, text: [showGroupName ? override?.label || groupName : '', showGroupValue ? format(groupValue) : ''].filter(Boolean).join('\n'), style: groupStyle, color: override?.labelAutoContrast ?? config.valueLabelAutoContrast ?? true ? contrastText(groupColor) : groupStyle.color, position: override?.treemapLabelPosition ?? config.treemapGroupLabelPosition ?? 'top-left', adaptiveSize: treemapAdaptiveFontSize(groupStyle.size, groupValue / Math.max(1, total), 7) }, children }
   }), config.treemapGroupOrder)
   const all = nodes.flatMap((node) => [node, ...node.children])

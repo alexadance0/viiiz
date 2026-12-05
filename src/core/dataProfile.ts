@@ -7,12 +7,14 @@ import { datasetQualityIssues } from './dataQuality'
 const missing = (value: DataValue) => value == null || value === ''
 
 export function inferColumnType(table: DataTable, column: string): ColumnType {
+  if (table.textColumns?.includes(column)) return 'text'
   const values = table.rows.map((row) => row[column]).filter((value) => !missing(value))
   if (!values.length) return 'text'
   const sample = values.slice(0, 200)
   if (sample.every((value) => typeof value === 'number' || (typeof value === 'string' && value.trim() !== '' && !Number.isNaN(Number(value))))) return 'number'
   if (sample.every((value) => typeof value === 'boolean' || value === 'true' || value === 'false')) return 'boolean'
-  if (sample.every((value) => value instanceof Date || parseDateValue(value) != null)) return 'date'
+  if (table.normalizations?.[column]?.kind === 'date' && sample.some((value) => value instanceof Date)
+    || sample.every((value) => value instanceof Date || parseDateValue(value) != null)) return 'date'
   return 'text'
 }
 
@@ -21,31 +23,32 @@ export function inferTypes(table: DataTable): Record<string, ColumnType> {
 }
 
 export function profileData(table: DataTable, types: Record<string, ColumnType>): DataIssue[] {
-  const issues: DataIssue[] = (table.importWarnings ?? []).map((message) => ({ column: '', count: 1, severity: 'warning', message }))
+  const issues: DataIssue[] = (table.importWarnings ?? []).map((message) => ({ column: '', count: 1, severity: 'warning', kind: 'import', message }))
   for (const column of table.columns) {
     const normalization = table.normalizations?.[column]
     if (normalization?.kind === 'number' && normalization.ambiguous > 0) {
-      issues.push({ column, count: normalization.ambiguous, severity: 'warning', message: `${normalization.ambiguous} чисел имеют неоднозначный разделитель` })
+      issues.push({ column, count: normalization.ambiguous, kind: 'ambiguous', severity: 'warning', message: `${normalization.ambiguous} чисел имеют неоднозначный разделитель` })
     }
+    if (normalization?.kind === 'date' && normalization.ambiguous > 0) issues.push({ column, count: normalization.ambiguous, kind: 'ambiguous', severity: 'warning', message: `${normalization.ambiguous} дат допускают несколько форматов — проверьте порядок дня и месяца` })
     const flags = Object.values(table.observationFlags?.[column] ?? {}).flat()
     if (flags.length) {
       const serious = flags.some((flag) => /конфиденциаль|скрыто|ненадёж|невозможно|^[ufcdxz]$/i.test(flag))
       const labels = Array.from(new Set(flags)).slice(0, 4).join(', ')
-      issues.push({ column, count: flags.length, severity: serious ? 'warning' : 'info', message: `${flags.length} значений с флагами: ${labels}` })
+      issues.push({ column, count: flags.length, kind: 'quality-flag', severity: serious ? 'warning' : 'info', message: `${flags.length} значений с флагами: ${labels}` })
     }
     const emptyCount = table.rows.filter((row) => missing(row[column])).length
     if (emptyCount) {
       const ratio = emptyCount / Math.max(table.rows.length, 1)
-      issues.push({ column, count: emptyCount, severity: ratio >= .2 ? 'critical' : 'warning', message: `${emptyCount} пропусков (${Math.round(ratio * 100)}%)` })
+      issues.push({ column, count: emptyCount, kind: 'missing', examples: table.rows.flatMap((row, index) => missing(row[column]) ? [`Строка ${index + 1}`] : []).slice(0, 4), severity: ratio >= .2 ? 'critical' : 'warning', message: `${emptyCount} пропусков (${Math.round(ratio * 100)}%)` })
     }
     const nonEmpty = table.rows.filter((row) => !missing(row[column]))
     if (types[column] === 'number') {
-      const invalid = nonEmpty.filter((row) => Number.isNaN(Number(row[column]))).length
-      if (invalid) issues.push({ column, count: invalid, severity: 'critical', message: `${invalid} значений не являются числами` })
+      const invalid = nonEmpty.filter((row) => Number.isNaN(Number(row[column])))
+      if (invalid.length) issues.push({ column, count: invalid.length, kind: 'invalid', examples: invalid.slice(0, 4).map((row) => String(row[column])), severity: 'critical', message: `${invalid.length} значений не являются числами` })
     }
     if (types[column] === 'date') {
-      const invalid = nonEmpty.filter((row) => !(row[column] instanceof Date) || Number.isNaN((row[column] as Date).getTime())).length
-      if (invalid) issues.push({ column, count: invalid, severity: 'critical', message: `${invalid} дат не распознано` })
+      const invalid = nonEmpty.filter((row) => !(row[column] instanceof Date) || Number.isNaN((row[column] as Date).getTime()))
+      if (invalid.length) issues.push({ column, count: invalid.length, kind: 'invalid', examples: invalid.slice(0, 4).map((row) => String(row[column])), severity: 'critical', message: `${invalid.length} дат не распознано` })
     }
   }
   return [...issues, ...datasetQualityIssues(table, types)]
@@ -87,6 +90,8 @@ export function renameColumn(table: DataTable, oldName: string, newName: string)
   return {
     ...table,
     columns: table.columns.map((column) => column === oldName ? clean : column),
+    headerRow: table.headerRow ? Object.fromEntries(Object.entries(table.headerRow).map(([column, value]) => [column === oldName ? clean : column, column === oldName ? clean : value])) : undefined,
+    textColumns: table.textColumns?.map((column) => column === oldName ? clean : column),
     rows: renameRows(table.rows)!,
     rawRows: renameRows(table.rawRows),
     normalizations,
@@ -94,6 +99,8 @@ export function renameColumn(table: DataTable, oldName: string, newName: string)
     timeProfiles,
     dateRules,
     imputedCells,
+    cellEdits: table.cellEdits ? Object.fromEntries(Object.entries(table.cellEdits).map(([column, values]) => [column === oldName ? clean : column, values])) : undefined,
+    headerEdits: { ...Object.fromEntries(Object.entries(table.headerEdits ?? {}).map(([column, value]) => [column === oldName ? clean : column, value])), [clean]: table.headerEdits && Object.hasOwn(table.headerEdits, oldName) ? table.headerEdits[oldName] : table.headerRow && Object.hasOwn(table.headerRow, oldName) ? table.headerRow[oldName] : oldName },
   }
 }
 
@@ -129,13 +136,14 @@ export function convertColumn(table: DataTable, column: string, type: ColumnType
     rows,
     rawRows,
     timeProfiles,
+    textColumns: type === 'text' ? [...new Set([...(table.textColumns ?? []), column])] : table.textColumns?.filter((field) => field !== column),
   }
 }
 
 export function editCell(table: DataTable, rowIndex: number, column: string, input: string, type: ColumnType): DataTable {
   const raw: DataValue = input.trim() === '' ? null : input
   let value: DataValue = raw
-  if (raw != null && type === 'number') value = parseLocalizedNumber(raw, table.normalizations?.[column]?.format === 'Десятичная запятая' ? ',' : undefined)?.value ?? raw
+  if (raw != null && type === 'number') value = parseLocalizedNumber(raw, table.normalizations?.[column]?.format === 'Десятичная запятая' ? ',' : table.normalizations?.[column]?.format === 'Десятичная точка' ? '.' : undefined)?.value ?? raw
   if (raw != null && type === 'boolean') {
     const normalized = input.trim().toLowerCase()
     if (['true', 'yes', 'да', '1'].includes(normalized)) value = true
@@ -143,7 +151,8 @@ export function editCell(table: DataTable, rowIndex: number, column: string, inp
   }
   if (raw != null && type === 'date') {
     const rule = table.dateRules?.[column]
-    value = (rule ? parseDateByRule(raw, rule).value : parseDateValue(raw, 'dmy', 50, true)?.value) ?? raw
+    const editorDate = /^\d{2}\.\d{2}\.\d{4}$/.test(raw) ? parseDateByRule(raw, { format: 'DD.MM.YYYY', twoDigitYearPivot: 50, invalid: 'keep' }).value : null
+    value = editorDate ?? (rule ? parseDateByRule(raw, rule).value : parseDateValue(raw, 'dmy', 50, true)?.value) ?? raw
   }
   const rows = table.rows.map((row, index) => index === rowIndex ? { ...row, [column]: value } : row)
   const sourceRows = table.rawRows ?? table.rows
@@ -166,5 +175,13 @@ export function editCell(table: DataTable, rowIndex: number, column: string, inp
     if (Object.keys(values).length) imputedCells[column] = values
     else delete imputedCells[column]
   }
-  return { ...table, rows, rawRows, timeProfiles, observationFlags, imputedCells }
+  const original = table.cellEdits?.[column]?.[rowIndex] ?? { value: table.rows[rowIndex][column] ?? null, raw: (table.rawRows ?? table.rows)[rowIndex][column] ?? null }
+  const equal = value instanceof Date && original.value instanceof Date ? +value === +original.value : value === original.value
+  const edits = { ...table.cellEdits?.[column] }
+  if (equal) delete edits[rowIndex]
+  else edits[rowIndex] = original
+  const cellEdits = { ...table.cellEdits }
+  if (Object.keys(edits).length) cellEdits[column] = edits
+  else delete cellEdits[column]
+  return { ...table, rows, rawRows, timeProfiles, observationFlags, imputedCells, cellEdits }
 }

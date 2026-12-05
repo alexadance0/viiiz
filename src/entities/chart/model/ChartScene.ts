@@ -1,8 +1,9 @@
-import type { ChartConfig, ChartTextStyle, DataValue, TimeProfile } from '../../../core/types'
+import type { ChartConfig, ChartSeriesStyle, ChartTextStyle, DataValue, TimeProfile, TimeFrequency } from '../../../core/types'
 import type { ChangeDescriptor } from '../../../core/changeSemantics'
 import type { AxisSpec } from '../../../features/chart-layout/axisLayout'
 import type { Rect } from '../../../features/chart-layout/geometry'
 import type { GuideSpec } from '../../../features/chart-layout/guides/types'
+import type { ColorScaleGeometry } from '../../../features/chart-layout/guides/colorScale'
 import type { ResolvedReservation } from '../../../features/chart-layout/reservations'
 import type { ChartDocument } from './ChartDocument'
 import type { ChartElement, DatumId, ElementId, SeriesId } from './ChartElement'
@@ -23,7 +24,8 @@ export interface BarMarkScene {
   value: number | null
   displayCategory: string
   displayValue: string
-  style: { color: string; opacity: number; borderColor: string; borderWidth: number; borderRadius: number; width?: number }
+  colorLabel?: string
+  style: { color: string; opacity: number; borderColor: string; borderWidth: number; borderRadius: number; width?: number; pattern?: 'diagonal' }
   label: { visible: boolean; text: string; style: ChartTextStyle; position: ChartConfig['valueLabelPosition']; autoContrast: boolean }
 }
 
@@ -37,16 +39,19 @@ export interface BarSeriesScene {
 
 export interface CartesianBarPlotScene {
   kind: 'bar'
+  dateAxis?: CartesianPointPlotScene['dateAxis']
   categoryPlacement: 'band'
   orientation: 'vertical' | 'horizontal'
   stacking: 'none' | 'stacked' | 'normalized'
-  categories: Array<{ id: DatumId; value: DataValue; label: string; coordinate: string }>
+  categories: Array<{ id: DatumId; value: DataValue; label: string; coordinate: string; span?: { start: number; end: number; total: number } }>
   categoryAxis: AxisSpec
   valueAxis: AxisSpec
   valueDomain: { min: number; max: number; step: number }
   barWidth: number
   seriesGap: number
   series: BarSeriesScene[]
+  totals?: Array<{ categoryIndex: number; value: number; displayValue: string }>
+  referenceLines?: Array<{ id: string; name: string; style?: ChartSeriesStyle; color: string; values: Array<number | null>; absent?: boolean[]; width: number; type: 'solid' | 'dashed' | 'dotted'; missing: 'gap' | 'zero' | 'connect'; interpolation: 'linear' | 'spline' | 'step-start' | 'step-end' }>
 }
 
 export interface ComparisonStemConnectorScene {
@@ -71,7 +76,7 @@ export interface ComparisonStemSeriesScene {
 
 export interface ComparisonStemPlotScene {
   kind: 'comparison-stem'
-  variant: 'lollipop' | 'dumbbell'
+  variant: 'lollipop' | 'dumbbell' | 'dot' | 'arrow'
   categoryPlacement: 'band'
   orientation: 'vertical' | 'horizontal'
   categories: Array<{ id: DatumId; value: DataValue; label: string; coordinate: string }>
@@ -87,6 +92,7 @@ export interface WaterfallMarkScene extends Omit<BarMarkScene, 'value'> {
   start: number
   end: number
   total: boolean
+  summary?: 'subtotal' | 'total'
   displayChange: string
   displayCumulative: string
 }
@@ -123,9 +129,13 @@ export interface ButterflyPlotScene {
   barWidth: number
   seriesGap: number
   series: ButterflySeriesScene[]
+  totals?: Array<{ categoryIndex: number; side: 'left' | 'right'; value: number; displayValue: string }>
 }
 
 export interface CartesianPointScene {
+  absent?: boolean
+  colorValue?: number | null
+  displayColor?: string
   type: 'point'
   id: ElementId
   datumId: DatumId
@@ -136,7 +146,7 @@ export interface CartesianPointScene {
   value: number | null
   displayCategory: string
   displayValue: string
-  marker: { visible: boolean; shape: 'circle' | 'rect' | 'roundRect' | 'triangle' | 'diamond'; size: number; fill: string; stroke: string; strokeWidth: number }
+  marker: { visible: boolean; shape: 'circle' | 'rect' | 'roundRect' | 'triangle' | 'diamond'; size: number; fill: string; stroke: string; strokeWidth: number; opacity?: number }
   label: { visible: boolean; text: string; style: ChartTextStyle; position: 'auto' | 'top' | 'right' | 'bottom' | 'left' | 'inside-top' | 'inside-center' | 'inside-bottom' }
 }
 
@@ -150,6 +160,8 @@ export interface LineSegmentScene {
 }
 
 interface CartesianPointSeriesScene {
+  frequency?: TimeFrequency
+  reference?: boolean
   id: SeriesId
   name: string
   color: string
@@ -157,21 +169,25 @@ interface CartesianPointSeriesScene {
   interpolation: 'linear' | 'spline' | 'step-start' | 'step-end'
   missing: 'gap' | 'zero' | 'connect'
   stroke: { color: string; width: number; type: 'solid' | 'dashed' | 'dotted'; opacity: number }
-  marker: { visible: boolean; shape: 'circle' | 'rect' | 'roundRect' | 'triangle' | 'diamond'; size: number; fill: string; stroke: string; strokeWidth: number }
+  marker: { visible: boolean; shape: 'circle' | 'rect' | 'roundRect' | 'triangle' | 'diamond'; size: number; fill: string; stroke: string; strokeWidth: number; opacity?: number }
   points: CartesianPointScene[]
   presentation?: { opacity?: number; emphasis?: 'normal' | 'accent' | 'muted'; layerPriority?: number }
 }
 
 export interface LineSeriesScene extends CartesianPointSeriesScene {
   segments: LineSegmentScene[]
+  colorChannel?: 'x' | 'y'
 }
 
 export interface AreaSeriesScene extends CartesianPointSeriesScene {
   fill: { color: string; opacity: number }
+  streamBands?: Array<{ lower: number; upper: number }>
 }
 
 interface CartesianPointPlotScene {
-  categoryPlacement: 'point'
+  dateAxis?: { min: number; max: number; frequency?: TimeFrequency; ticks: Array<{ value: number; label: string }> }
+  valueAxisInverse?: boolean
+  categoryPlacement: 'point' | 'band'
   categories: Array<{ id: DatumId; value: DataValue; label: string; coordinate: string }>
   categoryLabelPlan: { interval: 'auto' | number | ((index: number) => boolean); fontSize: number; rotation: number; hideOverlap: boolean; showMaxLabel?: boolean }
   categoryAxis: AxisSpec
@@ -224,6 +240,7 @@ export interface CartesianSmoothingPlotScene extends CartesianPointPlotScene {
 export interface CartesianLinePlotScene extends CartesianPointPlotScene {
   kind: 'line'
   series: LineSeriesScene[]
+  colorGradient?: import('../../../core/colorEncoding').ColorGradientScale
 }
 
 export interface CartesianAreaPlotScene extends CartesianPointPlotScene {
@@ -296,7 +313,7 @@ export interface SlopeSeriesScene {
   color: string
   visible: boolean
   stroke: { color: string; width: number; type: 'solid' | 'dashed' | 'dotted'; opacity: number }
-  marker: { visible: true; shape: 'circle' | 'rect' | 'roundRect' | 'triangle' | 'diamond'; size: number; fill: string; stroke: string; strokeWidth: number }
+  marker: { visible: true; shape: 'circle' | 'rect' | 'roundRect' | 'triangle' | 'diamond'; size: number; fill: string; stroke: string; strokeWidth: number; opacity?: number }
   points: [CartesianPointScene, CartesianPointScene]
   change?: SlopeChangeScene
 }
@@ -331,6 +348,7 @@ export interface CartesianSlopePlotScene {
 }
 
 export interface XYScaleSpec {
+  calendarTicks?: Array<{ value: number; label: string }>
   type: 'linear' | 'log' | 'time'
   minimum?: number
   maximum?: number
@@ -352,10 +370,13 @@ export interface XYPointScene {
   sourceY: number
   displayX: string
   displayY: string
+  displayColorValue?: string
+  colorValue?: number | null
   marker: { shape: 'circle' | 'rect' | 'roundRect' | 'triangle' | 'diamond'; size: number; fill: string; stroke: string; strokeWidth: number; opacity: number }
-  label: { visible: boolean; text: string; position: 'top' | 'right' | 'bottom' | 'left'; style: ChartTextStyle; collision: 'shift-y-hide-overlap' }
+  label: { visible: boolean; text: string; position: 'auto' | 'top' | 'right' | 'bottom' | 'left'; style: ChartTextStyle; collision: 'shift-y-hide-overlap' }
   sizeValue?: number
   displaySizeValue?: string
+  displayOrder?: string
   colorGroup?: string
 }
 
@@ -367,6 +388,7 @@ export interface XYSeriesScene {
   color: string
   visible: boolean
   points: XYPointScene[]
+  connection?: { points: Array<XYPointScene | null>; stroke: { color: string; width: number; type: 'solid' | 'dashed' | 'dotted'; opacity: number } }
 }
 
 export interface SizeEncodingSpec {
@@ -413,8 +435,9 @@ export interface XYQuadrantLayerScene {
 }
 
 export interface CartesianXYPlotScene {
+  colorGradient?: import('../../../core/colorEncoding').ColorGradientScale
   kind: 'xy'
-  variant: 'scatter' | 'bubble'
+  variant: 'scatter' | 'bubble' | 'connected-scatter'
   xAxis: AxisSpec
   yAxis: AxisSpec
   xScale: XYScaleSpec
@@ -679,6 +702,7 @@ export interface PiePlotScene {
   slices: PieSliceScene[]
   total: number
   innerRadius: number
+  startAngle?: number
   labelPosition: 'outside' | 'inside'
 }
 
@@ -695,7 +719,49 @@ export interface WafflePlotScene {
 
 export type NativeWaffleChartScene = NativeChartScene & { plot: WafflePlotScene }
 
-export type NativePlotScene = CartesianBarPlotScene | ComparisonStemPlotScene | WaterfallPlotScene | ButterflyPlotScene | CartesianLinePlotScene | CartesianAreaPlotScene | CartesianSlopePlotScene | CartesianSmoothingPlotScene | CartesianIntervalPlotScene | CartesianXYPlotScene | DistributionPlotScene | HeatmapPlotScene | TreemapPlotScene | PiePlotScene | WafflePlotScene
+export interface SankeyPlotScene {
+  kind: 'sankey'
+  total: number
+  nodes: Array<{
+    id: ElementId; seriesId: SeriesId; datumId: DatumId; legacyKey: string
+    name: string; depth: number; value: number; color: string
+    displayCategory: string; displayValue: string; displayLabel: string
+    label: { visible: boolean; text: string; style: ChartTextStyle }
+  }>
+  links: Array<{
+    id: ElementId; seriesId: SeriesId; datumId: DatumId; legacyKey: string
+    source: string; target: string; value: number; color: string
+    displayCategory: string; displayValue: string
+  }>
+}
+export type NativeSankeyChartScene = NativeChartScene & { plot: SankeyPlotScene }
+
+export interface MapRegionScene {
+  id: ElementId; datumId: DatumId; seriesId: SeriesId; legacyKey: string
+  regionId: string; name: string; value: number | null
+  displayCategory: string; displayValue: string; displayLabel: string; color: string
+  colorLabel?: string; colorPattern?: 'diagonal'
+  disputed: boolean; polygons: number[][][][]; center: [number, number]; area: number
+  claimedPolygons?: number[][][][]
+  label: { visible: boolean; explicit: boolean; text: string; style: ChartTextStyle }
+}
+export interface MapPlotScene {
+  kind: 'map'; preset: 'russia' | 'usa' | 'europe' | 'world'
+  regions: MapRegionScene[]; width: number; height: number; unmatched: string[]
+  colorDomain: HeatmapPlotScene['colorDomain']
+}
+export type NativeMapChartScene = NativeChartScene & { plot: MapPlotScene }
+
+export type DualAxisLayerScene = NativeChartScene & { plot: CartesianBarPlotScene | CartesianLinePlotScene | CartesianAreaPlotScene }
+export interface DualAxisPlotScene {
+  kind: 'dual-axis'
+  categories: CartesianLinePlotScene['categories']
+  categoryAxis: AxisSpec
+  layers: [DualAxisLayerScene, DualAxisLayerScene]
+}
+export type NativeDualAxisScene = NativeChartScene & { plot: DualAxisPlotScene }
+
+export type NativePlotScene = DualAxisPlotScene | CartesianBarPlotScene | ComparisonStemPlotScene | WaterfallPlotScene | ButterflyPlotScene | CartesianLinePlotScene | CartesianAreaPlotScene | CartesianSlopePlotScene | CartesianSmoothingPlotScene | CartesianIntervalPlotScene | CartesianXYPlotScene | DistributionPlotScene | HeatmapPlotScene | MapPlotScene | TreemapPlotScene | SankeyPlotScene | PiePlotScene | WafflePlotScene
 
 export interface NativeChartScene extends ChartSceneBase {
   plot: NativePlotScene
@@ -752,8 +818,9 @@ export interface ResolvedComparisonStemGeometry {
 }
 
 export interface ResolvedHeatmapGeometry {
+  calendarLabels?: Array<{ id: string; x: number; y: number; text: string; style: ChartTextStyle; align: 'left' | 'center' | 'right' }>
   cells: Record<ElementId, Rect>
-  scale?: { bar: Rect; ticks: Array<{ x: number; y: number; value: number; label: string; align: 'left' | 'center' | 'right'; verticalAlign: 'top' | 'middle' | 'bottom' }> }
+  scale?: ColorScaleGeometry
 }
 
 export interface ResolvedTreemapGeometry {
@@ -762,6 +829,7 @@ export interface ResolvedTreemapGeometry {
 
 export interface ResolvedSlopeEndpointLabelPlacement {
   id: ElementId
+  text: string
   pointId: ElementId
   seriesId: SeriesId
   side: 'left' | 'right'

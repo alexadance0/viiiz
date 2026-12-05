@@ -5,6 +5,7 @@ import { customFontCss } from '../features/chart-export/chartExport'
 import { decorationGraphics } from './chartDecorations'
 import { getChartPlugin } from '../core/chartRegistry'
 import type { ChartConfig, ChartTextStyle, DataTable } from '../core/types'
+import { softenColor } from '../core/color'
 
 const text = (size: number): ChartTextStyle => ({ fontFamily: 'Arial', size, color: '#222222', weight: 400, italic: false, lineHeight: 120, align: 'left' })
 const config: ChartConfig = {
@@ -51,19 +52,58 @@ describe('native canvas adapters', () => {
     expect(customFontCss([{ name: 'DM Sans', dataUrl: 'data:font/woff2;base64,abc', weight: 700, style: 'italic' }])).toBe('@font-face{font-family:"DM Sans";src:url("data:font/woff2;base64,abc");font-weight:700;font-style:italic;}')
   })
 
+  it('keeps owned value and guide layers above bars during hover', () => {
+    const option = { series: [
+      { name: 'a', type: 'bar', z: 2 },
+      { name: '__native-bar:a:0', type: 'custom', customBarOf: 'a', z: 4 },
+      { name: '__bar-value-labels:a', type: 'custom', customBarOf: 'a', silent: true, z: 20 },
+      { name: '__bar-direct-label:a', type: 'custom', customBarOf: 'a', z: 30 },
+      { name: '__axis', type: 'custom', z: 100 },
+    ] }
+    applySeriesVisualState(option, config, null, null, 'a')
+    expect(option.series.map((series) => series.z)).toEqual([1002, 1004, 1020, 1030, 100])
+  })
+
+  it('explicitly restores the default series layer after hover', () => {
+    const option = { series: [{ name: 'a', type: 'bar' }] }
+    applySeriesVisualState(option, config)
+    expect(option.series[0]).toMatchObject({ z: 2 })
+  })
+
+  it('keeps area fills below other outlines while highlighting a series', () => {
+    const areaConfig: ChartConfig = { ...config, kind: 'area', showDirectLabels: false }
+    const option = getChartPlugin('area').buildOption(table, areaConfig) as { series: Array<{ name: string; areaStyle?: { color: string }; z: number }> }
+    const layers = option.series.filter((series) => series.areaStyle)
+    const initialLayers = layers.map((series) => series.z)
+    const peerColor = layers.find((series) => series.name === 'b')!.areaStyle!.color
+    applySeriesVisualState(option, areaConfig, 'a')
+    expect(layers.map((series) => series.z)).toEqual(initialLayers)
+    expect(layers.find((series) => series.name === 'b')?.areaStyle?.color).not.toBe(peerColor)
+  })
+
+  it('does not reveal hidden stream geometry while emphasizing visible lines', () => {
+    const option = { series: [
+      { name: 'a', type: 'line', lineStyle: { width: 3, opacity: 0 } },
+      { name: 'a', type: 'line', lineStyle: { width: 3, opacity: 1 } },
+    ] }
+    applySeriesVisualState(option, config, null, null, 'a')
+    expect(option.series[0].lineStyle).toEqual({ width: 3, opacity: 0 })
+    expect(option.series[1].lineStyle).toEqual({ width: 3, opacity: 1 })
+  })
+
   it('does not turn a regular line chart into an area chart while highlighting', () => {
     const option = getChartPlugin('line').buildOption(table, config) as Record<string, unknown> & { series: Array<{ name?: string; areaStyle?: object }> }
     applySeriesVisualState(option, config, 'a')
     expect(option.series.find((series) => series.name === 'a')?.areaStyle).toBeUndefined()
   })
 
-  it('highlights a selected line point with the series color', () => {
+  it('keeps the authored marker unchanged when its point is selected', () => {
     const lineConfig: ChartConfig = { ...config, palette: ['#168a72'] }
     const option = getChartPlugin('line').buildOption(table, lineConfig) as Record<string, unknown> & { series: Array<{ name?: string; data?: Array<{ elementKey?: string; symbolSize?: number; itemStyle?: { color?: string; borderColor?: string } }> }> }
     applySeriesVisualState(option, lineConfig, null, 'a\u001fnumber:2023')
     const point = option.series.find((series) => series.name === 'a')?.data?.[1]
-    expect(point?.symbolSize).toBeGreaterThanOrEqual(11)
-    expect(point?.itemStyle).toMatchObject({ color: '#168a72', borderColor: '#168a72' })
+    expect(point?.symbolSize).toBe(0)
+    expect(point?.itemStyle).toMatchObject({ color: '#ffffff', borderColor: '#168a72' })
   })
 
   it('highlights a semantic distribution observation and dims its peers', () => {
@@ -73,9 +113,9 @@ describe('native canvas adapters', () => {
     const pointSeries = option.series.find((series) => !series.silent)!
     const selectedKey = (pointSeries.data?.[0] as { elementKey?: string })?.elementKey
     applySeriesVisualState(option, distributionConfig, null, selectedKey)
-    expect(pointSeries.data?.[0].itemStyle).toMatchObject({ opacity: 1 })
-    expect(pointSeries.data?.[1].itemStyle).toMatchObject({ opacity: .341 })
-    expect(pointSeries.itemStyle).toMatchObject({ shadowBlur: 4 })
+    expect(pointSeries.data?.[0].itemStyle).toMatchObject({ opacity: .55, color: '#1677a6' })
+    expect(pointSeries.data?.[1].itemStyle).toMatchObject({ opacity: .55, color: softenColor('#1677a6', '#ffffff', .45) })
+    expect(pointSeries.itemStyle?.shadowBlur).toBeUndefined()
   })
 
   it('dims bar peers while keeping the selected bar fully visible', () => {
@@ -84,9 +124,10 @@ describe('native canvas adapters', () => {
     applySeriesVisualState(option, barConfig, null, 'a\u001fnumber:2023')
     const selectedSeries = option.series.find((series) => series.name === 'a' && series.type === 'bar')!
     const otherSeries = option.series.find((series) => series.name === 'b' && series.type === 'bar')!
-    expect(selectedSeries.data?.[1].itemStyle).toMatchObject({ color: '#168a72', opacity: 1 })
-    expect(selectedSeries.data?.[0].itemStyle).toMatchObject({ color: '#168a72', opacity: .62 })
-    expect(otherSeries.itemStyle?.opacity).toBe(.22)
+    expect(selectedSeries.data?.[1].itemStyle).toMatchObject({ color: '#168a72' })
+    expect(selectedSeries.data?.[0].itemStyle).toMatchObject({ color: softenColor('#168a72', '#ffffff', .45) })
+    expect(otherSeries.data?.[0].itemStyle).toMatchObject({ color: softenColor('#e56b45') })
+    expect(otherSeries.itemStyle?.opacity).not.toBe(.22)
   })
 
   it('renders background areas, guide lines and arrowheads as ECharts graphics', () => {

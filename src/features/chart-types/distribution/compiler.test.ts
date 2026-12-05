@@ -4,6 +4,7 @@ import { createDefaultChartConfig } from '../../../entities/chart/model/defaultC
 import { nativeMarkSelections } from '../../../entities/chart/model/sceneVisitors'
 import type { ChartConfig, DataTable } from '../../../core/types'
 import { compileNativeDistributionScene, NATIVE_DISTRIBUTION_KINDS, validateNativeDistributionMapping } from './compiler'
+import { renderScene } from '../../chart-renderer/echarts/renderScene'
 
 const config = (kind: typeof NATIVE_DISTRIBUTION_KINDS[number], overrides: Partial<ChartConfig> = {}): ChartConfig => ({ ...createDefaultChartConfig(), kind, xField: 'group', yField: 'value', yFields: ['value'], aggregation: 'none', ...overrides })
 const table: DataTable = { name: 'distribution', columns: ['group', 'value', 'other', 'label'], rows: [
@@ -11,6 +12,20 @@ const table: DataTable = { name: 'distribution', columns: ['group', 'value', 'ot
 ] }
 
 describe('native Distribution compiler', () => {
+  it.each(['boxplot', 'violinplot', 'histogram', 'kde-plot'] as const)('edits an aggregate color and label without changing statistics: %s', (kind) => {
+    const initial = compileNativeDistributionScene(table, config(kind))
+    type Series = { type: string; data: Array<{ elementKey?: string; displayValue?: string }>; renderItem(params: { dataIndex: number }): unknown }
+    const option = renderScene(initial) as { series: Series[] }
+    const series = option.series.find((series) => series.type === 'custom' && series.data.some((point) => point?.elementKey))!
+    const index = series.data.findIndex((point) => point.elementKey && (kind !== 'histogram' || Number(point.displayValue) > 0))
+    const key = series.data[index].elementKey!
+    const edited = compileNativeDistributionScene(table, config(kind, { elementStyles: { [key]: { color: '#202027', showLabel: true, label: 'Подпись' } } }))
+    expect(edited.plot.groups.map((group) => group.summary)).toEqual(initial.plot.groups.map((group) => group.summary))
+    const editedSeries = (renderScene(edited) as { series: Series[] }).series.find((series) => series.data?.some((point) => point?.elementKey === key))!
+    const rendered = JSON.stringify(editedSeries.renderItem({ dataIndex: index }))
+    expect(rendered).toContain('Подпись')
+    expect(rendered).toContain('#202027')
+  })
   it('registers all eleven variants as native and guards the removed legacy builder', () => {
   })
 
@@ -24,12 +39,12 @@ describe('native Distribution compiler', () => {
     expect(nativeMarkSelections(scene)).toHaveLength(4)
     const renamed = compileNativeDistributionScene(table, config('histogram', { distributionGroupField: 'group', distributionBinCount: 3, distributionHistogramMin: 0, distributionHistogramMax: 6, distributionCategoryStyles: { A: { label: 'Renamed', color: '#123456' } } }))
     expect(renamed.plot.layers.find((item) => item.kind === 'histogram')!.groups[0].bins.map((bin) => bin.id)).toEqual(layer.groups[0].bins.map((bin) => bin.id))
-    const clipped = compileNativeDistributionScene(table, config('histogram', { distributionHistogramMin: 20, distributionHistogramMax: 30 }))
+    const clipped = compileNativeDistributionScene(table, config('histogram', { distributionHistogramMin: 20, distributionHistogramMax: 30, distributionShowMedian: true }))
     expect(clipped.plot.layers.find((item) => item.kind === 'frequency-summaries')?.marks[0].amount).toBe(0)
   })
 
   it('compiles normalized KDE samples and median summaries', () => {
-    const scene = compileNativeDistributionScene(table, config('kde-plot'))
+    const scene = compileNativeDistributionScene(table, config('kde-plot', { distributionShowMedian: true }))
     const layer = scene.plot.layers.find((item) => item.kind === 'kde')!
     expect(scene.plot).toMatchObject({ variant: 'kde', frequencyDomain: { min: 0 } })
     expect(layer.groups[0].points).toHaveLength(121)
@@ -100,8 +115,21 @@ describe('native Distribution compiler', () => {
     const barcode = scene.plot.layers.find((item) => item.kind === 'barcodes')!
     expect(barcode.kind === 'barcodes' && barcode.groups[0].marks[0].stroke).toMatchObject({ color: '#123456', width: 5 })
     const summary = scene.plot.layers.find((item) => item.kind === 'summaries')!
-    expect(summary.kind === 'summaries' && summary.marks[0]).toMatchObject({ statistic: 'mean', value: 28, color: '#654321', width: 7 })
+    expect(summary.kind === 'summaries' && summary.marks[0]).toMatchObject({ statistic: 'mean', value: 28, visible: false, color: '#654321', width: 7 })
     expect(JSON.stringify(scene.plot)).not.toMatch(/renderItem|symbolSize|itemStyle|coordinateSystem/)
+  })
+
+  it.each(NATIVE_DISTRIBUTION_KINDS)('sets the median default for %s and honors overrides', (kind) => {
+    const hasMedian = (overrides?: Partial<ChartConfig>) => compileNativeDistributionScene(table, config(kind, overrides)).plot.layers.some((layer) => {
+      if (layer.kind === 'frequency-summaries') return layer.marks.length > 0
+      if (layer.kind === 'summaries') return layer.marks.some((mark) => mark.visible)
+      if (layer.kind === 'boxes') return layer.marks.some((mark) => mark.medianStyle.visible)
+      return layer.kind === 'density' && layer.groups.some((group) => group.summary.showMedian)
+    })
+    const defaultVisible = ['boxplot', 'violinplot', 'raincloud', 'histogram', 'kde-plot', 'ridgeline'].includes(kind)
+    expect(hasMedian()).toBe(defaultVisible)
+    expect(hasMedian({ distributionShowMedian: false })).toBe(false)
+    expect(hasMedian({ distributionShowMedian: true })).toBe(true)
   })
 
   it('preserves the mapping validation message', () => {
