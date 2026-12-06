@@ -5,9 +5,6 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
-// src/mcp/chart.ts
-import { z as z3 } from "zod";
-
 // src/core/textPlaceholders.ts
 var chartTextPlaceholders = {
   title: "\u0417\u0430\u0433\u043E\u043B\u043E\u0432\u043E\u043A \u0433\u0440\u0430\u0444\u0438\u043A\u0430",
@@ -314,6 +311,9 @@ function createDefaultChartConfig() {
     treemapValueFormat: "absolute"
   };
 }
+
+// src/mcp/chart.ts
+import { z as z3 } from "zod";
 
 // src/core/timeFrequency.ts
 var LABELS = {
@@ -1326,7 +1326,12 @@ var chartInput = {
   xLabel: z3.string().trim().min(1).max(100).describe("Name of the category or horizontal axis column"),
   yLabel: z3.string().trim().min(1).max(100).optional().describe("Single-series column name; use only with row.y"),
   yLabels: z3.array(z3.string().trim().min(1).max(100)).min(1).max(20).optional().describe("Multi-series column names in the same order as each row.values array"),
-  source: z3.string().trim().min(1).max(2e3).optional().describe("Visible source attribution, including URL when appropriate"),
+  source: z3.string().trim().min(1).max(2e3).optional().describe("Short visible source attribution; do not include a long URL unless explicitly requested"),
+  xFormat: z3.enum(["auto", "year", "date", "number", "text"]).optional().describe("Data format for X: year for annual observations, date for dates, number for quantitative data, text for categories; defaults to auto"),
+  xStep: z3.number().int().min(1).max(1e3).optional().describe("Show every Nth X label; for annual data this is every Nth observation"),
+  ySuffix: z3.string().max(30).optional().describe("Suffix displayed on Y-axis labels, e.g. % for values already expressed as percentages"),
+  colors: z3.array(z3.string().regex(/^#[0-9a-fA-F]{6}$/)).min(1).max(20).optional().describe("Distinct series colors as hex codes"),
+  settings: z3.record(z3.string(), z3.unknown()).optional().describe("Optional editor chart setting keys and values from get_chart_settings; cannot change data bindings or chart type"),
   rows: z3.array(z3.object({ x: z3.union([z3.string().max(200), z3.number().finite()]), y: z3.number().finite().nullable().optional(), values: z3.array(z3.number().finite().nullable()).max(20).optional() })).min(1).max(1e3).describe("Observations in display order: use y for one series, or values for multiple series; null means missing")
 };
 function createChartFile(input) {
@@ -1336,16 +1341,43 @@ function createChartFile(input) {
   if (input.kind === "scatter" && input.rows.some((row) => typeof row.x !== "number")) throw new Error("Scatter charts require numeric x values");
   if (input.rows.some((row) => typeof row.x !== typeof input.rows[0].x)) throw new Error("All x values must have the same type");
   if (input.rows.some((row) => input.yLabels ? !row.values || row.values.length !== labels.length || row.y !== void 0 : row.y === void 0 || row.values !== void 0)) throw new Error("Each row must contain one value per series");
-  const types = Object.fromEntries([[input.xLabel, typeof input.rows[0].x === "number" ? "number" : "text"], ...labels.map((label) => [label, "number"])]);
+  const inferredYear = input.xFormat == null || input.xFormat === "auto" ? isPeriodColumnName(input.xLabel) && resemblesAnnualColumn(input.rows.map((row) => row.x)) : false;
+  const format = inferredYear ? "year" : input.xFormat ?? "auto";
+  const baseTable = { name: input.title, columns: [input.xLabel, ...labels], rows: input.rows.map((row) => Object.fromEntries([[input.xLabel, row.x], ...labels.map((label, i) => [label, input.yLabels ? row.values[i] : row.y])])) };
+  const type = format === "date" ? "date" : format === "text" || format === "year" ? "text" : format === "number" ? "number" : typeof input.rows[0].x === "number" ? "number" : "text";
+  if (format === "year" && input.rows.some((row) => !/^\d{4}$/.test(String(row.x)))) throw new Error("Year values must be four-digit years");
+  if (format === "number" && input.rows.some((row) => typeof row.x !== "number")) throw new Error("Numeric X values must be numbers");
+  const table = type === "date" || format === "text" || format === "year" ? convertColumn(baseTable, input.xLabel, type) : baseTable;
+  if (type === "date" && table.rows.some((row) => !(row[input.xLabel] instanceof Date))) throw new Error("Unable to parse all X dates");
+  const types = Object.fromEntries([[input.xLabel, type], ...labels.map((label) => [label, "number"])]);
   const selection = { xField: input.xLabel, yFields: labels, seriesField: "" };
+  const defaults2 = createDefaultChartConfig();
+  const protectedKeys = /* @__PURE__ */ new Set(["kind", "xField", "yField", "yFields", "seriesField", "preferredDataSelection", "title", "source"]);
+  for (const key of Object.keys(input.settings ?? {})) if (!Object.hasOwn(defaults2, key) || protectedKeys.has(key)) throw new Error(`Unsupported or protected chart setting: ${key}`);
+  const colors = input.colors ?? (labels.length > 1 ? ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#7A5A00", "#332288", "#44AA99", "#AA4499"] : void 0);
   const project = {
     format: "viiiz-project",
     version: 1,
     updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     name: input.title,
-    table: { name: input.title, columns: [input.xLabel, ...labels], rows: input.rows.map((row) => Object.fromEntries([[input.xLabel, row.x], ...labels.map((label, i) => [label, input.yLabels ? row.values[i] : row.y])])) },
+    table,
     types,
-    config: { ...createDefaultChartConfig(), ...selection, yField: labels[0], preferredDataSelection: selection, kind: input.kind, title: input.title, showSubtitle: false, showNote: false, ...input.source ? { source: input.source, showSource: true } : { showSource: false }, showLegend: labels.length > 1 },
+    config: {
+      ...defaults2,
+      ...selection,
+      yField: labels[0],
+      preferredDataSelection: selection,
+      kind: input.kind,
+      title: input.title,
+      showSubtitle: false,
+      showNote: false,
+      ...input.source ? { source: input.source, showSource: true } : { showSource: false },
+      showLegend: labels.length > 1,
+      ...format === "year" ? { xAxisStep: input.xStep ?? Math.max(1, Math.ceil(input.rows.length / 6)), xAxisLabelRotate: 0 } : input.xStep ? { xAxisStep: input.xStep, xAxisLabelRotate: 0 } : {},
+      ...input.ySuffix !== void 0 ? { numberSuffix: input.ySuffix } : {},
+      ...colors ? { palette: colors, color: colors[0], paletteName: "custom" } : {},
+      ...input.settings
+    },
     step: "design",
     multiplesMode: false
   };
@@ -1355,9 +1387,10 @@ function createChartFile(input) {
 // src/mcp/server.ts
 function createServer() {
   const server = new McpServer({ name: "viiiz", version: "1.0.0" });
+  server.registerTool("get_chart_settings", { title: "List chart settings", description: "List editor settings and their default values for use in create_chart settings. Data bindings, chart type, title and source use their dedicated parameters.", inputSchema: {} }, async () => ({ content: [{ type: "text", text: JSON.stringify(Object.fromEntries(Object.entries(createDefaultChartConfig()).filter(([key]) => !["kind", "xField", "yField", "yFields", "seriesField", "preferredDataSelection", "title", "source"].includes(key)))) }] }));
   server.registerTool("create_chart", {
     title: "Create a \u0412\u0438\u0438\u0438\u0437 chart",
-    description: "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and source. Use yLabels and rows.values for multiple series. Return this tool call\u2019s embedded resource as the named .viiiz file. Do not reuse files from earlier calls. The actual chart appears in the \u0412\u0438\u0438\u0438\u0437 editor.",
+    description: "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and a short source. Set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Return this tool call\u2019s embedded resource as the named .viiiz file. Do not reuse files from earlier calls. The actual chart appears in the \u0412\u0438\u0438\u0438\u0437 editor.",
     inputSchema: chartInput
   }, async (input) => {
     try {

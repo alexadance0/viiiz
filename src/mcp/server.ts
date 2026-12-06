@@ -1,12 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { createDefaultChartConfig } from '../entities/chart/model/defaultChartConfig'
 import { chartInput, createChartFile } from './chart'
 
 export function createServer() {
   const server = new McpServer({ name: 'viiiz', version: '1.0.0' })
+  server.registerTool('get_chart_settings', { title: 'List chart settings', description: 'List editor settings and their default values for use in create_chart settings. Data bindings, chart type, title and source use their dedicated parameters.', inputSchema: {} }, async () => ({ content: [{ type: 'text', text: JSON.stringify(Object.fromEntries(Object.entries(createDefaultChartConfig()).filter(([key]) => !['kind', 'xField', 'yField', 'yFields', 'seriesField', 'preferredDataSelection', 'title', 'source'].includes(key)))) }] }))
   server.registerTool('create_chart', {
     title: 'Create a Виииз chart',
-    description: 'Create a new editable Виииз project for the supplied data, including all requested series and source. Use yLabels and rows.values for multiple series. Return this tool call’s embedded resource as the named .viiiz file. Do not reuse files from earlier calls. The actual chart appears in the Виииз editor.',
+    description: 'Create a new editable Виииз project for the supplied data, including all requested series and a short source. Set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Return this tool call’s embedded resource as the named .viiiz file. Do not reuse files from earlier calls. The actual chart appears in the Виииз editor.',
     inputSchema: chartInput,
   }, async input => {
     try {
