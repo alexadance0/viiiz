@@ -75,7 +75,9 @@ export function CanvasTextOverlay({ id, text, starterText, html, style, left, to
     const computed = window.getComputedStyle(target)
     const inline: CSSStyleDeclaration[] = []
     for (let element: HTMLElement | null = target; element && element !== editor.current; element = element.parentElement) inline.push(window.getComputedStyle(element))
-    const underline = inline.some((style) => style.textDecorationLine.includes('underline'))
+    const underline = editor.current?.textContent
+      ? inline.some((style) => style.textDecorationLine.includes('underline'))
+      : style.underline
     const background = inline.find((style) => style.backgroundColor !== 'rgba(0, 0, 0, 0)' && style.backgroundColor !== 'transparent')?.backgroundColor ?? 'transparent'
     setToolbarStyle({ ...style, fontFamily: computed.fontFamily || style.fontFamily, size: Math.round(Number.parseFloat(computed.fontSize)) || style.size, color: computed.color || style.color, weight: Number(computed.fontWeight) || style.weight, italic: computed.fontStyle === 'italic', underline, backgroundColor: background })
   }, [style])

@@ -1,5 +1,7 @@
 import { chartTextPlaceholders } from '../../../core/textPlaceholders'
 import { CanvasResizeHandles, CanvasResizePlaceholder, type CanvasResizePreview } from '../../../components/CanvasResizeHandles'
+import { CanvasSpacingOverlay } from '../../../components/CanvasSpacingOverlay'
+import type { SpacingKey } from '../model/canvasSpacing'
 import { canvasObjectFrame, type ObjectLayoutFrame } from '../model/canvasObjectLayout'
 import { updateChartTextStyle, updateChartTextContent } from '../../../core/chartTextStyle'
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useId, useMemo, useRef, useState, type CSSProperties, type PointerEvent, type ReactNode, type RefCallback } from 'react'
@@ -34,6 +36,7 @@ interface Props {
   table: DataTable
   config: ChartConfig
   selected: number | null
+  spacingFocus?: SpacingKey | null
   selectedText?: 'title' | 'subtitle' | 'note' | 'source' | null
   onTextSelect?(field: 'title' | 'subtitle' | 'note' | 'source'): void
   onTextChange?(config: Partial<ChartConfig>): void
@@ -59,7 +62,7 @@ function headingLines(label: string, width: number, style: ChartConfig['titleTex
   return [lines[0], `${last.trimEnd()}…`]
 }
 
-export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function MultiplesCanvas({ table, config: committedConfig, onCanvasResize, selected, selectedText, onTextSelect, onTextChange, sharedLegendSelected, onSharedLegendSelect, zoom, disableViewGestures = false, onSelect, onAdd, onPanelSizeChange, onObjectLayoutsReady, onResize, renderPanel }, ref) {
+export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function MultiplesCanvas({ table, config: committedConfig, onCanvasResize, selected, spacingFocus, selectedText, onTextSelect, onTextChange, sharedLegendSelected, onSharedLegendSelect, zoom, disableViewGestures = false, onSelect, onAdd, onPanelSizeChange, onObjectLayoutsReady, onResize, renderPanel }, ref) {
   const [canvasResizePreview, setCanvasResizePreview] = useState<CanvasResizePreview | null>(null)
   const [legendTarget, setLegendTarget] = useState<CanvasTextTarget | null>(null)
   const [legendScope, setLegendScope] = useState<'item' | 'group'>('group')
@@ -408,6 +411,16 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
     <div className="multiples-sized-paper" style={{ width: (canvasResizePreview?.width ?? width) * previewScale, height: (canvasResizePreview?.height ?? height) * previewScale, transform: `translate(calc(-50% + ${view.x}px), calc(-50% + ${view.y}px))`, ...(canvasResizePreview ? { position: 'fixed', left: canvasResizePreview.left, top: canvasResizePreview.top, transform: 'none' } as const : {}) }}><div className={`multiples-paper ${canvasResizePreview ? 'canvas-is-resizing' : ''}`} style={{ width: canvasResizePreview?.width ?? width, height: canvasResizePreview?.height ?? height, transform: `scale(${previewScale})`, background: config.canvasBackground ?? '#fff', '--multiples-ink': contrastText(config.canvasBackground ?? '#fff'), '--canvas-ui-ink': contrastText(config.canvasBackground ?? '#fff'), '--canvas-ui-paper': config.canvasBackground ?? '#fff' } as CSSProperties}>
       {onCanvasResize && <CanvasResizeHandles size={{ width, height }} plot={{ width: plotWidth, height: availablePlotHeight }} scale={previewScale} onPreview={setCanvasResizePreview} onChange={onCanvasResize}/>}
       {canvasResizePreview && <CanvasResizePlaceholder size={canvasResizePreview} scale={previewScale}/>}
+      {spacingFocus && !canvasResizePreview && <CanvasSpacingOverlay
+        field={spacingFocus} config={config}
+        geometry={{ canvas: { x: 0, y: 0, width, height }, content: { x: left, y: top, width: contentWidth, height: height - top - bottom } }}
+        frame={{
+          plot: { x: headingLeft, y: headingTop, width: plotWidth, height: availablePlotHeight },
+          titleBottom: top + (textBlocks.some(({ field }) => field === 'title') ? textLayouts.title.size.height : 0),
+          headerBottom: headerEnd, footerTop, sourceTop: textBlocks.find(({ field }) => field === 'source')?.y ?? footerTop,
+        }}
+        legend={legendScale > 0 ? { side: legendPosition, bounds: { x: legendX, y: legendY, width: legend.width * legendScale, height: sideLegend ? sideLegendHeight : legendHeight } } : undefined}
+      />}
       <svg className="multiples-text" ref={textSvg} width={width} height={height} viewBox={`0 0 ${width} ${height}`} aria-label="Текст и легенда композиции">
         <rect width={width} height={height} fill={config.canvasBackground ?? '#fff'}/>
         {legendScale > 0 && <g data-composition-legend data-position={legendPosition} role={legendEditable ? 'group' : 'img'} aria-label="Общая легенда" transform={`translate(${legendX} ${legendY}) scale(${legendScale})`}>

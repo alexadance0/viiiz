@@ -81,7 +81,13 @@ for (const [vertical, horizontal] of [
       await expect(layout.getByRole('combobox', { name: 'Основа сортировки' })).toBeVisible()
       await expect(layout.getByRole('spinbutton', { name: vertical === 'Столбцы' ? 'Ширина группы, %' : isHorizontal ? 'Толщина полос, %' : 'Ширина столбцов, %' })).toBeVisible()
       await expect(layout.getByRole('group', { name: 'Заливка и рамка', exact: true })).toBeVisible()
-      await expect(layout.getByRole('spinbutton', { name: 'Промежуток внутри группы, %' })).toHaveCount(vertical === 'Столбцы' ? 1 : 0)
+      const gap = layout.getByRole('spinbutton', { name: 'Промежуток внутри группы, %' })
+      await expect(gap).toHaveCount(vertical === 'Столбцы' ? 1 : 0)
+      if (vertical === 'Столбцы') {
+        await gap.fill('-20')
+        await gap.press('Tab')
+        await expect(gap).toHaveValue('0')
+      }
 
       const labels = page.locator('.value-label-settings')
       await openGroup(labels)

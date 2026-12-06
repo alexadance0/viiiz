@@ -5,8 +5,10 @@
 .review-table .row-number b{font-size:8px;font-weight:500}
 .column-type-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;font-size:12px;font-weight:600}
 .column-type-heading strong{font-size:12px;color:var(--ink)}
-.column-type-tabs>.tabs__list-container .tabs__list{display:flex;width:100%;gap:4px;padding:4px}
-.column-type-tabs>.tabs__list-container .tabs__tab{flex:1 1 0;height:40px;padding:0}
+.column-type-tabs>.tabs__list-container .tabs__list{display:flex;width:100%;gap:0;padding:0}
+.column-type-tabs>.tabs__list-container .tabs__tab{flex:1 1 0;height:40px;padding:0;border-right:1px solid var(--line)}
+.column-type-tabs .tabs__tab:last-child{border-right:0}
+.column-type-tabs .tabs__tab[aria-selected=true]{box-shadow:inset 0 -2px var(--ink)}
 .column-type-tabs .tabs__tab svg{stroke-width:1.8}
 .column-type-tabs>.tabs__panel{padding:0}
 .column-type-description{margin:8px 0 0;font-size:12px;line-height:1.5;color:var(--ink);text-wrap:pretty}
@@ -33,3 +35,6 @@
 
 .review-table :is(td,th).changed-cell{background:color-mix(in srgb,var(--yellow) 15%,var(--paper));box-shadow:inset 0 -1px 0 var(--yellow)}
 .review-table td.changed-cell.selected-cell{background:color-mix(in srgb,var(--yellow) 20%,var(--surface-subtle))}
+
+.review-table .empty-row-label{display:block;color:var(--chart-axis);text-align:left}
+.review-table .duplicate-row-marker{position:absolute;right:3px;top:5px;width:5px;height:5px;border-radius:50%;background:var(--yellow)}

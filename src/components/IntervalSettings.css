@@ -11,7 +11,7 @@
   padding: 8px 12px;
   list-style: none;
   cursor: pointer;
-  font-weight: 600;
+  font: var(--settings-body-font);
   overflow-wrap: anywhere;
 }
 
@@ -21,17 +21,9 @@
 
 .interval-data-fields {
   display: grid;
-  gap: 8px;
-  padding: 8px 12px 12px;
+  gap: var(--settings-control-gap);
+  padding: 12px;
   border-top: 1px solid var(--line);
 }
 
-.interval-data-fields > label {
-  display: grid;
-  gap: 6px;
-  color: var(--chart-axis);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.chart-role-fields .interval-group-action { font-size: 11px; }
+.chart-role-fields .interval-group-action { font: var(--settings-action-font); }

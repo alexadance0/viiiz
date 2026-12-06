@@ -62,7 +62,7 @@ export function DateFormatDialog({ table, column, onApply, onClose }: Props) {
     return () => { element.close(); document.body.style.overflow = overflow }
   }, [])
 
-  return <dialog ref={dialog} className="date-format-dialog" aria-labelledby="date-dialog-title" aria-describedby="date-dialog-description" onCancel={(event) => { event.preventDefault(); dismiss() }} onClick={(event) => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismiss() } }} onKeyDown={(event) => event.stopPropagation()}>
+  return <dialog ref={dialog} className="date-format-dialog data-settings" aria-labelledby="date-dialog-title" aria-describedby="date-dialog-description" onCancel={(event) => { event.preventDefault(); dismiss() }} onClick={(event) => { if (event.target === event.currentTarget) { const rect = event.currentTarget.getBoundingClientRect(); if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismiss() } }} onKeyDown={(event) => event.stopPropagation()}>
     <header><div><h2 id="date-dialog-title">Формат столбца «{column}»</h2><p id="date-dialog-description">Выберите, как записаны даты в исходных данных. Результат виден до применения.</p></div><button type="button" className="date-format-close" onClick={dismiss} aria-label="Закрыть"><X size={20}/></button></header>
     <div className="date-format-body">
       <section className="date-format-controls" aria-label="Выбор формата даты">

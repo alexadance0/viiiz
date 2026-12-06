@@ -189,9 +189,10 @@ export function applyDirectLabelPositions(instance: ECharts, scene: ResolvedScen
         const targetX = above ? position ?? naturalX : naturalX, targetY = above ? naturalY : position ?? naturalY
         const item = guide.items.find((item) => item.seriesId === label.seriesId)
         const pinned = config.directLabelPositions?.[label.id]
+        const anchor = anchors.get(label)!
         const moved = pinned
           ? Math.abs(pinned.x * instance.getWidth() - naturalX) > 1 || Math.abs(pinned.y * instance.getHeight() - naturalY) > 1
-          : Math.abs(targetY - naturalY) > 1 || Math.abs(targetX - naturalX) > 1
+          : Math.abs((above ? targetX : targetY) - anchor[crossAxis]) > 1
         const x = left ? label.bounds.x + label.bounds.width : label.bounds.x
         const lineHeight = item ? Math.round(item.style.size * item.style.lineHeight / 100) : label.bounds.height
         const edge = above ? [naturalX, label.bounds.y + label.bounds.height + 3] : [x + (left ? 3 : -3), label.bounds.y + Math.min(lineHeight, label.bounds.height) / 2]
@@ -201,10 +202,11 @@ export function applyDirectLabelPositions(instance: ECharts, scene: ResolvedScen
           setLeaderPoints(leader, [leader.shape.points[0], edge])
         }
         if (!label.leaders.length && item && (item.leaderLine || config.kind !== 'bump' && config.seriesStyles[label.seriesName ?? '']?.showLegendLine !== false && moved)) {
-          const anchor = anchors.get(label)!
-          const end = config.kind === 'bump' ? closestLabelEdge(anchor, label.bounds) : edge
+          const ranking = config.kind === 'bump'
+          // A centered endpoint leaves room to branch from a rank shared by several series.
+          const end = ranking ? pinned ? closestLabelEdge(anchor, label.bounds) : [edge[0], naturalY] : edge
           const line = new graphic.Polyline({ silent: true, z: 49, shape: directLeaderShape(anchor, end, above ? 1 : 0), style: directLeaderStyle(config, item.color) })
-          if (config.kind === 'bump') edgeAttachedLeaders.add(line)
+          if (ranking && pinned) edgeAttachedLeaders.add(line)
           label.leaders.push(line)
           leaders.push(line)
           instance.getZr().add(line)

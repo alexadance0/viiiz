@@ -1,5 +1,5 @@
-import catalog from './data/catalog.json'
-import providers from './data/provider-aliases.json'
+import catalog from './data/catalog.json' with { type: 'json' }
+import providers from './data/provider-aliases.json' with { type: 'json' }
 import type { ChartKind, DataTable } from '../../../core/types'
 import { exclusiveRegionNames, inclusiveRussiaRegion, isRussiaTotal, regionalOkato, russiaRegionAliases, russiaRegionKey } from './russiaRegions'
 import { tileGrid } from './tiles'

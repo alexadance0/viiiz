@@ -145,7 +145,8 @@ export function resolveNativeCartesianScene(sourceScene: NativeChartScene, extra
     const { width } = initial.content
     if (from < to) {
       const percent = zoom.rightWidthPercent ?? LINE_INSET_RIGHT_WIDTH.default
-      reservations.push({ id: 'line-inset:right', side: 'right', size: Math.floor(width * percent / 100), gap: Math.min(48, width * .08), mode: 'outside', priority: 19 })
+      // Reserve the inset after the legend so a horizontal legend spans both plots.
+      reservations.push({ id: 'line-inset:right', side: 'right', size: Math.floor(width * percent / 100), gap: Math.min(48, width * .08), mode: 'outside', priority: 21 })
     }
   }
   for (const guide of scene.guides) {

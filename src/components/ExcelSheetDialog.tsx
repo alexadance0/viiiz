@@ -25,7 +25,7 @@ export function ExcelSheetDialog({ fileName, sheets, source = 'Книга Excel'
   }, [])
   useEffect(() => { if (pending !== undefined) confirmButton.current?.focus() }, [pending])
   const label = source === fileName ? source : `${source} · ${fileName}`
-  return <dialog ref={dialog} className="date-dialog sheet-dialog" aria-labelledby="sheet-dialog-title"
+  return <dialog ref={dialog} className="date-dialog sheet-dialog data-settings" aria-labelledby="sheet-dialog-title"
     onCancel={(event) => { event.preventDefault(); onClose() }}
     onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <header><div><h2 id="sheet-dialog-title">Выберите лист</h2><p>{label} · листов: {sheets.length}</p></div><button ref={closeButton} type="button" onClick={onClose} aria-label="Закрыть"><X size={18} aria-hidden="true"/></button></header>

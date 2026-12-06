@@ -41,7 +41,7 @@ export function AddDataSourcesDialog({ availableSheets = [], existingNames, onAd
     } catch (cause) { if (!abort.signal.aborted) setError(cause instanceof Error ? cause.message : 'Не удалось подключить источники') }
     finally { setBusy(false); setProgress('') }
   }
-  return <dialog ref={dialog} className="date-dialog add-data-sources-dialog" aria-labelledby="add-sources-title" onCancel={(event) => { event.preventDefault(); onClose() }} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
+  return <dialog ref={dialog} className="date-dialog add-data-sources-dialog data-settings" aria-labelledby="add-sources-title" onCancel={(event) => { event.preventDefault(); onClose() }} onClick={(event) => { if (event.target === event.currentTarget) onClose() }}>
     <header><div><h2 id="add-sources-title">Добавить источники</h2><p>Файлы и листы дополняют проект. Текущие данные и оформление сохраняются.</p></div><button type="button" onClick={onClose} aria-label="Закрыть"><X size={18}/></button></header>
     <div className="dialog-body">
       {candidates.length > 0 ? <div className="source-candidates" role="group" aria-label="Источники для подключения">{candidates.map((candidate) => <div className="source-candidate" key={candidate.id}><SettingsCheckbox isDisabled={busy || !candidate.table.rows.length || !candidate.table.columns.length} isSelected={candidate.selected} onChange={(selected) => setCandidates((current) => current.map((item) => item.id === candidate.id ? { ...item, selected } : item))}>{candidate.table.name}</SettingsCheckbox><small>{candidate.table.rows.length.toLocaleString('ru-RU')} строк · {candidate.table.columns.length} столбцов{existingNames.includes(candidate.table.name) ? ' · уже есть в проекте' : ''}</small></div>)}</div> : null}
@@ -62,7 +62,7 @@ export function AddDataSourcesDialog({ availableSheets = [], existingNames, onAd
         }}>
           <span className="source-icon sheets"><Sheet size={21}/></span>
           <strong>Google Sheets</strong><p>Вставьте ссылку на таблицу с доступом для просмотра</p>
-          <div className="source-sheet-form"><input type="url" className="text-input" aria-label="Ссылка на Google Sheets" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://docs.google.com/spreadsheets/…" disabled={busy}/><button type="submit" className="button primary" disabled={busy || !url.trim()}>Получить листы</button></div>
+          <div className="source-sheet-form"><label>Ссылка на таблицу<input type="url" className="text-input" aria-label="Ссылка на Google Sheets" value={url} onChange={(event) => setUrl(event.target.value)} placeholder="https://docs.google.com/spreadsheets/…" disabled={busy}/></label><button type="submit" className="button primary" disabled={busy || !url.trim()}>Получить листы</button></div>
         </form>
         <form className="source-card source-paste" onSubmit={(event) => {
           event.preventDefault()

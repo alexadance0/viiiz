@@ -22,15 +22,19 @@ async function openProject(page: Page, multiples = false) {
 }
 async function drag(page: Page, axis: 'Ширина' | 'Высота', delta: number, canvas: string, cancel = false) {
   const root = page.locator(canvas)
-  const logical = await root.evaluate((element) => Number.parseFloat((element as HTMLElement).style.width))
-  const scale = (await root.boundingBox())!.width / logical
+  const size = await root.evaluate((element) => ({ width: parseFloat((element as HTMLElement).style.width), height: parseFloat((element as HTMLElement).style.height) }))
+  const scale = (await root.boundingBox())!.width / size.width
   const handle = page.getByRole('separator', { name: `${axis} области графика`, exact: true })
   const box = (await handle.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   await page.mouse.move(box.x + box.width / 2 + (axis === 'Ширина' ? delta * scale : 0), box.y + box.height / 2 + (axis === 'Высота' ? delta * scale : 0), { steps: 8 })
+  const preview = page.locator('.canvas-resize-preview')
+  await expect(preview).toHaveText(axis === 'Ширина' ? new RegExp(`^${size.width + delta} ×`) : new RegExp(`× ${size.height + delta} px$`))
+  const previewText = await preview.innerText()
   if (cancel) await page.keyboard.press('Escape')
   await page.mouse.up()
+  return previewText
 }
 
 test('canvas handles resize the plot, preserve typography, undo once, cancel, save and export', async ({ page }) => {
@@ -82,12 +86,41 @@ test('narrowing the plot grows the canvas around wrapped headings', async ({ pag
     return Math.max(...rects.map((rect) => rect.y + rect.height)) - Math.min(...rects.map((rect) => rect.y))
   })
   const before = await gridHeight()
-  await drag(page, 'Ширина', -500, '.canvas-paper .chart-canvas-shell')
+  const preview = await drag(page, 'Ширина', -500, '.canvas-paper .chart-canvas-shell')
+  await expect(page.getByLabel('Размер холста', { exact: true })).toHaveText(preview)
   const root = page.locator('.canvas-paper .chart-canvas-shell')
   await expect(root).toHaveAttribute('data-render-status', 'settled')
   await expect(root).toHaveCSS('width', '500px')
   expect(Math.abs(await gridHeight() - before)).toBeLessThanOrEqual(2)
   expect(await root.evaluate((element) => Number.parseFloat((element as HTMLElement).style.height))).toBeGreaterThan(650)
+})
+
+test('the corner handle commits the preview when shrinking and enlarging an auto-fitted canvas', async ({ page }) => {
+  await openProject(page)
+  const root = page.locator('.canvas-paper .chart-canvas-shell')
+  const handle = page.getByRole('button', { name: 'Ширина и высота области графика', exact: true })
+  const preview = page.locator('.canvas-resize-preview')
+  for (const [width, height] of [[805, 500], [1000, 650]]) {
+    await expect(root).toHaveAttribute('data-render-status', 'settled')
+    const current = await root.evaluate((element) => ({
+      width: (element as HTMLElement).offsetWidth,
+      height: (element as HTMLElement).offsetHeight,
+      renderedWidth: element.getBoundingClientRect().width,
+    }))
+    const scale = current.renderedWidth / current.width
+    const box = (await handle.boundingBox())!
+    const x = box.x + box.width / 2, y = box.y + box.height / 2
+    await page.mouse.move(x, y)
+    await page.mouse.down()
+    await page.mouse.move(x + (width - current.width) * scale, y + (height - current.height) * scale)
+    await expect.poll(async () => {
+      const [previewWidth, previewHeight] = (await preview.innerText()).split(' × ').map((part) => parseInt(part, 10))
+      return Math.max(Math.abs(width - previewWidth), Math.abs(height - previewHeight))
+    }).toBeLessThanOrEqual(1)
+    const expected = await preview.innerText()
+    await page.mouse.up()
+    await expect(page.getByLabel('Размер холста', { exact: true })).toHaveText(expected)
+  }
 })
 
 test('the same canvas handles resize a composition without altering individual track dividers', async ({ page }) => {

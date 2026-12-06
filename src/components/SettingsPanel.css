@@ -1,23 +1,7 @@
+@import './SettingsTokens.css';
+
 /* Inspector hierarchy: 18px panel / 14px category / 13px section / 12px field / 11px help. */
 .settings-panel{
-  --settings-label-size:12px;
-  --settings-control-size:12px;
-  --settings-help-size:11px;
-  --settings-control-height:36px;
-  --settings-field-inline-padding:9px;
-  --settings-field-gap:7px;
-  --settings-control-gap:14px;
-  --settings-group-gap:20px;
-  --settings-title-font:600 18px/1.25 'Wix Madefor Text',sans-serif;
-  --settings-category-font:600 14px/1.4 'Wix Madefor Text',sans-serif;
-  --settings-value-font:400 var(--settings-control-size)/1.4 'Wix Madefor Text',sans-serif;
-  --settings-body-font:400 var(--settings-control-size)/1.45 'Wix Madefor Text',sans-serif;
-  --settings-tab-font:500 var(--settings-control-size)/1.2 'Wix Madefor Text',sans-serif;
-  --settings-action-font:600 var(--settings-control-size)/1.4 'Wix Madefor Text',sans-serif;
-  --settings-section-font:600 13px/1.45 'Wix Madefor Text',sans-serif;
-  --settings-subheading-font:600 var(--settings-label-size)/1.45 'Wix Madefor Text',sans-serif;
-  --settings-field-font:500 var(--settings-label-size)/1.4 'Wix Madefor Text',sans-serif;
-  --settings-help-font:400 var(--settings-help-size)/1.5 'Wix Madefor Text',sans-serif;
   --settings-navigation-clearance:116px;
   --settings-category-accent:var(--ink);
   --accent:var(--ink);
@@ -179,10 +163,10 @@
 .settings-panel .settings-percent-controls input[type=number]{height:32px;min-height:32px;padding:5px 7px;text-align:center;font-variant-numeric:tabular-nums}
 .settings-panel .settings-percent .settings-percent-controls input[type=range]{appearance:none;-webkit-appearance:none;width:100%;min-width:0;height:28px;min-height:28px;margin:0;padding:0;border:0;box-shadow:none;background:transparent;cursor:pointer;accent-color:var(--ink);touch-action:pan-y}
 .settings-panel .settings-percent .settings-percent-controls input[type=range]::-webkit-slider-runnable-track{height:4px;border:0;border-radius:0;background:linear-gradient(to right,var(--ink) 0 var(--range-progress),var(--line) var(--range-progress) 100%)}
-.settings-panel .settings-percent .settings-percent-controls input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border:2px solid #fff;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.settings-panel .settings-percent .settings-percent-controls input[type=range]::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:14px;height:14px;margin-top:-5px;border:2px solid #fff;border-radius:50%;background:var(--ink)}
 .settings-panel .settings-percent .settings-percent-controls input[type=range]::-moz-range-track{height:4px;border:0;background:var(--line)}
 .settings-panel .settings-percent .settings-percent-controls input[type=range]::-moz-range-progress{height:4px;background:var(--ink)}
-.settings-panel .settings-percent .settings-percent-controls input[type=range]::-moz-range-thumb{width:12px;height:12px;border:2px solid #fff;border-radius:50%;background:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+.settings-panel .settings-percent .settings-percent-controls input[type=range]::-moz-range-thumb{width:12px;height:12px;border:2px solid #fff;border-radius:50%;background:var(--ink)}
 .settings-panel :is(input,select,textarea,button,summary):focus-visible{outline:2px solid var(--settings-category-accent,var(--ink));outline-offset:2px;box-shadow:none}
 .settings-panel :is(input,select,textarea):disabled{background:var(--surface-subtle);color:var(--chart-axis)}
 .settings-panel [data-settings-search-hit]{outline-color:var(--settings-category-accent);background:color-mix(in srgb,var(--settings-category-accent) 6%,white)}

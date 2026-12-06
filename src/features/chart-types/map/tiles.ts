@@ -1,4 +1,4 @@
-import grids from './data/tile-grids.json'
+import grids from './data/tile-grids.json' with { type: 'json' }
 import type { MapPreset } from './catalog'
 
 export const tileGrid = (preset: MapPreset): Record<string, { column: number; row: number; label: string }> => grids[preset]

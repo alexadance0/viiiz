@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import type { ChartConfig } from '../core/types'
 import { isHorizontalBarChart, isMarimekkoChart, isStackedBarChart } from '../core/chartKinds'
+import { barSeriesGap } from '../core/chartLabels'
 import { isNativeBarKind } from '../features/chart-types/bar/compiler'
 import { dualAxisSettings } from '../features/chart-types/dual-axis/config'
 import { BarAppearanceFields } from './BarAppearanceSettings'
@@ -24,7 +25,7 @@ export function BarLayoutSettings({ config, names, xKind, onChange, children }: 
     {!marimekko && <fieldset><legend>Размеры столбцов</legend>
       <label><SettingLabel clip="bar-width" text={grouped ? 'Доля места, отведённого категории, которую занимает группа столбцов.' : 'Доля места, отведённого категории, которую занимает столбец.'}>{widthLabel}</SettingLabel><NumberInput aria-label={widthLabel} min={10} max={100} step={1} value={config.barWidth ?? 68} onValueChange={(barWidth) => patch({ barWidth, ...(butterfly && sideWidths) })}/></label>
       {differentSideWidths && <button type="button" className="reset-element" onClick={() => patch(sideWidths)}>Применить общую толщину к обеим сторонам</button>}
-      {grouped && <label><SettingLabel clip="bar-gap" text="Меняет расстояние между соседними рядами в одной категории. При отрицательных значениях столбцы могут перекрываться.">Промежуток внутри группы, %</SettingLabel><NumberInput aria-label="Промежуток внутри группы, %" min={-90} max={100} value={config.barSeriesGap ?? 30} onValueChange={(barSeriesGap) => patch({ barSeriesGap })}/></label>}
+      {grouped && <label><SettingLabel clip="bar-gap" text="Меняет расстояние между соседними столбцами в одной категории. При 0% столбцы соприкасаются.">Промежуток внутри группы, %</SettingLabel><NumberInput aria-label="Промежуток внутри группы, %" min={0} max={100} value={barSeriesGap(config.barSeriesGap)} onValueChange={(value) => patch({ barSeriesGap: value })}/></label>}
       <label><SettingLabel clip="bar-radius" text="Увеличивает радиус скругления углов столбцов. При нуле углы прямые.">Скругление углов, px</SettingLabel><NumberInput aria-label="Скругление углов, px" min={0} max={80} value={config.barBorderRadius ?? 0} onValueChange={(barBorderRadius) => patch({ barBorderRadius })}/></label>
     </fieldset>}
     <fieldset><legend>Заливка и рамка</legend><BarAppearanceFields config={config} patch={patch}/></fieldset>

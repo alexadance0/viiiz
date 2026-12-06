@@ -29,7 +29,6 @@
 .multiples-shared .multiples-value-range .multiples-dimensions{grid-template-columns:repeat(3,minmax(0,1fr));margin-top:0}
 .multiples-shared .settings-checkbox{font-size:12px}
 .multiples-scale-labels{border-top:1px solid var(--line);padding-top:calc(var(--settings-group-gap) - var(--settings-control-gap))}
-.multiples-inherited-note{margin:0;padding:12px 18px;border-bottom:1px solid var(--line);font-size:11px;line-height:1.5;color:var(--chart-axis)}
 .multiples-panel-list>div{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;border-top:1px solid var(--line);min-height:52px;background:var(--paper)}
 .multiples-panel-list>div.selected{background:var(--surface-subtle,#f7f7f7)}
 .multiples-panel-name{display:flex;align-items:center;min-height:52px;gap:10px;flex:1;min-width:0;padding:10px 6px;border:0;background:transparent;text-align:left;color:var(--ink)}
@@ -106,12 +105,10 @@
 .settings-panel .multiples-controls{padding:0;border:0}
 .settings-panel .multiples-layout{margin:0;padding:0}
 .settings-panel .multiples-overview{font:var(--settings-section-font)}
-.settings-panel :is(.multiples-layout-count,.multiples-inherited-note,.multiples-panel-name>span:first-child,.multiples-panel-name small){font:var(--settings-help-font)}
-.settings-panel .multiples-inherited-note{padding:10px 18px}
-.settings-panel :is(.multiples-add,.multiples-copy-select-all,.multiples-inherited-note button){font:var(--settings-action-font)}
+.settings-panel :is(.multiples-layout-count,.multiples-panel-name>span:first-child,.multiples-panel-name small){font:var(--settings-help-font)}
+.settings-panel :is(.multiples-add,.multiples-copy-select-all){font:var(--settings-action-font)}
 .settings-panel .multiples-panel-name strong{font:var(--settings-body-font)}
 .settings-panel .multiples-panel-name[aria-pressed=true] strong{font-weight:600}
-.multiples-inherited-note button{display:block;margin-top:6px;padding:0;border:0;border-bottom:1px solid currentColor;background:transparent;color:var(--ink);font:inherit;cursor:pointer}
 
 /* Keep tall inspectors inside the desktop workspace; an auto grid row grows
    with the content and moves controls while focus scrolls them into view. */

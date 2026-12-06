@@ -1,0 +1,20 @@
+:is(.settings-panel,.chart-picker,.data-settings,.editor-menu,.project-library){
+  --settings-label-size:12px;
+  --settings-control-size:12px;
+  --settings-help-size:11px;
+  --settings-control-height:36px;
+  --settings-field-inline-padding:9px;
+  --settings-field-gap:7px;
+  --settings-control-gap:14px;
+  --settings-group-gap:20px;
+  --settings-title-font:600 18px/1.25 'Wix Madefor Text',sans-serif;
+  --settings-category-font:600 14px/1.4 'Wix Madefor Text',sans-serif;
+  --settings-value-font:400 var(--settings-control-size)/1.4 'Wix Madefor Text',sans-serif;
+  --settings-body-font:400 var(--settings-control-size)/1.45 'Wix Madefor Text',sans-serif;
+  --settings-tab-font:500 var(--settings-control-size)/1.2 'Wix Madefor Text',sans-serif;
+  --settings-action-font:600 var(--settings-control-size)/1.4 'Wix Madefor Text',sans-serif;
+  --settings-section-font:600 13px/1.45 'Wix Madefor Text',sans-serif;
+  --settings-subheading-font:600 var(--settings-label-size)/1.45 'Wix Madefor Text',sans-serif;
+  --settings-field-font:500 var(--settings-label-size)/1.4 'Wix Madefor Text',sans-serif;
+  --settings-help-font:400 var(--settings-help-size)/1.5 'Wix Madefor Text',sans-serif;
+}

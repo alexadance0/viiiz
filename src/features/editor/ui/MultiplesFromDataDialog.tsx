@@ -84,7 +84,7 @@ export function MultiplesFromDataDialog({ table, types, config, onCreate, onClos
     }
   }
 
-  return <dialog className="date-dialog multiples-builder" ref={dialog} aria-labelledby="multiples-builder-title" onClose={onClose} onCancel={(event) => {
+  return <dialog className="date-dialog multiples-builder data-settings" ref={dialog} aria-labelledby="multiples-builder-title" onClose={onClose} onCancel={(event) => {
     if (example) { event.preventDefault(); setExample(null) }
   }} onClick={(event) => {
     if (event.target !== event.currentTarget) return

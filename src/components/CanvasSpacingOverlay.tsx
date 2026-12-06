@@ -20,18 +20,19 @@ const edge = (rect: Rect, side: Side) => {
 interface Props {
   field: SpacingKey
   config: ChartConfig
-  geometry: ResolvedSceneGeometry
-  frame: SpacingGeometry
-  resolvedReservations: ResolvedReservation[]
+  geometry: Pick<ResolvedSceneGeometry, 'canvas' | 'content'>
+  frame: Pick<SpacingGeometry, 'plot' | 'titleBottom' | 'headerBottom' | 'footerTop' | 'sourceTop'> & Partial<SpacingGeometry>
+  resolvedReservations?: ResolvedReservation[]
+  legend?: { bounds: Rect; side: Side }
 }
 
-export function CanvasSpacingOverlay({ field, config, geometry, frame, resolvedReservations }: Props) {
+export function CanvasSpacingOverlay({ field, config, geometry, frame, resolvedReservations, legend: compositionLegend }: Props) {
   const { canvas, content } = geometry
   const { plot } = frame
   const value = config[field] ?? spacingDefaults[field]
-  const legendRail = resolvedReservations.find(({ reservation }) => reservation.id === 'guide:legend' || reservation.id === 'guide:color-scale')
-  const legend = legendRail?.bounds
-  const legendSide = legendRail?.reservation.side ?? (config.kind === 'waffle' ? 'top' : config.legendPosition ?? 'top')
+  const legendRail = resolvedReservations?.find(({ reservation }) => reservation.id === 'guide:legend' || reservation.id === 'guide:color-scale')
+  const legend = compositionLegend?.bounds ?? legendRail?.bounds
+  const legendSide = compositionLegend?.side ?? legendRail?.reservation.side ?? (config.kind === 'waffle' ? 'top' : config.legendPosition ?? 'top')
 
   function band(side: Side, position: number, span: Rect): Band {
     const size = value
@@ -41,7 +42,7 @@ export function CanvasSpacingOverlay({ field, config, geometry, frame, resolvedR
       : { x: start, y: span.y, width: size, height: span.height, direction: 'horizontal' }
   }
 
-  function spacingBand(): Band {
+  function spacingBand(): Band | undefined {
     switch (field) {
       case 'canvasMarginTop': return band('top', content.y, canvas)
       case 'canvasMarginRight': return band('right', edge(content, 'right'), canvas)
@@ -66,16 +67,16 @@ export function CanvasSpacingOverlay({ field, config, geometry, frame, resolvedR
         const side = horizontal ? config.xAxisPosition : config.yAxisPosition
         if (field.endsWith('TitleGap')) {
           const position = horizontal ? frame.horizontalTitleInnerEdge : frame.verticalTitleInnerEdge
-          return band(opposite[side], position, plot)
+          return position == null ? undefined : band(opposite[side], position, plot)
         }
         const offset = horizontal ? frame.horizontalLabelOffset : frame.verticalLabelOffset
-        return band(side, edge(plot, side) + outward(side) * offset, plot)
+        return offset == null ? undefined : band(side, edge(plot, side) + outward(side) * offset, plot)
       }
     }
   }
 
   const rect = spacingBand()
-  if (![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)) return null
+  if (!rect || ![rect.x, rect.y, rect.width, rect.height].every(Number.isFinite)) return null
   const left = Math.max(0, Math.min(rect.x, canvas.width - 1))
   const top = Math.max(0, Math.min(rect.y, canvas.height - 1))
   const width = Math.max(1, Math.min(rect.x + rect.width, canvas.width) - left)

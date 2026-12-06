@@ -141,7 +141,7 @@ export function DataTransformDialog({ table, types, initialColumn, initialOperat
     setTimeColumn(field)
     setIndexDate(iso(table.rows.map((row) => row[field]).filter((value): value is Date => value instanceof Date && Number.isFinite(value.getTime())).sort((a, b) => a.getTime() - b.getTime())[0]))
   }
-  return <dialog ref={dialog} className="data-transform-dialog" aria-labelledby="transform-dialog-title" onCancel={(event) => { event.preventDefault(); dismiss() }} onKeyDown={(event) => event.stopPropagation()} onClick={(event) => {
+  return <dialog ref={dialog} className="data-transform-dialog data-settings" aria-labelledby="transform-dialog-title" onCancel={(event) => { event.preventDefault(); dismiss() }} onKeyDown={(event) => event.stopPropagation()} onClick={(event) => {
     if (event.target !== event.currentTarget) return
     const rect = event.currentTarget.getBoundingClientRect()
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) dismiss()

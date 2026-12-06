@@ -1,4 +1,5 @@
 import { dateValue, orderedBounds, prepareVisibleChartData } from '../../../core/chartScale'
+import { sourceFieldLabel } from '../../../core/dataSources'
 import { getSeriesColor } from '../../../core/seriesColor'
 import type { ChartConfig, DataTable, DualAxisSide } from '../../../core/types'
 import { chartDocumentFromLegacy } from '../../../entities/chart/model/legacyChartConfigAdapter'
@@ -36,6 +37,7 @@ export function compileDualAxisScene(table: DataTable, config: ChartConfig): Nat
     const group = settings[side]
     const normalized = group.type !== 'line' && group.stacking === 'normalized'
     const effective = dualAxisLayerConfig({ ...config, seriesStyles }, side)
+    effective.yAxisTitle = sourceFieldLabel(table, effective.yAxisTitle)
     const data = { categories: prepared.categories, series: prepared.series.filter((series) => dualAxisSide(config, series.name, names) === side).map((series) => ({ ...series, data: [...series.data] })) }
     if (group.type === 'bar' && data.categories.some((value) => value instanceof Date)) {
       const [min, max] = orderedBounds(dateValue(config.xAxisMin), dateValue(config.xAxisMax))

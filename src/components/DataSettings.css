@@ -1,0 +1,122 @@
+.data-settings{
+  --data-field-height:var(--settings-control-height);
+  color:var(--ink);
+  font:var(--settings-body-font);
+}
+.data-settings :is(.data-step-header,.step-heading) h1,
+dialog.data-settings>header h2{
+  margin:0;
+  font:var(--settings-title-font);
+  letter-spacing:normal;
+}
+.data-settings :is(.data-step-header,.step-heading) p,
+dialog.data-settings>header p{
+  margin:var(--settings-field-gap) 0 0;
+  color:var(--chart-axis);
+  font:var(--settings-help-font);
+}
+.data-settings :is(.inspector-heading h3,.inspector-section-title>span,.column-type-heading),
+dialog.data-settings h3{
+  font:var(--settings-section-font);
+}
+dialog.data-settings :is(legend,h4){
+  font:var(--settings-subheading-font);
+}
+.data-settings :is(.inspector-heading h3+span,.column-stats small,.column-type-description,.column-issues small,.auto-rule p,.auto-rule>div:not(.inspector-section-title),.review-summary>div>span),
+dialog.data-settings :is(small,footer>span){
+  color:var(--chart-axis);
+  font:var(--settings-help-font);
+}
+.data-settings :is(
+  .inspector-section>label,.table-toolbar label,.data-source-review-toolbar label,
+  .transform-input,.date-format-mask,.date-format-options label,
+  .multiples-builder-fields label,.multiples-builder-summary label,.source-paste>label,
+  .source-sheet-form label,.export-menu-panel label
+){
+  gap:var(--settings-field-gap);
+  color:var(--ink);
+  font:var(--settings-field-font);
+}
+.data-settings .inspector-section>label{display:grid}
+.data-settings :is(
+  select,.transform-input>input,.date-format-mask>input,.date-format-pivot>input,
+  .inspector-section>label>input,.source-sheet-form input,.export-menu-panel input
+){
+  min-width:0;
+  height:var(--data-field-height);
+  min-height:var(--data-field-height);
+  margin-block:0;
+  padding:0 var(--settings-field-inline-padding);
+  border:1px solid var(--line);
+  border-radius:0;
+  background-color:var(--paper);
+  color:var(--ink);
+  font:var(--settings-value-font);
+}
+.data-settings select{
+  appearance:none;
+  padding-inline-end:36px;
+  background-image:var(--editor-select-icon);
+  background-position:right 12px center;
+  background-repeat:no-repeat;
+  background-size:16px;
+}
+.data-settings :is(.transform-input>textarea,.source-paste>textarea){
+  padding:var(--settings-field-gap) var(--settings-field-inline-padding);
+  font:var(--settings-value-font);
+}
+.data-settings .hero-date-group{
+  height:var(--data-field-height);
+  border-color:var(--line);
+}
+.data-settings .hero-date-group:focus-within{border-color:var(--ink)}
+.data-settings :is(select,input:not([type=checkbox],[type=radio]),textarea):focus-visible{
+  outline:2px solid var(--ink);
+  outline-offset:2px;
+}
+.data-settings :is(.button,.transform-open,.table-toolbar button,.file-warning button,.column-issues button){
+  font:var(--settings-action-font);
+}
+dialog.data-settings .settings-checkbox .checkbox__content{
+  color:var(--ink);
+  font:var(--settings-body-font);
+}
+
+.data-settings .data-step-header{margin-bottom:var(--settings-group-gap)}
+.data-settings .data-source-review-toolbar{gap:var(--settings-control-gap);margin-bottom:var(--settings-control-gap)}
+.data-settings .inspector-section{padding:var(--settings-control-gap) 16px}
+.data-settings .inspector-section-title{margin-bottom:var(--settings-field-gap)}
+.data-settings .column-type-picker{margin-top:var(--settings-group-gap)}
+.data-settings .column-type-heading{margin-bottom:var(--settings-field-gap)}
+.data-settings .column-type-heading strong{font:var(--settings-value-font)}
+.data-settings .column-type-description{margin-top:var(--settings-field-gap)}
+.data-settings .date-format-button strong{font:var(--settings-action-font)}
+.data-settings .date-format-button small{color:var(--chart-axis);font:var(--settings-help-font)}
+.data-settings .review-summary>div>strong,.data-settings .column-stats strong{font:var(--settings-section-font)}
+.data-settings .file-warning{font:var(--settings-body-font)}
+.data-settings .file-warning strong{font:var(--settings-subheading-font)}
+.data-settings .sheet-list strong{font:var(--settings-body-font)}
+.data-settings .sheet-list b{font:var(--settings-help-font)}
+.data-settings .source-card strong,
+.data-settings .source-paste>label,
+.data-settings .source-examples h2{font:var(--settings-section-font);letter-spacing:normal}
+.data-settings .source-card p{margin:var(--settings-field-gap) 0 var(--settings-control-gap);color:var(--chart-axis);font:var(--settings-help-font)}
+.data-settings .source-card-action{font:var(--settings-action-font)}
+.data-settings.source-step .source-grid{gap:var(--settings-control-gap);margin-top:var(--settings-group-gap)}
+.data-settings.source-step .source-card{padding:var(--settings-group-gap);min-height:0}
+.data-settings .source-card .source-icon{margin-bottom:var(--settings-control-gap)}
+.data-settings .source-paste{gap:var(--settings-control-gap)}
+.data-settings .source-paste .source-icon{margin-bottom:0}
+.data-settings .source-sheet-form{align-items:end;gap:var(--settings-field-gap)!important}
+.data-settings .source-sheet-form label{display:grid;min-width:0}
+.data-settings .source-sheet-form .button{min-height:var(--data-field-height)}
+.data-settings .source-error,.data-settings .processing-progress{font:var(--settings-body-font)}
+.data-settings .source-examples{gap:var(--settings-group-gap);margin-top:var(--settings-group-gap)}
+.data-settings .source-examples h2{margin-bottom:var(--settings-field-gap)}
+.data-settings .demo-link{font:var(--settings-body-font)}
+.data-settings .project-name strong{font:var(--settings-subheading-font)}
+.data-settings .project-name small{color:var(--chart-axis);font:var(--settings-help-font)}
+
+@media(max-width:760px){
+  .data-settings{--data-field-height:40px}
+}

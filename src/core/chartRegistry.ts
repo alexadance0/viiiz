@@ -1,4 +1,4 @@
-import { sourceGroups, sourceRoot } from './dataSources'
+import { sourceFieldLabel, sourceGroups, sourceRoot } from './dataSources'
 import { compileDualAxisScene, validateDualAxisMapping } from '../features/chart-types/dual-axis/compiler'
 import { validateColorEncoding } from './colorEncoding'
 import { compileStreamScene, validateStreamMapping } from '../features/chart-types/stream/compiler'
@@ -206,11 +206,16 @@ const validationFor = (id: ChartKind, base: ChartPlugin['validate']): ChartPlugi
 
 export const chartRegistry: ChartPlugin[] = descriptors.map((descriptor) => {
   const compilePlugin = (table: DataTable, config: ChartConfig) => {
-    if (sourceRoot(table).sources?.length && !config.seriesField) {
-      const labels = sourceGroups(table).flatMap((group) => Object.entries(group.fields)
+    if (sourceRoot(table).sources?.length) {
+      const labels = config.seriesField ? [] : sourceGroups(table).flatMap((group) => Object.entries(group.fields)
         .filter(([field, alias]) => field !== alias && !config.seriesStyles[alias]?.legendLabel?.trim())
         .map(([field, alias]) => [alias, { ...config.seriesStyles[alias], legendLabel: field }]))
-      if (labels.length) config = { ...config, seriesStyles: { ...config.seriesStyles, ...Object.fromEntries(labels) } }
+      config = {
+        ...config,
+        xAxisTitle: sourceFieldLabel(table, config.xAxisTitle),
+        yAxisTitle: sourceFieldLabel(table, config.yAxisTitle),
+        ...(labels.length ? { seriesStyles: { ...config.seriesStyles, ...Object.fromEntries(labels) } } : {}),
+      }
     }
     return compile(chartTableForConfig(table, config), config)
   }

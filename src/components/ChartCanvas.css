@@ -27,3 +27,4 @@
 .canvas-spacing-band[data-direction=horizontal]::before{left:0}
 .canvas-spacing-band[data-direction=horizontal]::after{right:0}
 .canvas-spacing-value{position:absolute;transform:translate(-50%,-50%);padding:2px 6px;background:var(--canvas-ui-paper);font:600 17px/1.2 'Wix Madefor Text',sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
+.chart-canvas-viewport:not(.space-pan,.panning) .chart-canvas[data-editable-labels] svg text{cursor:pointer}

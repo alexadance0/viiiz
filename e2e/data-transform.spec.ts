@@ -11,6 +11,11 @@ const monthly = 'period,rain,temp\n2024-01,10,20\n2024-02,20,22\n2024-03,30,24\n
 
 test('previews a derived calculation, keeps source values, supports cancellation, undo and redo', async ({ page }) => {
   const dialog = await upload(page, monthly)
+  const measure = dialog.getByRole('combobox', { name: 'Показатель', exact: true })
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveCSS('font-size', '18px')
+  await expect(measure).toHaveCSS('height', '36px')
+  await expect(measure).toHaveCSS('font-weight', '400')
+  await expect(measure.locator('..')).toHaveCSS('row-gap', '7px')
   await expect(dialog.getByRole('button', { name: 'Создать столбец', exact: true })).toBeEnabled()
   await dialog.getByRole('textbox', { name: 'Название нового столбца', exact: true }).fill('Изменение осадков')
   await expect(dialog.locator('.transform-preview-table tbody tr').nth(1)).toContainText('100')

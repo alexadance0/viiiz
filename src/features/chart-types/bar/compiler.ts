@@ -1,6 +1,6 @@
 import { numericColorDomain, numericColorSettings } from '../../../core/numericColorScale'
 import { getSeriesColor } from '../../../core/seriesColor'
-import { barLabelPosition } from '../../../core/chartLabels'
+import { barLabelPosition, barSeriesGap } from '../../../core/chartLabels'
 import { prepareReferenceLines } from '../../../core/referenceLines'
 import { supportsValueLabelsAboveGrid } from '../../../core/chartKinds'
 import { firstSourceRowIndex, type PreparedChartData } from '../../../core/chartData'
@@ -142,5 +142,5 @@ export function compileNativeBarScene(table: DataTable, sourceConfig: ChartConfi
   const frameElements = ([['title', config.title, config.titleText], ['subtitle', config.subtitle, config.subtitleText], ['note', config.note, config.noteText], ['source', config.source, config.sourceText]] as const)
     .filter(([, text], index) => Boolean(text) && (index === 0 ? config.showTitle !== false : index === 1 ? config.showSubtitle !== false : index === 2 ? config.showNote !== false : config.showSource !== false))
     .map(([role, text, style]) => ({ id: `frame:${role}`, role, text, style }))
-  return { document: chartDocumentFromLegacy(table, config), compatibilityConfig: config, elements, guides, frameElements, plot: { kind: 'bar', categoryPlacement: 'band', dateAxis, orientation, stacking: stack, categories, categoryAxis, valueAxis, valueDomain, barWidth: config.barWidth ?? 68, seriesGap: config.barSeriesGap ?? 30, series, totals, referenceLines } }
+  return { document: chartDocumentFromLegacy(table, config), compatibilityConfig: config, elements, guides, frameElements, plot: { kind: 'bar', categoryPlacement: 'band', dateAxis, orientation, stacking: stack, categories, categoryAxis, valueAxis, valueDomain, barWidth: config.barWidth ?? 68, seriesGap: barSeriesGap(config.barSeriesGap), series, totals, referenceLines } }
 }

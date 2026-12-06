@@ -16,6 +16,11 @@ const channelLabels: Record<ColorChannel, string> = { hue: 'H', saturation: 'S',
 const channelsBySpace: Record<ColorSpace, ColorChannel[]> = { hsb: ['hue', 'saturation', 'brightness'], hsl: ['hue', 'saturation', 'lightness'], rgb: ['red', 'green', 'blue'] }
 const baseSwatches = ['#202027', '#55515e', '#777580', '#1923e3', '#36a476', '#e4a52c', '#db5a5a', '#ffffff']
 const colorText = (color: ReturnType<typeof parseColor>) => color.getChannelValue('alpha') < 1 ? color.toString('css') : color.toString('hex')
+const hexCode = (input: string, allowShort = false) => {
+  const digits = input.trim().replace(/^#/, '')
+  if (/^(?:[0-9a-f]{6}|[0-9a-f]{8})$/i.test(digits)) return `#${digits}`
+  if (allowShort && /^[0-9a-f]{3,4}$/i.test(digits)) return `#${[...digits].map((digit) => digit.repeat(2)).join('')}`
+}
 export const defaultTextHighlightColor = '#fff1a833'
 export const normalizeRecentColor = (value: string) => colorText(safeColor(value).toFormat('hsb')).toLowerCase()
 export const mergeRecentColor = (recent: string[], value: string, limit = 12) => {
@@ -49,10 +54,15 @@ export function ColorControl({ value, emptyColor, code, icon, title = 'Выбр�
   const startingColor = isEmpty ? emptyColor : value
   const [color, setColor] = useState(() => safeColor(startingColor).toFormat('hsb'))
   const colorRef = useRef(color)
+  const onChangeRef = useRef(onChange)
+  onChangeRef.current = onChange
+  const publishedColor = useRef(colorText(color))
   const [recentColors, setRecentColors] = useState<string[]>(() => readRecentColors())
   const [colorSpace, setColorSpace] = useState<ColorSpace>('hsl')
+  const [hexDraft, setHexDraft] = useState<string | null>(null)
   useEffect(() => {
     const next = safeColor(startingColor).toFormat('hsb')
+    publishedColor.current = colorText(next)
     colorRef.current = next
     setColor(next)
   }, [startingColor])
@@ -73,14 +83,17 @@ export function ColorControl({ value, emptyColor, code, icon, title = 'Выбр�
     setColor(next)
   }
   const publish = (next = colorText(colorRef.current), remember = false) => {
-    if (isEmpty && !remember && next === colorText(safeColor(startingColor).toFormat('hsb'))) return
-    onChange(next)
+    if (next !== publishedColor.current || isEmpty && remember) {
+      publishedColor.current = next
+      onChangeRef.current(next)
+    }
     if (remember) rememberColor(next)
   }
   const withDraftOpacity = (next: ReturnType<typeof parseColor>) =>
     emptyColor && next.getChannelValue('alpha') === 1 ? next.withChannelValue('alpha', colorRef.current.getChannelValue('alpha')) : next
   const commit = (next: string, remember = false) => {
-    const parsed = withDraftOpacity(safeColor(next)).toFormat('hsb')
+    const chosen = safeColor(next)
+    const parsed = (/^#[0-9a-f]{8}$/i.test(next) ? chosen : withDraftOpacity(chosen)).toFormat('hsb')
     updateDraft(parsed)
     publish(colorText(parsed), remember)
   }
@@ -117,12 +130,40 @@ export function ColorControl({ value, emptyColor, code, icon, title = 'Выбр�
             <option value="hsb">HSB</option>
             <option value="rgb">RGB</option>
           </select>
-          <div onBlurCapture={() => publish()}><ColorField aria-label={`${title}: HEX`} value={color} onChange={(next) => next && updateDraft(withDraftOpacity(next).toFormat('hsb'))}>
-            <ColorField.Group><ColorField.Input /></ColorField.Group>
-          </ColorField></div>
+          <div className="color-input-group">
+            <input aria-label={`${title}: HEX`} className="color-input-group__input" autoCapitalize="off" autoComplete="off" spellCheck={false}
+              value={hexDraft ?? color.toFormat('rgb').toString(color.getChannelValue('alpha') < 1 ? 'hexa' : 'hex')}
+              onChange={(event) => {
+                const value = event.currentTarget.value
+                setHexDraft(value)
+                const hex = hexCode(value)
+                if (hex) commit(hex)
+              }}
+              onPaste={(event) => {
+                const hex = hexCode(event.clipboardData.getData('text/plain'), true)
+                if (!hex) return
+                event.preventDefault()
+                setHexDraft(null)
+                commit(hex, true)
+              }}
+              onKeyDown={(event) => {
+                if (event.key !== 'Enter') return
+                const hex = hexCode(event.currentTarget.value, true)
+                if (!hex) return
+                event.preventDefault()
+                setHexDraft(null)
+                commit(hex, true)
+              }}
+              onBlur={() => setHexDraft(null)}/>
+          </div>
         </div>
-        <div className="hero-color-fields" onBlurCapture={() => publish()}>
-          {channelsBySpace[colorSpace].map((channel) => <ColorField key={channel} aria-label={`${title}: ${channel}`} channel={channel} colorSpace={colorSpace}>
+        <div className="hero-color-fields">
+          {channelsBySpace[colorSpace].map((channel) => <ColorField key={channel} aria-label={`${title}: ${channel}`} channel={channel} colorSpace={colorSpace} onChange={(next) => {
+            if (!next) return
+            const parsed = next.toFormat('hsb')
+            updateDraft(parsed)
+            publish(colorText(parsed))
+          }}>
             <ColorField.Group><ColorField.Prefix>{channelLabels[channel]}</ColorField.Prefix><ColorField.Input /></ColorField.Group>
           </ColorField>)}
         </div>

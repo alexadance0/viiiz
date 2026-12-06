@@ -99,7 +99,7 @@ function ChartDataMappingContent({ table, numericColumns, config, onChange, onTo
   if (isMapChart(config.kind)) {
     const preset = mapPresetForKind(config.kind), matches = matchMapRows(table, config.xField, preset), { unmatched } = matches
     return <section className="chart-data-section">
-      <div><strong>Данные карты</strong><small>Одна строка — одна территория. Поддерживаются русские и английские названия и коды.</small></div>
+      <div className="chart-data-heading"><strong>Данные карты</strong><small>Одна строка — одна территория. Поддерживаются русские и английские названия и коды.</small></div>
       <label>{preset === 'russia' ? 'Регион' : preset === 'usa' ? 'Штат' : 'Страна'}<select value={config.xField} onChange={(event) => patch({ xField: event.target.value })}><SourceFieldOptions table={table} columns={table.columns}/></select></label>
       {select('Показатель для окраски', config.yField, (yField) => patch({ yField, yFields: [yField], seriesField: '' }))}
       <label>Повторяющиеся территории<select value={config.aggregation} onChange={(event) => patch({ aggregation: event.target.value as ChartConfig['aggregation'] })}><option value="none">Без агрегации</option><option value="sum">Сумма</option><option value="average">Среднее</option><option value="min">Минимум</option><option value="max">Максимум</option><option value="count">Количество строк</option></select></label>
@@ -115,7 +115,7 @@ function ChartDataMappingContent({ table, numericColumns, config, onChange, onTo
   }
 
   if (config.kind === 'sankey') return <section className="chart-data-section">
-    <div><strong>Потоки между категориями</strong><small>Одна строка — одна связь. Одинаковые связи суммируются. Нулевые потоки и строки без узлов пропускаются.</small></div>
+    <div className="chart-data-heading"><strong>Потоки между категориями</strong><small>Одна строка — одна связь. Одинаковые связи суммируются. Нулевые потоки и строки без узлов пропускаются.</small></div>
     <label>Направление потоков<select value={config.sankeyOrientation ?? 'horizontal'} onChange={(event) => patch({ sankeyOrientation: event.target.value === 'vertical' ? 'vertical' : 'horizontal' })}>
       <option value="horizontal">Слева направо</option><option value="vertical">Сверху вниз</option>
     </select></label>

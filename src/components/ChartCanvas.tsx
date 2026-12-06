@@ -423,8 +423,9 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
     const textClick = useRef<{ x: number; y: number; text: string; bounds?: CanvasTextTarget['bounds'] }>({ x: 0, y: 0, text: '' })
     const pendingTextTarget = useRef<Pick<CanvasTextTarget, 'category' | 'legend' | 'guide' | 'tick' | 'graphic'>>({})
     const openCanvasText = useRef<(section: ChartSettingsSection) => void>(() => {})
-    const callbackRef = useRef({ onSelect: onSelectProp, onSeriesSelect: onSeriesSelectProp, onSettingsFocus: onSettingsFocusProp, onClearSettingsFocus: onClearSettingsFocusProp, onAnnotationSelect: onAnnotationSelectProp, onDecorationChange: onDecorationChangeProp, onDecorationSelect: onDecorationSelectProp })
-    callbackRef.current = { onSelect: onSelectProp, onSeriesSelect: onSeriesSelectProp, onSettingsFocus: onSettingsFocusProp, onClearSettingsFocus: onClearSettingsFocusProp, onAnnotationSelect: onAnnotationSelectProp, onDecorationChange: onDecorationChangeProp, onDecorationSelect: onDecorationSelectProp }
+    const callbacks = { onSelect: onSelectProp, onSeriesSelect: onSeriesSelectProp, onSettingsFocus: onSettingsFocusProp, onClearSettingsFocus: onClearSettingsFocusProp, onAnnotationSelect: onAnnotationSelectProp, onDecorationChange: onDecorationChangeProp, onDecorationSelect: onDecorationSelectProp, onConfigChange }
+    const callbackRef = useRef(callbacks)
+    callbackRef.current = callbacks
     const { onSelect, onSeriesSelect, onSettingsFocus, onClearSettingsFocus, onAnnotationSelect, onDecorationChange, onDecorationSelect } = useMemo(() => ({
       onSelect: (...args: Parameters<NonNullable<Props['onSelect']>>) => callbackRef.current.onSelect?.(...args),
       onSeriesSelect: (...args: Parameters<NonNullable<Props['onSeriesSelect']>>) => callbackRef.current.onSeriesSelect?.(...args),
@@ -884,7 +885,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       const xAxisTitleStyle = isHorizontalBar(config) ? config.yAxisTitleText ?? config.axisTitleText : config.xAxisTitleText ?? config.axisTitleText
       const physicalXAxisTitle = resolvedScene.plot.kind === 'xy'
         ? resolvedScene.plot.xAxis.title?.text ?? config.xAxisTitle
-        : isHorizontalBar(config) ? config.yAxisTitle : config.xAxisTitle
+        : isHorizontalBar(config) ? resolvedScene.compatibilityConfig.yAxisTitle : resolvedScene.compatibilityConfig.xAxisTitle
       const showPhysicalXAxisTitle = isHorizontalBar(config) ? config.showYAxisTitle : config.showXAxisTitle
       const physicalXAxisTitleGap = isHorizontalBar(config) ? config.yAxisTitleGap : config.xAxisTitleGap
       const physicalXAxisOption = (Array.isArray(option.xAxis) ? option.xAxis[0] : option.xAxis) as { name?: string; nameGap?: number; axisLabel?: { margin?: number } } | undefined
@@ -986,13 +987,37 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         silent: annotation.locked, onclick: () => { if (!annotation.locked) onAnnotationSelect?.(annotation.id) },
         }
       })
+      const openCategoryLabel = (axis: 'x' | 'y', categoryKey: string, text: string) => {
+        const category = editableAxisLabels.current.get(`${axis}:${categoryKey}`)
+          ?? [...editableAxisLabels.current.values()].find((item) => item.sourceKey === categoryKey)
+        pendingTextTarget.current = { category: { axis, key: category?.sourceKey ?? categoryKey, text, editable: category?.editable ?? false } }
+        onSettingsFocus(`${axis}-axis-labels`)
+      }
       const chartLabels = existing.map((graphic) => {
         if (!graphic || typeof graphic !== 'object') return graphic
-        const item = graphic as { id?: string; style?: { text?: string } }
-        if (item.id === 'chart-value-axis-title' || item.id === 'chart-lane-axis-title' || item.id === 'chart-frequency-axis-title') return { ...item, silent: false, cursor: 'text', onclick: () => onSettingsFocus?.('y-axis-title') }
-        if (item.id === 'guide:size-scale') return { ...item, silent: false, cursor: 'text', onclick: () => { pendingTextTarget.current = { guide: 'size-scale' }; onSettingsFocus?.('legend') } }
-        if (item.id?.startsWith('heatmap-scale-label-') || item.id === 'heatmap-scale-missing-label') return { ...item, silent: false, cursor: 'text', onclick: () => { pendingTextTarget.current = { guide: 'color-scale', graphic: { id: item.id!, text: item.style?.text ?? textClick.current.text } }; onSettingsFocus?.('legend') } }
-        if (item.id?.startsWith('slope-scale:')) return { ...item, silent: false, cursor: 'text', onclick: () => { pendingTextTarget.current = { graphic: { id: item.id!, text: item.style?.text ?? textClick.current.text } }; onSettingsFocus?.('y-axis-labels') } }
+        const item = graphic as { id?: string; type?: string; style?: { text?: string }; info?: NativeSelectionHit['info'] }
+        const info = item.info
+        if (item.type === 'text' && info?.selectionTarget === 'category-label' && info.axis) {
+          return { ...item, silent: false, cursor: 'pointer', onclick: () => {
+            if (callbackRef.current.onConfigChange) openCategoryLabel(info.axis!, info.displayCategory, info.displayValue)
+          } }
+        }
+        const calendar = item.id?.match(/^calendar-category:(.+):label$/)
+        if (calendar && 'categoryAxis' in resolvedScene.plot) {
+          const axis = resolvedScene.plot.categoryAxis.orientation === 'vertical' ? 'y' : 'x'
+          return { ...item, silent: false, cursor: 'pointer', onclick: () => {
+            const key = calendar[1]
+            const text = item.style?.text ?? textClick.current.text
+            const category = editableAxisLabels.current.get(`${axis}:${key}`)
+            if (category) return openCategoryLabel(axis, key, text)
+            pendingTextTarget.current = { tick: { key, text } }
+            onSettingsFocus(`${axis}-axis-labels`)
+          } }
+        }
+        if (item.id === 'chart-value-axis-title' || item.id === 'chart-lane-axis-title' || item.id === 'chart-frequency-axis-title') return { ...item, silent: false, cursor: 'pointer', onclick: () => onSettingsFocus?.('y-axis-title') }
+        if (item.id === 'guide:size-scale') return { ...item, silent: false, cursor: 'pointer', onclick: () => { pendingTextTarget.current = { guide: 'size-scale' }; onSettingsFocus?.('legend') } }
+        if (item.id?.startsWith('heatmap-scale-label-') || item.id === 'heatmap-scale-missing-label') return { ...item, silent: false, cursor: 'pointer', onclick: () => { pendingTextTarget.current = { guide: 'color-scale', graphic: { id: item.id!, text: item.style?.text ?? textClick.current.text } }; onSettingsFocus?.('legend') } }
+        if (item.id?.startsWith('slope-scale:')) return { ...item, silent: false, cursor: 'pointer', onclick: () => { pendingTextTarget.current = { graphic: { id: item.id!, text: item.style?.text ?? textClick.current.text } }; onSettingsFocus?.('y-axis-labels') } }
         if (item.id?.startsWith('direct-guide-text:')) return { ...item, cursor: 'pointer', onclick: () => onSettingsFocus?.('legend') }
         if (item.id?.startsWith('dual-axis-legend-heading:')) return { ...item, cursor: 'pointer', onclick: () => onSettingsFocus?.('legend') }
         if (item.id?.startsWith('chart-y-axis-title:')) { const section = item.id.endsWith(':1') ? 'right-y-axis-title' : 'y-axis-title'; return { ...item, silent: false, cursor: 'pointer', style: { ...item.style, borderWidth: 0, borderRadius: 0, backgroundColor: 'transparent', padding: 0 }, onclick: () => onSettingsFocus?.(section) } }
@@ -1186,7 +1211,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
           if (plotKind === 'treemap') return
           if (point.selectionTarget === 'category-label') {
             const section = `${point.axis ?? 'y'}-axis-labels` as ChartSettingsSection
-            if (onConfigChange) { pendingTextTarget.current = { category: { axis: point.axis ?? 'y', key: point.displayCategory, text: point.displayValue, editable: [...editableAxisLabels.current.values()].find((item) => item.sourceKey === point.displayCategory)?.editable ?? false } }; onSettingsFocus?.(section); return }
+            if (callbackRef.current.onConfigChange) { openCategoryLabel(point.axis ?? 'y', point.displayCategory, point.displayValue); return }
             if (point.selectionMode === 'axis-label' && selectionRef.current.selectedSettingsSection !== section) { onSettingsFocus?.(section); return }
             onClearSettingsFocus?.()
             onSelect?.({ key: point.elementKey, seriesName: '', category: point.displayCategory, value: point.displayValue, target: 'category-label', axis: point.axis })
@@ -1752,7 +1777,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
           aria-busy={renderLifecycle.status !== 'settled'}
           style={{ width: canvasResizePreview?.width ?? canvasWidth, height: canvasResizePreview?.height ?? canvasHeight, transform: canvasResizePreview ? `scale(${canvasResizePreview.scale})` : canvasTransform, ...(canvasResizePreview ? { position: 'fixed', left: canvasResizePreview.left, top: canvasResizePreview.top, transformOrigin: 'top left' } : {}), '--canvas-ui-ink': canvasUiInk, '--canvas-ui-paper': config.canvasBackground ?? '#ffffff' } as React.CSSProperties}
         >
-          <div className="chart-canvas" ref={container} style={{ width: canvasWidth, height: canvasHeight }}/>
+          <div className="chart-canvas" data-editable-labels={onConfigChange ? 'true' : undefined} ref={container} style={{ width: canvasWidth, height: canvasHeight }}/>
           {insetSource && insetScene && insetInstance && insetOption && <LineInsetOverlay width={canvasWidth} height={canvasHeight} scene={insetScene} instance={insetInstance}
             option={insetOption} config={normalizedConfig} source={insetSource} ink={canvasUiInk} selected={insetEditor?.selected && !insetEditor.picking}
             onSelect={insetEditor && !insetEditor.picking ? insetEditor.onSelect : undefined}

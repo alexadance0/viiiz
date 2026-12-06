@@ -1,0 +1,51 @@
+.editor-menu{position:relative}
+.export-actions .editor-menu>summary{list-style:none;cursor:pointer;font:var(--settings-action-font)}
+.editor-menu>summary::-webkit-details-marker{display:none}
+.editor-menu-panel{
+  position:absolute;
+  z-index:40;
+  inset:calc(100% + 8px) 0 auto auto;
+  width:280px;
+  box-sizing:border-box;
+  border:1px solid var(--ink);
+  background:var(--paper);
+  color:var(--ink);
+}
+.project-menu-panel{padding:7px}
+.project-menu-panel>button{
+  display:block;
+  width:100%;
+  min-height:36px;
+  padding:7px 9px;
+  border:0;
+  background:transparent;
+  color:var(--ink);
+  text-align:left;
+  font:var(--settings-action-font);
+  cursor:pointer;
+}
+.project-menu-panel>button:hover:not(:disabled){background:var(--surface-subtle)}
+.project-menu-panel>button:disabled{opacity:.45;cursor:not-allowed}
+.project-menu-info{
+  display:grid;
+  gap:var(--settings-field-gap);
+  margin-top:var(--settings-field-gap);
+  padding:var(--settings-control-gap) 9px var(--settings-field-gap);
+  border-top:1px solid var(--line);
+}
+.project-menu-info p{margin:0;font:var(--settings-subheading-font)}
+.project-menu-info small,.export-copy-status{color:var(--chart-axis);font:var(--settings-help-font)}
+.project-menu-info p:empty,.export-copy-status:empty{display:none}
+.editor-menu :is(summary,button):focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+
+.export-menu-panel{display:grid;gap:var(--settings-control-gap);padding:14px}
+.export-menu-panel label{display:grid;min-width:0}
+.export-menu-panel>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--settings-field-gap)}
+.export-menu-panel .button{min-height:36px}
+.export-menu-panel .export-copy{display:flex;justify-content:center;align-items:center;gap:var(--settings-field-gap)}
+.export-copy svg{flex:none}
+
+@media(max-width:600px){
+  .editor-menu-panel{position:fixed;inset:64px 14px auto;width:auto}
+  .editor-menu-panel button{min-height:40px}
+}

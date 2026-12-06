@@ -1,4 +1,79 @@
 import { expect, test } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+
+test('direct label leaders survive repainting the hovered line and match the export', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/src/main.tsx', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
+  await page.goto('/editor')
+  await page.evaluate(async () => {
+    await import('/src/index.css')
+    await import('/src/App.css')
+    const { renderConfig } = await import('/src/test-fixtures/chartAudit.browser.tsx')
+    renderConfig('line', {
+      xField: 'Год', yField: 'Первый', yFields: ['Первый', 'Второй', 'Третий'],
+      showDirectLabels: true, showLegend: false, showValues: false, directLabelLineWidth: 4.5,
+    }, { name: 'Close endpoints', columns: ['Год', 'Первый', 'Второй', 'Третий'], rows: [
+      { Год: 2021, Первый: 5, Второй: 0, Третий: 20 },
+      { Год: 2022, Первый: 10, Второй: 0, Третий: 22 },
+      { Год: 2023, Первый: 20, Второй: 0, Третий: 20 },
+      { Год: 2024, Первый: 15, Второй: 15.1, Третий: 15.2 },
+    ] })
+  })
+  const canvas = page.locator('#chart-audit-host .chart-canvas-shell')
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  const leaders = canvas.locator('svg path[stroke-width="4.5"], svg polyline[stroke-width="4.5"]')
+  await expect(leaders).not.toHaveCount(0)
+  const expected = await leaders.count()
+  const point = await canvas.locator('svg').evaluate((svg) => {
+    const path = [...svg.querySelectorAll('path')].find((item) => Number(item.getAttribute('stroke-width')) === 3 && item.getTotalLength() > 100)!
+    const point = path.getPointAtLength(path.getTotalLength() / 2).matrixTransform(path.getScreenCTM()!)
+    return { x: point.x, y: point.y }
+  })
+  const revision = await canvas.getAttribute('data-render-revision')
+  await page.mouse.move(point.x, point.y)
+  await expect(canvas).not.toHaveAttribute('data-render-revision', revision!)
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  await expect(leaders).toHaveCount(expected)
+  const download = page.waitForEvent('download')
+  await page.evaluate(async () => (await import('/src/test-fixtures/chartAudit.browser.tsx')).exportSvg())
+  const svg = await readFile(await (await download).path()!, 'utf8')
+  const exportedCount = await page.evaluate((source) => new DOMParser().parseFromString(source, 'image/svg+xml').querySelectorAll('path[stroke-width="4.5"], polyline[stroke-width="4.5"]').length, svg)
+  expect(exportedCount).toBe(expected)
+})
+
+test('bubble size legend draws in front of grid lines and bubbles on canvas and export', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.route('**/src/main.tsx', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }))
+  await page.goto('/editor')
+  await page.evaluate(async () => {
+    await import('/src/index.css')
+    await import('/src/App.css')
+    const { renderConfig } = await import('/src/test-fixtures/chartAudit.browser.tsx')
+    renderConfig('bubble', {
+      xField: 'Год', yField: 'Значение', yFields: ['Значение'], scatterSizeField: 'Размер',
+      scatterSizeLegend: true, scatterSizeLegendTitle: 'Легенда размеров',
+      showHorizontalGrid: true, showVerticalGrid: true, gridColor: '#55515e', palette: ['#db5a5a'],
+    }, { name: 'Bubble legend', columns: ['Год', 'Значение', 'Размер'], rows: [
+      { Год: 2020, Значение: 4, Размер: 100 }, { Год: 2021, Значение: 3, Размер: 10 },
+    ] })
+  })
+  const canvas = page.locator('#chart-audit-host .chart-canvas-shell')
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  const precedingPlotLayers = (svg: Element) => {
+    const title = [...svg.querySelectorAll('text')].find((label) => label.textContent === 'Легенда размеров')!
+    return ['path[stroke="#55515e"]', 'path[fill="#db5a5a"]'].map((selector) => {
+      const shape = svg.querySelector(selector)!
+      return Boolean(shape.compareDocumentPosition(title) & Node.DOCUMENT_POSITION_FOLLOWING)
+    })
+  }
+  expect(await canvas.locator('.chart-canvas svg').evaluate(precedingPlotLayers)).toEqual([true, true])
+  const download = page.waitForEvent('download')
+  await page.evaluate(async () => (await import('/src/test-fixtures/chartAudit.browser.tsx')).exportSvg())
+  const svg = await readFile(await (await download).path()!, 'utf8')
+  const parsed = await page.evaluateHandle((source) => new DOMParser().parseFromString(source, 'image/svg+xml').documentElement, svg)
+  expect(await parsed.evaluate(precedingPlotLayers)).toEqual([true, true])
+  await parsed.dispose()
+})
 
 test('axis tooltip shows series values over an annotation area', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' })

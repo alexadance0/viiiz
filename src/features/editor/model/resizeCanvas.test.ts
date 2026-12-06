@@ -14,7 +14,10 @@ it('adds pixels to the canvas without scaling its surrounding text and limits th
 })
 it('lets the canvas grow around wrapped headings while preserving the requested plot height', () => {
   const measure = (size: { width: number; height: number }) => ({ width: size.width - 200, height: size.height - 200 - (size.width < 700 ? 60 : 0) })
-  expect(resizeCanvas({ width: 1000, height: 600 }, { width: 800, height: 400 }, { width: -500, height: 0 }, measure)).toEqual({ width: 500, height: 660 })
+  const size = { width: 1000, height: 600 }
+  const reflow = { axis: 'width' as const, measurePlot: measure, initialPlot: measure(size) }
+  expect(resizeCanvas(size, { width: 720, height: 350 }, { width: -500, height: 0 }, reflow)).toEqual({ width: 500, height: 660 })
+  expect(resizeCanvas(size, { width: 720, height: 350 }, { width: 100, height: 0 }, reflow)).toEqual({ width: 1100, height: 600 })
 })
 it('applies the start color even when a saved first column had an individual color', () => {
   const table = { name: 'waterfall', columns: ['x', 'value'], rows: [{ x: 'A', value: 100 }, { x: 'B', value: -20 }] }

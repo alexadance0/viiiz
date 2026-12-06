@@ -1,3 +1,4 @@
+import { barSeriesGap } from '../../../core/chartLabels'
 import type { ChartConfig, DataTable } from '../../../core/types'
 import { isMapChart, isTileMapChart, mapPresetForKind } from '../../../features/chart-types/map/catalog'
 import { isScatterChart, isPointComparisonChart, isAreaChart, isDistributionChart, isHorizontalChart, isMarimekkoChart, isAbsoluteMarimekko, isNormalizedStackedChart, isStackedChart } from '../../../core/chartKinds'
@@ -27,7 +28,7 @@ export function chartSpecFromLegacy(config: ChartConfig): ChartSpec {
   if (config.kind === 'moving-average-line' || config.kind === 'moving-average-scatter') return { family: 'smoothing', kind: config.kind, variant: config.kind }
   if (config.kind === 'bump') return { family: 'line', kind: config.kind, variant: config.kind, missing: config.missingMode, rankMode: config.bumpMode ?? 'value', rankDirection: config.bumpRankDirection ?? 'desc' }
   if (config.kind.includes('line')) return { family: 'line', kind: config.kind, variant: config.kind, missing: config.missingMode }
-  if (config.kind.includes('bar')) return { family: 'bar', kind: config.kind, orientation: isHorizontalChart(config.kind) || config.barOrientation === 'horizontal' ? 'horizontal' : 'vertical', stacking: isNormalizedStackedChart(config.kind) ? 'normalized' : isStackedChart(config.kind) ? 'stacked' : 'none', width: config.barWidth ?? 68, seriesGap: config.barSeriesGap ?? 30 }
+  if (config.kind.includes('bar')) return { family: 'bar', kind: config.kind, orientation: isHorizontalChart(config.kind) || config.barOrientation === 'horizontal' ? 'horizontal' : 'vertical', stacking: isNormalizedStackedChart(config.kind) ? 'normalized' : isStackedChart(config.kind) ? 'stacked' : 'none', width: config.barWidth ?? 68, seriesGap: barSeriesGap(config.barSeriesGap) }
   return { family: 'custom', kind: config.kind }
 }
 

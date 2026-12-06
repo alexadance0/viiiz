@@ -20,15 +20,17 @@ export function ProjectActions({ canSave, busy, status, onSave, onOpen, onLibrar
       event.target.value = ''
       if (file) onOpen(file)
     }}/>
-    <details ref={menu} name="editor-header-action" className="project-menu">
+    <details ref={menu} name="editor-header-action" className="project-menu editor-menu">
       <summary className="button">Проект</summary>
-      <div className="project-menu-panel">
+      <div className="editor-menu-panel project-menu-panel">
         <button type="button" disabled={busy} onClick={() => { menu.current!.open = false; menu.current?.querySelector('summary')?.focus(); onLibrary() }}>Мои проекты</button>
         <button type="button" disabled={busy} onClick={() => { menu.current!.open = false; onNew() }}>Новый проект</button>
         <button type="button" disabled={busy} onClick={() => { menu.current!.open = false; input.current?.click() }}>Открыть проект…</button>
         <button type="button" disabled={!canSave || busy} onClick={() => { menu.current!.open = false; onSave() }}>Скачать проект</button>
-        <p role="status" aria-live="polite">{canSave ? status : 'Добавьте данные, чтобы сохранить проект.'}</p>
-        <small>Автосохранение — в этом браузере. Скачайте проект, чтобы перенести его на другое устройство.</small>
+        <div className="project-menu-info">
+          <p role="status" aria-live="polite">{canSave ? status : 'Добавьте данные, чтобы сохранить проект.'}</p>
+          <small>Автосохранение — в этом браузере. Скачайте проект, чтобы перенести его на другое устройство.</small>
+        </div>
       </div>
     </details>
   </>

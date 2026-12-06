@@ -1,7 +1,7 @@
-import russia from './data/russia.json'
-import usa from './data/usa.json'
-import europe from './data/europe.json'
-import world from './data/world.json'
+import russia from './data/russia.json' with { type: 'json' }
+import usa from './data/usa.json' with { type: 'json' }
+import europe from './data/europe.json' with { type: 'json' }
+import world from './data/world.json' with { type: 'json' }
 import { isTileMapChart, matchMapRows, mapPresetForKind, mapRegions } from './catalog'
 import { tileGeometry, tileGrid } from './tiles'
 import type { ChartConfig, DataTable } from '../../../core/types'

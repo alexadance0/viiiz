@@ -10,6 +10,21 @@ import { clipDateSpline } from './clipDateSpline'
 import { niceNumericScale } from '../../../core/chartScale'
 import { splineValueDomain } from '../../chart-types/line/splineScale'
 
+it.each(['top', 'bottom'] as const)('keeps the %s legend full-width with a docked date zoom', (legendPosition) => {
+  const dates = [1, 2, 3].map((month) => new Date(2025, month, 1))
+  const table: DataTable = { name: 'zoom', columns: ['period', 'first', 'second'], rows: dates.map((period, index) => ({ period, first: 20 + index, second: 4 + index })) }
+  const config = { ...lineAreaFixtures[0].config, kind: 'line' as const, xField: 'period', yField: 'first', yFields: ['first', 'second'], showLegend: true, showDirectLabels: false, legendPosition }
+  const resolve = (settings: ChartConfig) => resolveNativeScene(getChartPlugin('line').compile(table, settings)).geometry
+  const regular = resolve(config)
+  const docked = resolve({ ...config, lineInset: {
+    xField: 'period', from: +dates[0], to: +dates[1], placement: 'right', rightWidthPercent: 50,
+    frame: { x: .5, y: .2, width: .4, height: .6 },
+  } })
+  expect(docked.reservations['line-inset:right']?.width).toBeGreaterThan(0)
+  expect(docked.plot.width).toBeLessThan(regular.plot.width)
+  expect(docked.reservations['guide:legend']).toEqual(regular.reservations['guide:legend'])
+})
+
 it('settles the automatic spline scale for varied ranges and chart shapes', () => {
   let seed = 17
   const random = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647 }

@@ -98,7 +98,7 @@ function sizeGuideGraphics(scene: ResolvedXYScene) {
   const { bounds, padding, markerX, labelX, baseline, title, rows } = scene.sizeGuideLayout
   const text = graphicTextStyle(guide.style)
   const { shape, stroke, strokeWidth } = guide.marker
-  return [{ id: `guide:${guide.id}`, type: 'group', x: bounds.x, y: bounds.y, silent: true, z: 100, children: [
+  const children = [
     { id: 'size-scale-title', type: 'text', x: padding, y: padding, style: { text: title, ...text, fontWeight: Math.max(600, text.fontWeight), align: 'left', verticalAlign: 'top' } },
     ...rows.flatMap((row, index) => {
       const radius = row.diameter / 2
@@ -114,7 +114,9 @@ function sizeGuideGraphics(scene: ResolvedXYScene) {
         { id: row.id, type: 'text', x: labelX, y: row.labelY, style: { text: row.text, ...text, align: 'left', verticalAlign: 'middle' } },
       ]
     }),
-  ] }]
+  ]
+  // ECharts assigns the drawing layer to individual elements, rather than inheriting it from the group.
+  return [{ id: `guide:${guide.id}`, type: 'group', x: bounds.x, y: bounds.y, silent: true, children: children.map((item) => ({ ...item, z: 2000 })) }]
 }
 
 function affixSeries(scene: ResolvedXYScene) {

@@ -9,9 +9,31 @@ import { compileNativeDistributionScene } from '../features/chart-types/distribu
 import { resolveNativeDistributionScene } from '../features/chart-types/distribution/layout'
 import { createDefaultChartConfig } from '../entities/chart/model/defaultChartConfig'
 import { renderScene } from '../features/chart-renderer/echarts/renderScene'
+import { createDataSource } from './dataSources'
 
 const style = (size: number): ChartTextStyle => ({ fontFamily: 'Arial', size, color: '#000000', weight: 400, italic: false, lineHeight: 120, align: 'left' })
 const table: DataTable = { name: 'test', columns: ['month', 'value'], rows: [{ month: 'Янв', value: 10 }, { month: 'Фев', value: 20 }] }
+
+it('uses measure names on dual axis titles and distribution lanes while keeping source identities', () => {
+  const extra = createDataSource({ name: 'Другой лист', columns: ['month', 'HDI'], rows: [
+    { month: 'Янв', HDI: .8 }, { month: 'Фев', HDI: .9 },
+  ] }, { month: 'text', HDI: 'number' }, table, 'extra')
+  const alias = extra.fields.HDI
+  const sources = { ...table, sources: [extra] }
+  const config = { ...createDefaultChartConfig(), xField: 'month', yField: 'value', yFields: ['value', alias], sourceMappings: { extra: { xField: 'month' } }, showYAxisTitle: true }
+  const dual = getChartPlugin('dual-axis').compile(sources, { ...config, kind: 'dual-axis', dualAxis: {
+    left: { type: 'bar', stacking: 'none', interpolation: 'linear', axis: { yAxisTitle: 'Заданный заголовок' } },
+    right: { type: 'line', stacking: 'none', interpolation: 'linear', axis: { yAxisTitle: alias } },
+    gridSide: 'left', tickAlignment: 'independent', matchColors: false, legendSideLabels: true,
+  } })
+  expect(dual.plot.kind).toBe('dual-axis')
+  if (dual.plot.kind !== 'dual-axis') return
+  expect(dual.plot.layers.map((layer) => layer.plot.valueAxis.title?.text)).toEqual(['Заданный заголовок', 'HDI'])
+  const distribution = getChartPlugin('boxplot').compile(sources, { ...config, kind: 'boxplot' })
+  expect(distribution.plot.kind).toBe('distribution')
+  if (distribution.plot.kind !== 'distribution') return
+  expect(distribution.plot.lanes).toContainEqual(expect.objectContaining({ sourceKey: alias, label: 'HDI' }))
+})
 const base = (kind: ChartConfig['kind']): ChartConfig => ({
   kind, xField: 'month', yField: 'value', yFields: ['value'], seriesField: '', aggregation: 'none', valueMode: 'absolute', missingMode: 'gap',
   title: '', subtitle: '', note: '', source: '', titleText: style(20), subtitleText: style(14), axisTitleText: style(12), axisLabelText: style(11), legendText: style(11), valueText: style(11), noteText: style(10), sourceText: style(9),

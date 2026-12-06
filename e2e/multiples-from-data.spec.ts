@@ -24,6 +24,11 @@ test('creates editable grids by measure, group and two matrix dimensions', async
   await expect(open).toHaveCount(0)
   await composition.getByRole('button', { name: 'Сетка графиков', exact: true }).click()
   await open.click()
+  const chartType = dialog.getByRole('combobox', { name: 'Тип графиков', exact: true })
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveCSS('font-size', '18px')
+  await expect(chartType).toHaveCSS('height', '36px')
+  await expect(chartType).toHaveCSS('font-weight', '400')
+  await expect(chartType.locator('..')).toHaveCSS('row-gap', '7px')
   const desktop = page.viewportSize()!
   await page.setViewportSize({ width: 390, height: 660 })
   expect(await dialog.evaluate((element) => element.scrollWidth)).toBeLessThanOrEqual(390)

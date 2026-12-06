@@ -12,10 +12,10 @@ it('renders individual category typography with inherited styling for neighbouri
   const value = coordinate.slice(2)
   const target: CanvasTextTarget = { section: 'x-axis-labels', x: 0, y: 0, category: { axis: 'x', key: label.sourceKey, text: label.displayText } }
   const appearance = canvasTextStyle(config, target)
-  const next = appearance.update({ ...appearance.style, weight: 700 })
-  const option = renderScene(getChartPlugin('bar').compile(table, next)) as { xAxis: { axisLabel: { formatter(value: string, index: number): string; rich: Record<string, { fontWeight: number }> } } }
+  const next = appearance.update({ ...appearance.style, weight: 700, color: '#36a476' })
+  const option = renderScene(getChartPlugin('bar').compile(table, next)) as { xAxis: { axisLabel: { formatter(value: string, index: number): string; rich: Record<string, { fontWeight: number; color: string }> } } }
   expect(option.xAxis.axisLabel.formatter(value, 0)).toContain('{canvasText0|')
-  expect(option.xAxis.axisLabel.rich.canvasText0.fontWeight).toBe(700)
+  expect(option.xAxis.axisLabel.rich.canvasText0).toMatchObject({ fontWeight: 700, color: '#36a476' })
   expect(option.xAxis.axisLabel.formatter('1:Категория 2', 1)).not.toContain('{canvasText')
 })
 

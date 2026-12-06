@@ -1,12 +1,23 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { chartElementColor, chartValueLabelSelections, getChartPlugin } from '../../../core/chartRegistry'
+import { barSeriesGeometry } from '../../../core/chartLabels'
 import { barFixtures } from '../../../test-fixtures/charts/bar'
 import { resolveNativeBarScene } from '../../chart-types/bar/layout'
 import { NATIVE_BAR_KINDS } from '../../chart-types/bar/compiler'
 import { renderScene } from './renderScene'
 
 describe('native ECharts bar adapter', () => {
+  it('treats a negative group gap from an older project as zero', () => {
+    const source = barFixtures[0]
+    const config = { ...source.config, barSeriesGap: -20 }
+    const option = getChartPlugin('bar').buildOption(source.table, config) as { series: Array<{ barGap?: string }> }
+    expect(option.series[0].barGap).toBe('0%')
+    const first = barSeriesGeometry(100, config, 2, 0, false)
+    const second = barSeriesGeometry(100, config, 2, 1, false)
+    expect(second.offset - first.offset).toBe(first.width)
+  })
+
   it('draws an edge label with units once instead of leaving a second bare number underneath', () => {
     const source = barFixtures[0]
     const option = getChartPlugin('bar').buildOption(source.table, { ...source.config, numberSuffix: ' mm', yAxisAffixScope: 'last' }) as { yAxis: { max: number; axisLabel: { formatter(value: number): string } }; series: Array<{ name: string }> }

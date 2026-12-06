@@ -160,16 +160,11 @@ export function MultiplesControls({ config, table, selected, onChange, onSelect,
       <LayoutMatrix columns={grid.columns} rows={grid.rows} onChange={resize}/>
       <div className="multiples-dimensions"><label>Колонки<NumberInput min={1} max={maxColumns} value={grid.columns} onValueChange={(columns) => resize(columns, grid.rows)}/></label><label>Ряды<NumberInput min={1} max={maxRows} value={grid.rows} onValueChange={(rows) => resize(grid.columns, rows)}/></label>{scope === 'layout' && <label><SettingLabel clip="multiples-gap" text="Меняет расстояние между ячейками. Поля внутри каждого графика задаются отдельно.">Интервал, px</SettingLabel><NumberInput aria-label="Интервал, px" min={0} max={80} value={grid.gap} onValueChange={(gap) => patch({ gap: Math.max(0, Math.min(80, gap)) })}/></label>}</div>
       {scope === 'layout' && <><h3 className="multiples-alignment-heading">Выравнивание и отступы</h3><SettingsCheckbox ariaLabel="Поля внутри отдельных графиков" isSelected={grid.usePanelMargins ?? false} onChange={(usePanelMargins) => patch({ usePanelMargins })}><SettingLabel clip="multiples-margins" text="Учитывает поля каждого графика внутри его ячейки. Интервал между ячейками задаётся отдельно.">Поля внутри отдельных графиков</SettingLabel></SettingsCheckbox>
-      <div className="settings-field-stack">
         <SettingsCheckbox ariaLabel="Выровнять области построения" isSelected={grid.alignPlots ?? false} onChange={(alignPlots) => patch({ alignPlots })}><SettingLabel clip="multiples-align" text="Совмещает границы областей данных в одном ряду или колонке, даже если заголовки и подписи занимают разное место.">Выровнять области построения</SettingLabel></SettingsCheckbox>
-        {grid.alignPlots && <small>Границы областей построения совпадают внутри каждого ряда и колонки.</small>}
-      </div>
-      <div className="settings-field-stack">
         <SettingsCheckbox ariaLabel="Сопоставимые элементы графиков" isSelected={grid.equalCategorySpacing ?? false} onChange={(equalCategorySpacing) => patch({ equalCategorySpacing, ...(equalCategorySpacing && automaticRowHeights ? { rowWeights: undefined } : {}) })}>
           <SettingLabel clip={hasWaffles ? "multiples-waffles" : "multiples-spacing"} text="Уравнивает толщину горизонтальных полос и интервалы между ними. У вафельных диаграмм уравнивает размер квадратов и промежутки.">Сопоставимые элементы графиков</SettingLabel>
         </SettingsCheckbox>
-        {grid.equalCategorySpacing && <small>У горизонтальных графиков высота ряда зависит от числа категорий. У вафель размер квадратов общий, а верхний край выравнивается в каждом ряду.</small>}
-      </div></>}
+      </>}
       {scope === 'layout' && <div className="multiples-proportions"><h4><SettingLabel clip="multiples-proportions" text="Перетаскивайте разделитель, чтобы дать больше места соседней колонке или ряду. Общий размер холста сохраняется.">Пропорции колонок и рядов</SettingLabel></h4>{(grid.columnWeights || grid.rowWeights) && <button type="button" className="reset-element" onClick={() => patch({ columnWeights: undefined, rowWeights: undefined, ...(automaticRowHeights ? { equalCategorySpacing: false } : {}) })}>Сбросить пропорции</button>}</div>}
     </div></section>}
     {scope === 'layout' && grid.trackHeadings && <details className="settings-group multiples-layout">

@@ -43,6 +43,7 @@ export function canvasLegendTarget(scene: ResolvedScene, item: CategoricalLegend
 }
 
 const echartsStyle = (style: Partial<ChartTextStyle>, base?: ChartTextStyle) => ({
+  ...(style.color != null ? { color: style.color } : {}),
   ...(style.fontFamily != null ? { fontFamily: style.fontFamily } : {}),
   ...(style.size != null ? { fontSize: style.size } : {}),
   ...(style.color != null ? { color: style.color } : {}),
@@ -88,7 +89,7 @@ export function applyCanvasTextOverrides(option: Record<string, unknown>, scene:
         const text = typeof formatter === 'function' ? formatter(value, tick) : typeof formatter === 'string' ? formatter.replaceAll('{value}', String(value)) : String(value)
         const target = targetForAxis(axis, value, text, axis === 'y' && index === 1)
         const key = canvasTextKey(target)!, override = overrides[key]
-        if (!override) return text
+        if (!override || !text) return text
         const content = canvasTextCanEdit(target) ? override.text ?? text : text
         if (!override.style || !Object.keys(override.style).length) return content
         const name = styles.get(key)
@@ -144,7 +145,8 @@ export function applyCanvasTextOverrides(option: Record<string, unknown>, scene:
     const render = item.renderItem
     item.renderItem = (...args) => {
       const graphic = render(...args), api = args[1] as { value(index: number): string | number }
-      patchGraphic(graphic, targetForAxis(axis, api.value(axis === 'x' ? 0 : 1), '', axis === 'y' && item.yAxisIndex === 1))
+      const section = axis === 'y' && item.yAxisIndex === 1 ? 'right-y-axis-labels' : `${axis}-axis-labels` as const
+      patchGraphic(graphic, { section, x: 0, y: 0, tick: { key: String(api.value(axis === 'x' ? 0 : 1)), text: '' } })
       return graphic
     }
   })
