@@ -312,9 +312,6 @@ function createDefaultChartConfig() {
   };
 }
 
-// src/mcp/chart.ts
-import { z as z3 } from "zod";
-
 // src/core/timeFrequency.ts
 var LABELS = {
   daily: "\u0414\u043D\u0435\u0432\u043D\u044B\u0435",
@@ -1209,6 +1206,7 @@ var configSchema = z2.lazy(() => z2.looseObject({
   }).optional(),
   multiples: z2.looseObject({ columns: number.int().min(1).max(16), rows: number.int().min(1).max(16), gap: number.min(0), columnWeights: z2.array(number.positive().max(1e6)).max(256).optional(), rowWeights: z2.array(number.positive().max(1e6)).max(256).optional(), trackHeadings: z2.object({ rows: strings.max(16), columns: strings.max(16), hidden: z2.boolean().optional() }).optional(), panels: z2.array(z2.object({ id: text2, config: configSchema, matrixCell: z2.object({ index: number.int().min(0).max(255), title: text2 }).optional() }).nullable()).max(256), usePanelMargins: z2.boolean().optional(), alignPlots: z2.boolean().optional(), sharedScaleLabels: z2.enum(["all", "left", "bottom", "outer"]).optional(), sharedLegend: z2.boolean().optional(), sharedHeatmapAppearance: z2.object({ ...colorScaleSizeSchema, heatmapScaleMode: z2.enum(["sequential", "diverging", "logarithmic"]).optional(), heatmapScaleMin: number.nullable().optional(), heatmapScaleMax: number.nullable().optional(), heatmapMidpoint: number.optional(), heatmapLowColor: text2.optional(), heatmapMidColor: text2.optional(), heatmapHighColor: text2.optional(), heatmapMissingColor: text2.optional(), heatmapMissingLabel: text2.optional() }).optional(), sharedLegendPosition: z2.enum(["top", "bottom", "left", "right"]).optional(), sharedLegendMarker: z2.enum(["auto", "circle", "square", "line", "diamond", "triangle"]).optional(), sharedLegendColorByCategory: z2.boolean().optional(), sharedLegendItemOverrides: record(z2.object({ label: text2.optional(), visible: z2.boolean().optional() })).optional(), sharedValueScale: z2.boolean().optional(), sharedXScale: z2.boolean().optional(), valueAxisLabelsAboveGrid: z2.boolean().optional(), sharedCategoryLabels: z2.boolean().optional(), equalCategorySpacing: z2.boolean().optional() }).optional()
 }));
+var chartConfigSettingKeys = Object.keys(configSchema.unwrap().shape);
 var projectSchema = z2.object({
   format: z2.literal("viiiz-project"),
   version: z2.literal(1),
@@ -1320,6 +1318,7 @@ function serializeProject(project) {
 }
 
 // src/mcp/chart.ts
+import { z as z3 } from "zod";
 var chartInput = {
   title: z3.string().trim().min(1).max(120).describe("Chart title and project name"),
   kind: z3.enum(["bar", "horizontal-bar", "line", "area", "scatter"]).describe("Chart type"),
@@ -1353,7 +1352,7 @@ function createChartFile(input) {
   const selection = { xField: input.xLabel, yFields: labels, seriesField: "" };
   const defaults2 = createDefaultChartConfig();
   const protectedKeys = /* @__PURE__ */ new Set(["kind", "xField", "yField", "yFields", "seriesField", "preferredDataSelection", "title", "source"]);
-  for (const key of Object.keys(input.settings ?? {})) if (!Object.hasOwn(defaults2, key) || protectedKeys.has(key)) throw new Error(`Unsupported or protected chart setting: ${key}`);
+  for (const key of Object.keys(input.settings ?? {})) if (!chartConfigSettingKeys.includes(key) || protectedKeys.has(key)) throw new Error(`Unsupported or protected chart setting: ${key}`);
   const colors = input.colors ?? (labels.length > 1 ? ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#7A5A00", "#332288", "#44AA99", "#AA4499"] : void 0);
   const project = {
     format: "viiiz-project",
@@ -1387,7 +1386,8 @@ function createChartFile(input) {
 // src/mcp/server.ts
 function createServer() {
   const server = new McpServer({ name: "viiiz", version: "1.0.0" });
-  server.registerTool("get_chart_settings", { title: "List chart settings", description: "List editor settings and their default values for use in create_chart settings. Data bindings, chart type, title and source use their dedicated parameters.", inputSchema: {} }, async () => ({ content: [{ type: "text", text: JSON.stringify(Object.fromEntries(Object.entries(createDefaultChartConfig()).filter(([key]) => !["kind", "xField", "yField", "yFields", "seriesField", "preferredDataSelection", "title", "source"].includes(key)))) }] }));
+  const defaults2 = createDefaultChartConfig();
+  server.registerTool("get_chart_settings", { title: "List chart settings", description: "List editor settings and their default values for use in create_chart settings. Data bindings, chart type, title and source use their dedicated parameters.", inputSchema: {} }, async () => ({ content: [{ type: "text", text: JSON.stringify(Object.fromEntries(chartConfigSettingKeys.filter((key) => !["kind", "xField", "yField", "yFields", "seriesField", "preferredDataSelection", "title", "source"].includes(key)).map((key) => [key, Object.hasOwn(defaults2, key) ? defaults2[key] ?? null : null]))) }] }));
   server.registerTool("create_chart", {
     title: "Create a \u0412\u0438\u0438\u0438\u0437 chart",
     description: "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and a short source. Set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Return this tool call\u2019s embedded resource as the named .viiiz file. Do not reuse files from earlier calls. The actual chart appears in the \u0412\u0438\u0438\u0438\u0437 editor.",

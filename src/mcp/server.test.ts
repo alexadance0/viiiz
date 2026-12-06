@@ -70,10 +70,10 @@ describe('MCP chart creation', () => {
     expect(result.isError).toBe(true)
   })
   it('applies validated editor settings and rejects invalid settings', async () => {
-    const args = { title: 'Настройки', kind: 'line', xLabel: 'Год', yLabel: 'Значение', xFormat: 'year', ySuffix: '%', settings: { showLegend: false, gridColor: '#123456' }, rows: [{ x: 2020, y: 10 }, { x: 2021, y: 20 }] }
+    const args = { title: 'Настройки', kind: 'line', xLabel: 'Год', yLabel: 'Значение', xFormat: 'year', ySuffix: '%', settings: { showLegend: false, gridColor: '#123456', lineColorDistribution: 'last' }, rows: [{ x: 2020, y: 10 }, { x: 2021, y: 20 }] }
     const result = await client.callTool({ name: 'create_chart', arguments: args })
     const resource = (result.content as Array<{ type: string; resource?: { text: string } }>).find(item => item.type === 'resource')?.resource
-    expect(parseProject(resource!.text).config).toMatchObject({ gridColor: '#123456', showLegend: false, numberSuffix: '%' })
+    expect(parseProject(resource!.text).config).toMatchObject({ gridColor: '#123456', showLegend: false, numberSuffix: '%', lineColorDistribution: 'last' })
     const unknown = await client.callTool({ name: 'create_chart', arguments: { ...args, settings: { unknownSetting: true } } })
     expect(unknown.isError).toBe(true)
     const invalid = await client.callTool({ name: 'create_chart', arguments: { ...args, settings: { gridColor: 17 } } })

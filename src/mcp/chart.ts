@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { convertColumn } from '../core/dataProfile'
 import { isPeriodColumnName, resemblesAnnualColumn } from '../core/normalization'
 import { createDefaultChartConfig } from '../entities/chart/model/defaultChartConfig'
-import { serializeProject, validateProject } from '../features/projects/project'
+import { chartConfigSettingKeys, serializeProject, validateProject } from '../features/projects/project'
 
 export const chartInput = {
   title: z.string().trim().min(1).max(120).describe('Chart title and project name'),
@@ -40,7 +40,7 @@ export function createChartFile(input: ChartInput): string {
   const selection = { xField: input.xLabel, yFields: labels, seriesField: '' }
   const defaults = createDefaultChartConfig()
   const protectedKeys = new Set(['kind', 'xField', 'yField', 'yFields', 'seriesField', 'preferredDataSelection', 'title', 'source'])
-  for (const key of Object.keys(input.settings ?? {})) if (!Object.hasOwn(defaults, key) || protectedKeys.has(key)) throw new Error(`Unsupported or protected chart setting: ${key}`)
+  for (const key of Object.keys(input.settings ?? {})) if (!chartConfigSettingKeys.includes(key) || protectedKeys.has(key)) throw new Error(`Unsupported or protected chart setting: ${key}`)
   const colors = input.colors ?? (labels.length > 1 ? ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#7A5A00', '#332288', '#44AA99', '#AA4499'] : undefined)
   const project = {
     format: 'viiiz-project' as const, version: 1 as const, updatedAt: new Date().toISOString(), name: input.title,
