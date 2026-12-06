@@ -5,12 +5,13 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "npm run build:mcp && tsc -b && vite build",
     "typecheck": "tsc -b",
     "lint": "oxlint",
     "test": "vitest run",
     "e2e": "playwright test",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "build:mcp": "esbuild src/mcp/handler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/mcp.js"
   },
   "dependencies": {
     "@heroui/react": "^3.2.2",
@@ -35,6 +36,7 @@
     "@types/react": "^19.2.17",
     "@types/react-dom": "^19.2.3",
     "@vitejs/plugin-react": "^6.0.2",
+    "esbuild": "^0.28.2",
     "fflate": "^0.8.3",
     "hyparquet-writer": "^0.16.1",
     "oxlint": "^1.69.0",
