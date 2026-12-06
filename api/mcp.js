@@ -2,6 +2,7 @@
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
 // src/mcp/server.ts
+import { randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 // src/mcp/chart.ts
@@ -1323,23 +1324,28 @@ var chartInput = {
   title: z3.string().trim().min(1).max(120).describe("Chart title and project name"),
   kind: z3.enum(["bar", "horizontal-bar", "line", "area", "scatter"]).describe("Chart type"),
   xLabel: z3.string().trim().min(1).max(100).describe("Name of the category or horizontal axis column"),
-  yLabel: z3.string().trim().min(1).max(100).describe("Name of the numeric value column"),
-  rows: z3.array(z3.object({ x: z3.union([z3.string().max(200), z3.number().finite()]), y: z3.number().finite() })).min(1).max(1e3).describe("Observations in display order; y must be numeric")
+  yLabel: z3.string().trim().min(1).max(100).optional().describe("Single-series column name; use only with row.y"),
+  yLabels: z3.array(z3.string().trim().min(1).max(100)).min(1).max(20).optional().describe("Multi-series column names in the same order as each row.values array"),
+  source: z3.string().trim().min(1).max(2e3).optional().describe("Visible source attribution, including URL when appropriate"),
+  rows: z3.array(z3.object({ x: z3.union([z3.string().max(200), z3.number().finite()]), y: z3.number().finite().nullable().optional(), values: z3.array(z3.number().finite().nullable()).max(20).optional() })).min(1).max(1e3).describe("Observations in display order: use y for one series, or values for multiple series; null means missing")
 };
 function createChartFile(input) {
-  if (input.xLabel === input.yLabel) throw new Error("Column names must be different");
+  const labels = input.yLabels ?? (input.yLabel ? [input.yLabel] : []);
+  if (!labels.length || input.yLabels && input.yLabel) throw new Error("Provide yLabels or yLabel");
+  if ((/* @__PURE__ */ new Set([input.xLabel, ...labels])).size !== labels.length + 1) throw new Error("Column names must be different");
   if (input.kind === "scatter" && input.rows.some((row) => typeof row.x !== "number")) throw new Error("Scatter charts require numeric x values");
   if (input.rows.some((row) => typeof row.x !== typeof input.rows[0].x)) throw new Error("All x values must have the same type");
-  const types = { [input.xLabel]: typeof input.rows[0].x === "number" ? "number" : "text", [input.yLabel]: "number" };
-  const selection = { xField: input.xLabel, yFields: [input.yLabel], seriesField: "" };
+  if (input.rows.some((row) => input.yLabels ? !row.values || row.values.length !== labels.length || row.y !== void 0 : row.y === void 0 || row.values !== void 0)) throw new Error("Each row must contain one value per series");
+  const types = Object.fromEntries([[input.xLabel, typeof input.rows[0].x === "number" ? "number" : "text"], ...labels.map((label) => [label, "number"])]);
+  const selection = { xField: input.xLabel, yFields: labels, seriesField: "" };
   const project = {
     format: "viiiz-project",
     version: 1,
     updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
     name: input.title,
-    table: { name: input.title, columns: [input.xLabel, input.yLabel], rows: input.rows.map((row) => ({ [input.xLabel]: row.x, [input.yLabel]: row.y })) },
+    table: { name: input.title, columns: [input.xLabel, ...labels], rows: input.rows.map((row) => Object.fromEntries([[input.xLabel, row.x], ...labels.map((label, i) => [label, input.yLabels ? row.values[i] : row.y])])) },
     types,
-    config: { ...createDefaultChartConfig(), ...selection, yField: input.yLabel, preferredDataSelection: selection, kind: input.kind, title: input.title, showSubtitle: false, showNote: false, showSource: false },
+    config: { ...createDefaultChartConfig(), ...selection, yField: labels[0], preferredDataSelection: selection, kind: input.kind, title: input.title, showSubtitle: false, showNote: false, ...input.source ? { source: input.source, showSource: true } : { showSource: false }, showLegend: labels.length > 1 },
     step: "design",
     multiplesMode: false
   };
@@ -1351,14 +1357,15 @@ function createServer() {
   const server = new McpServer({ name: "viiiz", version: "1.0.0" });
   server.registerTool("create_chart", {
     title: "Create a \u0412\u0438\u0438\u0438\u0437 chart",
-    description: "Create an editable .viiiz project. Return the embedded JSON resource to the user as a UTF-8 file named chart.viiiz; if the client cannot create files, provide the exact JSON and ask the user to save it with that extension. The project can be opened in \u0412\u0438\u0438\u0438\u0437.",
+    description: "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and source. Use yLabels and rows.values for multiple series. Return this tool call\u2019s embedded resource as the named .viiiz file. Do not reuse files from earlier calls. The actual chart appears in the \u0412\u0438\u0438\u0438\u0437 editor.",
     inputSchema: chartInput
   }, async (input) => {
     try {
       const file = createChartFile(input);
+      const filename = `chart-${randomUUID()}.viiiz`;
       return { content: [
-        { type: "text", text: "Save the embedded resource text exactly as UTF-8 in a file named chart.viiiz, then open it in \u0412\u0438\u0438\u0438\u0437. If your client cannot deliver a file, provide the exact JSON for the user to save." },
-        { type: "resource", resource: { uri: "file:///chart.viiiz", mimeType: "application/json", text: file } }
+        { type: "text", text: `New project: ${input.title}; ${input.rows.length} rows; series: ${(input.yLabels ?? [input.yLabel]).join(", ")}. Save this resource exactly as UTF-8 in ${filename} and open it in \u0412\u0438\u0438\u0438\u0437. If your client cannot deliver a file, provide the exact JSON for the user to save.` },
+        { type: "resource", resource: { uri: `file:///${filename}`, mimeType: "application/json", text: file } }
       ] };
     } catch (error) {
       return { isError: true, content: [{ type: "text", text: error instanceof Error ? error.message : "Could not create chart" }] };
