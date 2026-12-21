@@ -6,8 +6,10 @@ import type { LayoutReservation } from './reservations'
 
 export type AxisPlacement = { kind: 'side'; side: 'top' | 'right' | 'bottom' | 'left' } | { kind: 'internal'; anchor: 'center' | 'zero' }
 export interface AxisSpec {
-  /** Symmetric inset as a fraction of the axis length. */
+  /** Fallback inset for both ends, as a fraction of the axis length. */
   pointInset?: number
+  pointInsetStart?: number
+  pointInsetEnd?: number
   timeScale?: CalendarAxis
   calendarTicks?: Array<{ value: number; label: string; position: number }>
   id: string
@@ -21,13 +23,14 @@ export interface AxisSpec {
 }
 
 export function categoryAxisFraction(categories: Array<{ value: DataValue }>, axis: AxisSpec, index: number, placement: 'band' | 'point' = 'band') {
-  const inset = axis.pointInset ?? 0
+  const start = axis.pointInsetStart ?? axis.pointInset ?? 0
+  const end = axis.pointInsetEnd ?? axis.pointInset ?? 0
   if (axis.timeScale) {
     if (axis.timeScale.min === axis.timeScale.max) return .5
     const value = categories[index]?.value
-    return value instanceof Date ? inset + (1 - 2 * inset) * (+value - axis.timeScale.min) / Math.max(1, axis.timeScale.max - axis.timeScale.min) : 1 - .5 / Math.max(1, categories.length)
+    return value instanceof Date ? start + (1 - start - end) * (+value - axis.timeScale.min) / Math.max(1, axis.timeScale.max - axis.timeScale.min) : 1 - .5 / Math.max(1, categories.length)
   }
-  return placement === 'point' ? categories.length < 2 ? .5 : inset + (1 - 2 * inset) * index / (categories.length - 1) : inset + (1 - 2 * inset) * (index + .5) / Math.max(1, categories.length)
+  return placement === 'point' ? categories.length < 2 ? .5 : start + (1 - start - end) * index / (categories.length - 1) : start + (1 - start - end) * (index + .5) / Math.max(1, categories.length)
 }
 export interface AxisLayout { spec: AxisSpec; bounds: Rect; reservation?: LayoutReservation }
 

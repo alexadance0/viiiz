@@ -17,7 +17,7 @@ export function softenedStyle(style: Record<string, unknown> | undefined, backgr
   return result
 }
 
-export function applyCustomHover(series: CustomSeries, name: string, activeName: string | null, hoveredKey: string | null, selectedKey: string | null, _hovering: boolean, background = '#ffffff') {
+export function applyCustomHover(series: CustomSeries, name: string, activeName: string | null, hoveredKey: string | null, selectedKey: string | null, hovering: boolean, background = '#ffffff') {
   if (series.type !== 'custom' || typeof series.renderItem !== 'function') return
   const baseOpacity = Number(series.itemStyle?.opacity ?? 1)
   const hoverKeys = hoveredKey && !selectedKey ? series.data?.find((datum) => datum?.elementKey === hoveredKey)?.hoverKeys : undefined
@@ -35,7 +35,8 @@ export function applyCustomHover(series: CustomSeries, name: string, activeName:
         const color = visibleFillColor(softenColor(info.displayColor, background, strength), info.fillOpacity ?? 1, background)
         return { ...element, emphasisDisabled: true, style: { ...original, fill: color, stroke: color } }
       }
-      return { ...element, emphasisDisabled: true }
+      const muted = hovering && activeName && owner !== activeName && !selectedKey
+      return { ...element, style: muted ? softenedStyle(original, background, 1) : original, emphasisDisabled: true }
     }
     const style: Record<string, unknown> = { ...(strength ? softenedStyle(original, background, strength) : original), opacity: Number(original.opacity ?? baseOpacity) }
     // Hover keeps the original paint: no outlines, lift colors, resizing or extra opacity.

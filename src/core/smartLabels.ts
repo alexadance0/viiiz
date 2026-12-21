@@ -5,12 +5,12 @@ export function selectPointLabels(values: Array<number | null>, config: ChartCon
   const style = config.seriesStyles[name]
   const mode = style?.valueLabelMode ?? config.valueLabelMode ?? 'auto'
   const valid = values.flatMap((value, index) => value != null && Number.isFinite(value) ? [index] : [])
-  if (mode === 'none' || !valid.length) return new Set()
+  if (style?.showValueLabels === false || mode === 'none' || !valid.length) return new Set()
   if (mode === 'all') return new Set(valid)
   const first = valid[0], last = valid.at(-1)!
   if (mode === 'ends') {
-    if (config.valueLabelEnds === 'first') return new Set([first])
-    if (config.valueLabelEnds === 'last') return new Set([last])
+    if ((style?.valueLabelEnds ?? config.valueLabelEnds) === 'first') return new Set([first])
+    if ((style?.valueLabelEnds ?? config.valueLabelEnds) === 'last') return new Set([last])
     return new Set([first, last])
   }
   const requested = style?.valueLabelCount ?? config.valueLabelCount ?? Math.floor((config.canvasWidth ?? 1000) / 150)

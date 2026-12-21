@@ -22,6 +22,14 @@ describe('native bar compiler', () => {
     expect(new Set(scene.elements.map((element) => element.id)).size).toBe(scene.elements.length)
   })
 
+  it('applies value-label settings separately to each series', () => {
+    const source = barFixtures[2]
+    const scene = compileNativeBarScene(source.table, { ...source.config, showValues: true, valueLabelColorBySeries: true, seriesStyles: { first: { color: '#123456', valueText: { size: 23 }, valueLabelPosition: 'inside-center', valueLabelAutoContrast: false }, second: { showValueLabels: false } } })
+    const [first, second] = scene.plot.series
+    expect(first.marks[0].label).toMatchObject({ visible: true, style: { color: '#123456', size: 23, weight: source.config.valueText.weight }, position: 'inside-center', autoContrast: false })
+    expect(second.marks.every((mark) => !mark.label.visible)).toBe(true)
+  })
+
   it('keeps display overrides separate from stable datum identity', () => {
     const source = barFixtures[0]
     const plain = compileNativeBarScene(source.table, source.config)

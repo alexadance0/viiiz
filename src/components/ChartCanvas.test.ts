@@ -64,6 +64,17 @@ describe('native canvas adapters', () => {
     expect(option.series.map((series) => series.z)).toEqual([1002, 1004, 1020, 1030, 100])
   })
 
+  it('softens only peer value and direct-label text on series hover', () => {
+    const source = { ...config, showValues: true, valueLabelMode: 'ends' as const, valueLabelEnds: 'last' as const, valueLabelColorBySeries: true, palette: ['#168a72', '#e56b45', '#4568e1'] }
+    const option = getChartPlugin('line').buildOption(table, source) as { series: Array<{ name: string; endLabel?: { rich?: { name?: { color?: string } } }; data?: Array<{ label?: { color?: string } }> }> }
+    const a = option.series.find((item) => item.name === 'a')!, b = option.series.find((item) => item.name === 'b')!
+    const originalA = a.data![1].label!.color, originalB = b.data![1].label!.color, direct = b.endLabel!.rich!.name!.color
+    applySeriesVisualState(option, source, null, null, 'a')
+    expect(a.data![1].label!.color).toBe(originalA)
+    expect(b.data![1].label!.color).toBe(softenColor(originalB!, '#ffffff'))
+    expect(b.endLabel!.rich!.name!.color).toBe(softenColor(direct!, '#ffffff'))
+  })
+
   it('explicitly restores the default series layer after hover', () => {
     const option = { series: [{ name: 'a', type: 'bar' }] }
     applySeriesVisualState(option, config)

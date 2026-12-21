@@ -327,10 +327,10 @@ export function renderInsetSvg(scene: ResolvedScene, sourceOption: Record<string
       } : item) : series,
     })
     if (plot.colorGradient) {
-      const timeInset = plot.categoryAxis.pointInset ?? 0
-      const timePadding = (plot.dateAxis.max - plot.dateAxis.min) * timeInset / (1 - 2 * timeInset)
-      const xMin = Number(mini.convertToPixel({ xAxisIndex: 0 }, plot.dateAxis.min - timePadding))
-      const xMax = Number(mini.convertToPixel({ xAxisIndex: 0 }, plot.dateAxis.max + timePadding))
+      const left = plot.categoryAxis.pointInsetStart ?? plot.categoryAxis.pointInset ?? 0, right = plot.categoryAxis.pointInsetEnd ?? plot.categoryAxis.pointInset ?? 0
+      const span = (plot.dateAxis.max - plot.dateAxis.min) / (1 - left - right)
+      const xMin = Number(mini.convertToPixel({ xAxisIndex: 0 }, plot.dateAxis.min - span * left))
+      const xMax = Number(mini.convertToPixel({ xAxisIndex: 0 }, plot.dateAxis.max + span * right))
       const yMin = Number(mini.convertToPixel({ yAxisIndex: 0 }, plot.valueDomain.min))
       const yMax = Number(mini.convertToPixel({ yAxisIndex: 0 }, plot.valueDomain.max))
       mini.setOption({ series: series.map((item) => {

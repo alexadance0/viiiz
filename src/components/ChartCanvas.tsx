@@ -61,7 +61,7 @@ import { samePlotConfig } from '../core/chartPlotConfig'
 import { DirectLabelOverlay } from './DirectLabelOverlay'
 import { extendGridLabelBaseline } from '../features/chart-renderer/echarts/gridLabelBaseline'
 import { clipDateSpline } from '../features/chart-renderer/echarts/clipDateSpline'
-import { applyDirectLabelPositions, restoreDirectLabelPositions, type EditableDirectLabel } from '../features/chart-renderer/echarts/directLabelEditing'
+import { applyDirectLabelPositions, capturePointLabelPositions, moveDirectLabel, restoreDirectLabelPositions, restorePointLabelPositions, type EditableDirectLabel } from '../features/chart-renderer/echarts/directLabelEditing'
 import type { ResolvedScene } from '../entities/chart/model/ChartScene'
 
 echarts.use([
@@ -314,7 +314,7 @@ function cloneChartOption<T>(value: T): T {
 // oxlint-disable-next-line react/only-export-components -- exported for selection rendering regression tests
 export function applySeriesVisualState(option: Record<string, unknown>, config: ChartConfig, selectedSeriesName?: string | null, selectedElementKey?: string | null, hoveredSeriesName?: string | null, hoveredElementKey?: string | null) {
   if (selectedElementKey?.startsWith('category-label:')) selectedElementKey = null
-  type VisualSeries = { preserveLayerOrder?: boolean; sourceSeriesName?: string; hoverScope?: 'series' | 'element'; renderItem?: unknown; labelLayer?: boolean; id?: string; name?: string; segmentOf?: string; segmentKey?: string; customBarOf?: string; interactionLayer?: 'hit'; type?: string; silent?: boolean; z?: number; itemStyle?: Record<string, unknown>; lineStyle?: Record<string, unknown>; areaStyle?: Record<string, unknown>; emphasis?: Record<string, unknown>; blur?: Record<string, unknown>; data?: Array<Record<string, unknown> | null> }
+  type VisualSeries = { preserveLayerOrder?: boolean; sourceSeriesName?: string; hoverScope?: 'series' | 'element'; renderItem?: unknown; labelLayer?: boolean; id?: string; name?: string; segmentOf?: string; segmentKey?: string; customBarOf?: string; interactionLayer?: 'hit'; type?: string; silent?: boolean; z?: number; itemStyle?: Record<string, unknown>; lineStyle?: Record<string, unknown>; areaStyle?: Record<string, unknown>; label?: Record<string, unknown>; endLabel?: Record<string, unknown>; emphasis?: Record<string, unknown>; blur?: Record<string, unknown>; data?: Array<Record<string, unknown> | null> }
   const series = option.series as VisualSeries[] | undefined
   const selectedPoint = selectedElementKey ? series?.flatMap((item) => item.data ?? []).find((point) => point?.elementKey === selectedElementKey) : undefined
   const selectedOwner = typeof selectedPoint?.sourceSeriesName === 'string' ? selectedPoint.sourceSeriesName : selectedElementKey?.startsWith('treemap-group:') ? selectedElementKey.slice('treemap-group:'.length) : selectedElementKey?.split('\u001f')[0]
@@ -326,6 +326,11 @@ export function applySeriesVisualState(option: Record<string, unknown>, config: 
   }) ?? [])]
   const strengthFor = (owner: string | undefined, key?: unknown) => !activeSeriesName ? 0 : owner !== activeSeriesName ? 1 : selectedElementKey && key !== selectedElementKey ? .45 : 0
   const paint = (style: Record<string, unknown> | undefined, strength: number) => strength ? softenedStyle(style, background, strength) : style
+  const paintLabel = (label: Record<string, unknown> | undefined, strength: number): Record<string, unknown> | undefined => {
+    if (!label || !strength) return label
+    const rich = label.rich as Record<string, Record<string, unknown>> | undefined
+    return { ...softenedStyle(label, background, strength), ...(rich ? { rich: Object.fromEntries(Object.entries(rich).map(([key, style]) => [key, softenedStyle(style, background, strength)])) } : {}) }
+  }
   series?.forEach((item) => {
     if (item.interactionLayer === 'hit') { item.emphasis = { disabled: true }; return }
     const name = item.sourceSeriesName ?? item.segmentOf ?? item.customBarOf ?? item.name
@@ -335,6 +340,11 @@ export function applySeriesVisualState(option: Record<string, unknown>, config: 
     const color = typeof item.lineStyle?.color === 'string' ? item.lineStyle.color : typeof item.itemStyle?.color === 'string' ? item.itemStyle.color : getSeriesColor(config, name, Math.max(0, seriesOrder.indexOf(name)))
     const strength = strengthFor(name, item.segmentKey)
     const custom = item.type === 'custom'
+    const labelStrength = hoveredSeriesName && !selectedElementKey && name !== activeSeriesName ? 1 : 0
+    item.label = paintLabel(item.label, labelStrength)
+    item.endLabel = paintLabel(item.endLabel, labelStrength)
+    if (item.emphasis?.label) item.emphasis.label = paintLabel(item.emphasis.label as Record<string, unknown>, labelStrength)
+    if (item.emphasis?.endLabel) item.emphasis.endLabel = paintLabel(item.emphasis.endLabel as Record<string, unknown>, labelStrength)
     // Calendar cells use ECharts' own hover state so crossing days doesn't replace the series.
     const nativeHover = config.kind === 'calendar-heatmap' && !activeSeriesName
     if (custom) {
@@ -351,6 +361,10 @@ export function applySeriesVisualState(option: Record<string, unknown>, config: 
       if (!point || typeof point !== 'object' || Array.isArray(point)) return
       const owner = typeof point.sourceSeriesName === 'string' ? point.sourceSeriesName : name
       const pointStrength = strengthFor(owner, point.elementKey)
+      const pointLabelStrength = hoveredSeriesName && !selectedElementKey && owner !== activeSeriesName ? 1 : 0
+      if (point.label) point.label = paintLabel(point.label as Record<string, unknown>, pointLabelStrength)
+      const emphasis = point.emphasis as Record<string, unknown> | undefined
+      if (emphasis?.label) emphasis.label = paintLabel(emphasis.label as Record<string, unknown>, pointLabelStrength)
       const original = point.itemStyle as Record<string, unknown> | undefined
       // Data paint must override muted series defaults for the selected mark.
       const otherPointInHoveredSeries = item.type === 'scatter' && hoveredElementKey && !selectedElementKey && owner === activeSeriesName && point.elementKey !== hoveredElementKey
@@ -507,7 +521,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         const scene = exportScene.current
         const text = textClick.current.text.replace(/\s+/g, ' ').trim()
         const rect = container.current?.getBoundingClientRect()
-        const hit = rect && directLabelsRef.current.find(({ bounds }) => {
+        const hit = rect && directLabelsRef.current.find(({ nameBounds: bounds }) => {
           const x = (textClick.current.x - rect.x) * (config.canvasWidth ?? 1000) / rect.width, y = (textClick.current.y - rect.y) * (config.canvasHeight ?? 563) / rect.height
           return x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height
         })
@@ -557,7 +571,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       if (!scene) return []
       const { axes, plot, reservations } = scene.geometry
       if (target.section === 'legend') {
-        if (target.legend?.direct) return directLabelsRef.current.map((label) => label.bounds)
+        if (target.legend?.direct) return directLabelsRef.current.map((label) => label.nameBounds)
         const rail = reservations[`guide:${target.guide ?? 'legend'}`] ?? (target.guide && scene.geometry.guides[target.guide])
         return rail ? [rail] : []
       }
@@ -733,6 +747,10 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
           const option = displayOption.current, clean = exportOption.current
           const scene = exportScene.current
           const redrawDirectLabels = scene?.guides.some((guide) => guide.kind === 'direct-series' && guide.visible)
+          const hoverOnly = cached.section === selectedSettingsSection && cached.series === selectedSeriesName && cached.element === selectedElementKey && cached.target === selectedElementTarget && (cached.hover !== hoveredSeriesName || cached.hoverKey !== hoveredElementKey)
+          const preserveLabels = hoverOnly && scene && ['line', 'smoothing', 'interval'].includes(scene.plot.kind)
+          const pointPositions = preserveLabels ? capturePointLabelPositions(instance) : undefined
+          const directPositions = preserveLabels ? new Map(directLabelsRef.current.map((label) => [label.id, { x: label.nameBounds.x + label.nameBounds.width / 2, y: label.nameBounds.y + label.nameBounds.height / 2 }])) : undefined
           let graphics = visualChanged ? interactionGraphics(option.graphic as unknown[], clean.graphic as unknown[], config, selectedSettingsSection) : (option.graphic as CustomElementOption[]).filter((item) => !String(item.id).startsWith('decoration-') && !String(item.id).startsWith('annotation-'))
           if (annotationsChanged) {
             const heights: Record<string, number> = {}
@@ -762,11 +780,11 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
             resetCachedVisualStyles(patch)
             applyEditorVisualState(patch, config, selectedSeriesName, selectedElementKey, hoveredSeriesName, selectedSettingsSection, selectedElementTarget, hoveredElementKey)
             const rangedSpline = Boolean((config.xAxisMin || config.xAxisMax) && (patch.series as Array<{ smooth?: unknown }>).some((series) => series.smooth))
-            if (redrawDirectLabels || rangedSpline) disableChartAnimations(patch)
+            if (redrawDirectLabels || rangedSpline || preserveLabels) disableChartAnimations(patch)
             Object.assign(option, patch)
           }
           option.graphic = graphics
-          if (redrawDirectLabels) restoreDirectLabelPositions(instance)
+          if (redrawDirectLabels || preserveLabels) restoreDirectLabelPositions(instance)
           instance.setOption(patch, { replaceMerge: visualChanged ? ['series', 'graphic'] : ['graphic'] })
           clipDateSpline(instance, config)
           if (visualChanged) instance.dispatchAction({ type: 'downplay' })
@@ -776,7 +794,14 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
           }
           renderCache.current = { ...cached, config: inputConfig, section: selectedSettingsSection, series: selectedSeriesName, element: selectedElementKey, target: selectedElementTarget, hover: hoveredSeriesName, hoverKey: hoveredElementKey }
           // The hover repaint recreates labels. Restore their positions before the SVG can paint.
-          if (redrawDirectLabels && scene) setDirectLabels(applyDirectLabelPositions(instance, scene, config))
+          flushChart(instance)
+          const direct = redrawDirectLabels && scene ? applyDirectLabelPositions(instance, scene, config) : []
+          if (directPositions) for (const label of direct) {
+            const previous = directPositions.get(label.id)
+            if (previous) moveDirectLabel(label, label.bounds.x + label.bounds.width / 2 + previous.x - label.nameBounds.x - label.nameBounds.width / 2, label.bounds.y + label.bounds.height / 2 + previous.y - label.nameBounds.y - label.nameBounds.height / 2)
+          }
+          if (pointPositions) restorePointLabelPositions(instance, pointPositions)
+          if (redrawDirectLabels) setDirectLabels(direct)
           flushChart(instance)
           setRenderLifecycle((current) => settleChartRender(current, revision))
           return
@@ -834,7 +859,8 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         && previousInset.rightWidthPercent !== config.lineInset.rightWidthPercent
       const reducedMotion = resizingRightInset || window.matchMedia('(prefers-reduced-motion: reduce)').matches
       const transitionMode = chartTransitionMode(renderedKind.current, config.kind, reducedMotion)
-      setRenderAnimationEnabled(!reducedMotion)
+      const stableDirectLabels = (!renderedKind.current || renderedKind.current === config.kind) && resolvedScene.guides.some((guide) => guide.kind === 'direct-series' && guide.visible)
+      setRenderAnimationEnabled(!reducedMotion && !stableDirectLabels)
       option.animation = !reducedMotion
       option.animationDuration = reducedMotion ? 0 : 240
       option.animationDurationUpdate = reducedMotion ? 0 : 240
@@ -896,8 +922,8 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       // Swapped horizontal axes opt out, so their rail belongs in the outer reserve.
       const cleanOption = cloneChartOption(option)
       disableChartAnimations(cleanOption)
-      if (resizingRightInset) disableChartAnimations(option)
-      enableCustomSeriesTransitions(option, !reducedMotion)
+      if (resizingRightInset || stableDirectLabels) disableChartAnimations(option)
+      enableCustomSeriesTransitions(option, !reducedMotion && !stableDirectLabels)
       const baseSeries = cloneChartOption(option.series)
       const visualSeries = baseSeries as Array<{ type?: string; name?: string; sourceSeriesName?: string; segmentOf?: string; customBarOf?: string; silent?: boolean; labelLayer?: boolean; interactionLayer?: string; hoverScope?: string }> | undefined
       hoverNeedsElement.current = config.kind === 'sankey' || Boolean(visualSeries?.some((series) => {
@@ -1229,14 +1255,14 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         const refresh = () => {
           if (revision !== renderRevision.current || instance.isDisposed()) return
           if (chartIsBusy(instance)) { window.setTimeout(refresh, 0); return }
-          const hasPinnedLabels = config.showDirectLabels && Object.keys(config.directLabelPositions ?? {}).length > 0
-          if (hasPinnedLabels) restoreDirectLabelPositions(instance)
+          const hasDirectLabels = resolvedScene.guides.some((guide) => guide.kind === 'direct-series' && guide.visible)
+          if (hasDirectLabels) restoreDirectLabelPositions(instance)
           instance.setOption({ graphic: option.graphic }, { replaceMerge: ['graphic'] })
           clipDateSpline(instance, config)
-          if (hasPinnedLabels) setDirectLabels(applyDirectLabelPositions(instance, resolvedScene, config))
+          if (hasDirectLabels) setDirectLabels(applyDirectLabelPositions(instance, resolvedScene, config))
           extendGridLabelBaseline(instance)
         }
-        window.setTimeout(refresh, 0)
+        refresh()
       }
       displayOption.current = option
       exportOption.current = cleanOption
@@ -1244,6 +1270,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       setRenderLifecycle((current) => advanceChartRender(current, revision, 'post-processing'))
       instance.dispatchAction({ type: 'downplay' })
       flushChart(instance)
+      if (stableDirectLabels) { setDirectLabels(applyDirectLabelPositions(instance, resolvedScene, config)); flushChart(instance) }
       setRenderError('')
       const needsFontResize = document.fonts.status !== 'loaded' || cached?.instance !== instance ||
         cached.fontSignature !== fontSignature || cached.config.kind !== config.kind ||
@@ -1251,7 +1278,8 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       void (async () => {
         await document.fonts.ready
         if (revision !== renderRevision.current || instance.isDisposed() || chart.current !== instance) return
-        if (needsFontResize && !chartIsBusy(instance) && (instance.getWidth() !== canvasWidth || instance.getHeight() !== canvasHeight)) instance.resize({ width: config.canvasWidth ?? 1000, height: config.canvasHeight ?? 563, animation: { duration: 0 } })
+        const resizeAfterFonts = needsFontResize && !chartIsBusy(instance) && (instance.getWidth() !== canvasWidth || instance.getHeight() !== canvasHeight)
+        if (resizeAfterFonts) instance.resize({ width: config.canvasWidth ?? 1000, height: config.canvasHeight ?? 563, animation: { duration: 0 } })
         flushChart(instance)
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
@@ -1266,7 +1294,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         if (revision !== renderRevision.current || instance.isDisposed()) return
         clipDateSpline(instance, config)
         flushChart(instance)
-        setDirectLabels(applyDirectLabelPositions(instance, resolvedScene, config))
+        if (!stableDirectLabels || resizeAfterFonts) setDirectLabels(applyDirectLabelPositions(instance, resolvedScene, config))
         setRenderLifecycle((current) => settleChartRender(current, revision))
       })()
       } catch (cause) {
@@ -1397,7 +1425,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       const renderer = instance.getZr()
       const tooltipMove = (event: { offsetX?: number; offsetY?: number; target?: NativeRendererElement }) => {
         const x = Number(event.offsetX), y = Number(event.offsetY)
-        const directLabel = directLabelsRef.current.some(({ bounds }) => x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height)
+        const directLabel = directLabelsRef.current.some(({ nameBounds: bounds }) => x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height)
         const guide = nativeRendererInfo(event.target)?.selectionTarget === 'guide'
         const axisTooltip = (displayOption.current?.tooltip as { trigger?: string } | undefined)?.trigger === 'axis'
         if (directLabel || guide || axisTooltip && !instance.containPixel({ gridIndex: 0 }, [x, y])) {
@@ -1754,7 +1782,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
             const x = (event.clientX - rect.x) * (config.canvasWidth ?? 1000) / rect.width, y = (event.clientY - rect.y) * (config.canvasHeight ?? 563) / rect.height
             const rail = scene.geometry.reservations['guide:legend']
             const inLegend = rail && x >= rail.x && x <= rail.x + rail.width && y >= rail.y && y <= rail.y + rail.height
-            const direct = directLabelsRef.current.some(({ bounds }) => x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height)
+            const direct = directLabelsRef.current.some(({ nameBounds: bounds }) => x >= bounds.x && x <= bounds.x + bounds.width && y >= bounds.y && y <= bounds.y + bounds.height)
             if (inLegend || direct) { event.stopPropagation(); onSettingsFocus('legend') }
           }
         }

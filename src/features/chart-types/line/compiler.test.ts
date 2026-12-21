@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { categoryAxisFraction } from '../../chart-layout/axisLayout'
+import { measureTextWidth } from '../../../core/textMetrics'
 import { lineAreaFixtures } from '../../../test-fixtures/charts/lineArea'
 import { indexedTrendConfig, indexedTrendTable, seasonalTrendConfig, seasonalTrendTable } from '../../../test-fixtures/charts/specializedTrends'
 import { SEASONAL_OTHERS_LEGEND_ITEM_ID } from '../../../core/legend'
@@ -173,7 +175,14 @@ describe('native line and area compilers', () => {
     expect(scene.plot.series[0]).toMatchObject({ color: '#123456', presentation: { opacity: 1 } })
     const direct = scene.guides.find((guide) => guide.kind === 'direct-series')!
     expect(direct.items.filter((item) => item.visible)).toMatchObject([{ label: 'Акцентный год', note: 'Комментарий', style: { size: 23 } }])
-    expect(resolveNativeCartesianScene(scene).geometry.reservations['guide:direct-series']?.width).toBeGreaterThan(80)
+    const resolved = resolveNativeCartesianScene(scene)
+    const item = direct.items.find((entry) => entry.visible)!
+    const series = scene.plot.series.find((entry) => entry.id === item.seriesId)!
+    const index = series.points.findLastIndex((point) => point.value != null)
+    const fraction = categoryAxisFraction(resolved.plot.categories, resolved.plot.categoryAxis, index, resolved.plot.categoryPlacement)
+    const endpoint = resolved.geometry.plot.x + resolved.geometry.plot.width * fraction
+    const available = resolved.geometry.content.x + resolved.geometry.content.width - endpoint - (config.directLabelGap ?? 14)
+    expect(available).toBeGreaterThanOrEqual(Math.max(...[item.label, item.note ?? ''].map((text) => measureTextWidth(text, item.style.size, item.style.fontFamily, item.style.weight))))
   })
 
   it('keeps accent visual-only when legend mode is none', () => {

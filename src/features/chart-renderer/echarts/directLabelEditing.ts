@@ -1,3 +1,4 @@
+import { barSeriesGeometry } from '../../../core/chartLabels'
 import { isMarimekkoChart } from '../../../core/chartKinds'
 import { graphic, helper, type ECharts } from 'echarts/core'
 import type Text from 'zrender/lib/graphic/Text.js'
@@ -9,9 +10,9 @@ import { routeDirectLeaders } from '../../chart-layout/directLeaderRouting'
 
 type Polyline = InstanceType<typeof graphic.Polyline>
 type DirectLabelSide = 'left' | 'right'
-type LabelSeries = { id?: string; name?: string; segmentOf?: string; customBarOf?: string; directLabelSide?: DirectLabelSide; directLabelAnchor?: [string | number, number] }
+type LabelSeries = { id?: string; name?: string; segmentOf?: string; customBarOf?: string; directLabelSide?: DirectLabelSide; directLabelAnchor?: [string | number, number]; data?: Array<{ value?: unknown; elementId?: string; elementKey?: string; label?: { show?: boolean; position?: string } } | null> }
 
-export interface EditableDirectLabel { id: string; seriesId: string; seriesName?: string; side?: DirectLabelSide; name: string; bounds: Rect; texts: Text[]; leaders: Polyline[] }
+export interface EditableDirectLabel { id: string; seriesId: string; seriesName?: string; side?: DirectLabelSide; name: string; bounds: Rect; nameBounds: Rect; texts: Text[]; leaders: Polyline[]; anchor?: number[]; ensureLeader?: () => void; cancelLeader?: () => void }
 const automaticPositions = new WeakMap<Text, { x: number; y: number }>()
 const automaticLeaders = new WeakMap<Polyline, number[][]>()
 const addedLeaders = new WeakMap<ECharts, Polyline[]>()
@@ -44,12 +45,15 @@ export function collectDirectLabels(instance: ECharts, scene: ResolvedScene): Ed
   for (const element of instance.getZr().storage.getDisplayList(true)) {
     if (element.type === 'tspan' && element.parent?.type === 'text' && !element.ignore && !element.invisible) texts.add(element.parent as unknown as Text)
   }
-  const seriesOptions = instance.getOption().series as LabelSeries[]
-  const owners = new Map<Text, { id?: string; name?: string; side?: DirectLabelSide }>()
+  const option = instance.getOption()
+  const seriesOptions = option.series as LabelSeries[]
+  const graphics = (option.graphic ?? []) as Array<{ elements?: Array<{ id?: string; info?: { directLabelAnchor?: number[] } }> }>
+  const graphicAnchors = new Map(graphics.flatMap(({ elements }) => (elements ?? []).flatMap(({ id, info }) => id?.startsWith('direct-guide-text:') && info?.directLabelAnchor ? [[id.slice('direct-guide-text:'.length), info.directLabelAnchor] as const] : [])))
+  const owners = new Map<Text, { id?: string; name?: string; side?: DirectLabelSide; anchor?: number[] }>()
   for (const text of texts) {
-    let element = text as unknown as { parent?: unknown; __hostTarget?: unknown; info?: { seriesId?: string; sourceSeriesName?: string } }
+    let element = text as unknown as { parent?: unknown; __hostTarget?: unknown; info?: { seriesId?: string; sourceSeriesName?: string; directLabelAnchor?: number[] } }
     for (let depth = 0; element && depth < 12; depth++) {
-      if (element.info?.seriesId || element.info?.sourceSeriesName) { owners.set(text, { id: element.info.seriesId, name: element.info.sourceSeriesName }); break }
+      if (element.info?.seriesId || element.info?.sourceSeriesName) { owners.set(text, { id: element.info.seriesId, name: element.info.sourceSeriesName, anchor: element.info.directLabelAnchor }); break }
       const data = helper.getECData(element as unknown as Parameters<typeof helper.getECData>[0])
       if (['xAxis', 'yAxis', 'title', 'legend'].includes(String(data.eventData?.componentType))) { texts.delete(text); break }
       const index = data.seriesIndex
@@ -91,12 +95,13 @@ export function collectDirectLabels(instance: ECharts, scene: ResolvedScene): Ed
       for (const element of instance.getZr().storage.getDisplayList()) {
         if (element.type === 'polyline' && (element.name === `direct-guide-line:${item.seriesId}` || String(element.id).includes(`direct-guide-line:${item.seriesId}`))) leaders.add(element as unknown as Polyline)
       }
-      return { id: `${scene.compatibilityConfig.kind}:${item.seriesId}:${index}`, seriesId: item.seriesId, seriesName: sourceName, side: owners.get(texts[0])?.side, name: normalize(item.label), texts, leaders: [...leaders], bounds: union(texts.map(bounds)) }
+      return { id: `${scene.compatibilityConfig.kind}:${item.seriesId}:${index}`, seriesId: item.seriesId, seriesName: sourceName, side: owners.get(texts[0])?.side, name: normalize(item.label), texts, leaders: [...leaders], bounds: union(texts.map(bounds)), nameBounds: union(texts.map(bounds)), anchor: owners.get(texts[0])?.anchor ?? graphicAnchors.get(item.seriesId) }
     })
   })
 }
 
-export function moveDirectLabel(label: EditableDirectLabel, x: number, y: number) {
+export function moveDirectLabel(label: EditableDirectLabel, x: number, y: number, manual = false) {
+  if (manual) label.ensureLeader?.()
   const dx = x - label.bounds.x - label.bounds.width / 2, dy = y - label.bounds.y - label.bounds.height / 2
   const movedBounds = { ...label.bounds, x: label.bounds.x + dx, y: label.bounds.y + dy }
   for (const text of label.texts) {
@@ -113,6 +118,7 @@ export function moveDirectLabel(label: EditableDirectLabel, x: number, y: number
     setLeaderPoints(leader, points)
   }
   label.bounds = movedBounds
+  label.nameBounds = { ...label.nameBounds, x: label.nameBounds.x + dx, y: label.nameBounds.y + dy }
 }
 
 // Native end labels reuse their Text objects; clear our offsets before ECharts lays them out again.
@@ -121,12 +127,52 @@ export function restoreDirectLabelPositions(instance: ECharts) {
   addedLeaders.delete(instance)
   for (const text of hiddenLabels.get(instance) ?? []) { text.ignore = false; text.markRedraw() }
   hiddenLabels.delete(instance)
-  for (const element of instance.getZr().storage.getDisplayList()) {
+  for (const element of instance.getZr().storage.getDisplayList(true, true)) {
     const line = element as unknown as Polyline, points = automaticLeaders.get(line)
     if (points) { setLeaderPoints(line, points); automaticLeaders.delete(line) }
     if (element.parent?.type !== 'text') continue
     const text = element.parent as unknown as Text, position = automaticPositions.get(text)
     if (position) { text.setStyle(position); automaticPositions.delete(text) }
+  }
+}
+
+function nativePointLabelTexts(instance: ECharts, withPixel = false) {
+  const series = instance.getOption().series as LabelSeries[]
+  const texts = new Set<Text>()
+  for (const element of instance.getZr().storage.getDisplayList(true)) {
+    if (element.type === 'tspan' && element.parent?.type === 'text' && !element.ignore && !element.invisible) texts.add(element.parent as unknown as Text)
+  }
+  return [...texts].flatMap((text) => {
+    let element = text as unknown as { parent?: unknown; __hostTarget?: unknown }
+    for (let depth = 0; element && depth < 12; depth++) {
+      const data = helper.getECData(element as unknown as Parameters<typeof helper.getECData>[0])
+      if (data.seriesIndex != null && data.dataIndex != null) {
+        const owner = series[data.seriesIndex], point = owner?.data?.[data.dataIndex]
+        if (!owner?.id || !point?.label?.show) return []
+        const key = `${owner.id}\u001f${point.elementId ?? point.elementKey ?? data.dataIndex}`
+        const pixel = withPixel && Array.isArray(point.value) ? instance.convertToPixel({ gridIndex: 0 }, point.value) as number[] : []
+        return pixel.every(Number.isFinite) ? [{ text, owner, point, pixel, key }] : []
+      }
+      element = (element.parent ?? element.__hostTarget) as typeof element
+    }
+    return []
+  })
+}
+
+export function capturePointLabelPositions(instance: ECharts) {
+  return new Map(nativePointLabelTexts(instance).map(({ key, text }) => {
+    const rect = bounds(text)
+    return [key, { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 }]
+  }))
+}
+
+export function restorePointLabelPositions(instance: ECharts, positions: ReturnType<typeof capturePointLabelPositions>) {
+  for (const { key, text } of nativePointLabelTexts(instance)) {
+    const target = positions.get(key)
+    if (!target) continue
+    const rect = bounds(text)
+    if (Math.abs(rect.x + rect.width / 2 - target.x) < .01 && Math.abs(rect.y + rect.height / 2 - target.y) < .01) continue
+    moveDirectLabel({ id: key, seriesId: '', name: '', bounds: rect, nameBounds: rect, texts: [text], leaders: [] }, target.x, target.y)
   }
 }
 
@@ -136,6 +182,36 @@ export function applyDirectLabelPositions(instance: ECharts, scene: ResolvedScen
   const hidden: Array<Text | Polyline> = []
   const hide = (element: Text | Polyline) => { element.ignore = true; element.markRedraw(); hidden.push(element) }
   const guide = scene.guides.find((item) => item.kind === 'direct-series')
+  const attachLeader = (label: EditableDirectLabel, anchor: number[], axis: 0 | 1) => {
+    const item = guide?.items.find((entry) => entry.seriesId === label.seriesId)
+    if (!item || config.seriesStyles[label.seriesName ?? '']?.showLegendLine === false && !item.leaderLine) return
+    label.ensureLeader = () => {
+      if (label.leaders.length) {
+        if (!label.cancelLeader) {
+          const original = label.leaders.map((leader) => ({ ignore: leader.ignore, points: leader.shape.points?.map((point) => [...point]), hadAutomatic: automaticLeaders.has(leader) }))
+          label.cancelLeader = () => label.leaders.forEach((leader, index) => {
+            leader.ignore = original[index].ignore
+            if (original[index].points) leader.setShape({ points: original[index].points })
+            if (!original[index].hadAutomatic) automaticLeaders.delete(leader)
+            leader.markRedraw()
+          })
+        }
+        for (const leader of label.leaders) { leader.ignore = false; leader.markRedraw() }
+        return
+      }
+      const line = new graphic.Polyline({ silent: true, z: 49, shape: directLeaderShape(anchor, closestLabelEdge(anchor, label.bounds), axis), style: directLeaderStyle(config, item.color) })
+      edgeAttachedLeaders.add(line)
+      label.leaders.push(line)
+      label.cancelLeader = () => {
+        instance.getZr().remove(line)
+        label.leaders = label.leaders.filter((leader) => leader !== line)
+        addedLeaders.set(instance, (addedLeaders.get(instance) ?? []).filter((leader) => leader !== line))
+        label.cancelLeader = undefined
+      }
+      addedLeaders.set(instance, [...(addedLeaders.get(instance) ?? []), line])
+      instance.getZr().add(line)
+    }
+  }
   const bar = scene.plot.kind === 'bar' && !isMarimekkoChart(config.kind)
   const above = bar && scene.plot.kind === 'bar' && scene.plot.orientation === 'horizontal'
   if (guide?.visible && (bar || ['line', 'area', 'smoothing', 'interval'].includes(scene.plot.kind)) && guide.placement !== 'inside') {
@@ -143,6 +219,7 @@ export function applyDirectLabelPositions(instance: ECharts, scene: ResolvedScen
     const sides = new Map<boolean, EditableDirectLabel[]>()
     const leaders: Polyline[] = []
     const series = instance.getOption().series as LabelSeries[]
+    const pointLabels = nativePointLabelTexts(instance, true)
     for (const label of labels) {
       const left = label.side ? label.side === 'left' : !above && label.bounds.x + label.bounds.width / 2 < plot.x + plot.width / 2
       const items = sides.get(left) ?? []
@@ -163,6 +240,21 @@ export function applyDirectLabelPositions(instance: ECharts, scene: ResolvedScen
       const anchors = new Map(items.map((label) => {
         const x = left ? label.bounds.x + label.bounds.width : label.bounds.x
         const y = label.bounds.y + label.bounds.height / 2
+        if (bar && scene.plot.kind === 'bar') {
+          const seriesIndex = scene.plot.series.findIndex((entry) => entry.id === label.seriesId)
+          const source = series.find((entry) => entry.customBarOf === label.seriesName && entry.name?.startsWith('__bar-direct-label:'))
+          const value = source?.data?.[0]?.value
+          if (seriesIndex >= 0 && Array.isArray(value)) {
+            const horizontal = scene.plot.orientation === 'horizontal'
+            const point = instance.convertToPixel({ gridIndex: 0 }, horizontal ? [value[1], value[0]] : value) as number[]
+            const time = scene.plot.categoryAxis.timeScale
+            const count = time ? scene.plot.categories.filter(({ value }) => value instanceof Date && +value >= time.min && +value <= time.max).length : scene.plot.categories.length
+            const band = (horizontal ? plot.height : plot.width) / Math.max(1, count)
+            const mark = scene.plot.series[seriesIndex].marks.find((entry) => entry.id === source?.data?.[0]?.elementId)
+            const geometry = barSeriesGeometry(band, config, scene.plot.series.length, seriesIndex, scene.plot.stacking !== 'none', mark?.style.width)
+            if (point?.every(Number.isFinite)) return [label, horizontal ? [point[0], point[1] + geometry.offset - geometry.width / 2] : [point[0] + geometry.offset + (left ? -1 : 1) * geometry.width / 2, point[1]]]
+          }
+        }
         const existing = label.leaders[0]?.shape.points?.[0]
         if (existing) return [label, existing]
         const candidates = series.flatMap(({ directLabelAnchor, directLabelSide, id, segmentOf }) => {
@@ -173,6 +265,23 @@ export function applyDirectLabelPositions(instance: ECharts, scene: ResolvedScen
         const nearest = candidates.sort((a, b) => Math.abs(a[0] - x) - Math.abs(b[0] - x))[0]
         return [label, nearest ?? (above ? [center(label), plot.y] : [left ? plot.x : plot.x + plot.width, y])]
       }))
+      if (!above && ['line', 'smoothing', 'interval'].includes(scene.plot.kind)) for (const label of items) {
+        const anchor = anchors.get(label)!
+        const side = left ? 'left' : 'right'
+        const match = pointLabels.find(({ owner, point, pixel, text }) =>
+          !label.texts.includes(text) && point.label?.position === side &&
+          (owner.id === label.seriesId || owner.id?.endsWith(`:${label.seriesId}`)) &&
+          Math.abs(pixel[0] - anchor[0]) < 1 && Math.abs(pixel[1] - anchor[1]) < 1)
+        if (match) {
+          const valueBounds = bounds(match.text)
+          const nameBounds = bounds(label.texts[0])
+          const item = guide.items.find((entry) => entry.seriesId === label.seriesId)
+          const lineHeight = item ? Math.round(item.style.size * item.style.lineHeight / 100) : nameBounds.height
+          moveDirectLabel({ id: match.key, seriesId: label.seriesId, name: '', bounds: valueBounds, nameBounds: valueBounds, texts: [match.text], leaders: [] }, valueBounds.x + valueBounds.width / 2, nameBounds.y + Math.min(lineHeight, nameBounds.height) / 2)
+          label.texts.push(match.text)
+          label.bounds = union(label.texts.map(bounds))
+        }
+      }
       const crossAxis = above ? 0 : 1
       const visible = items.sort((a, b) => anchors.get(a)![crossAxis] - anchors.get(b)![crossAxis] || center(a) - center(b)).filter((item) => {
         if (config.directLabelPositions?.[item.id]) return true
@@ -190,16 +299,17 @@ export function applyDirectLabelPositions(instance: ECharts, scene: ResolvedScen
         const item = guide.items.find((item) => item.seriesId === label.seriesId)
         const pinned = config.directLabelPositions?.[label.id]
         const anchor = anchors.get(label)!
+        attachLeader(label, anchor, above ? 1 : 0)
         const moved = pinned
           ? Math.abs(pinned.x * instance.getWidth() - naturalX) > 1 || Math.abs(pinned.y * instance.getHeight() - naturalY) > 1
           : Math.abs((above ? targetX : targetY) - anchor[crossAxis]) > 1
         const x = left ? label.bounds.x + label.bounds.width : label.bounds.x
         const lineHeight = item ? Math.round(item.style.size * item.style.lineHeight / 100) : label.bounds.height
-        const edge = above ? [naturalX, label.bounds.y + label.bounds.height + 3] : [x + (left ? 3 : -3), label.bounds.y + Math.min(lineHeight, label.bounds.height) / 2]
+        const edge = above ? [naturalX, label.bounds.y + label.bounds.height + 3] : [x + (left ? 3 : -3), label.bounds.y + (bar ? label.bounds.height / 2 : Math.min(lineHeight, label.bounds.height) / 2)]
         if (bar) for (const leader of label.leaders) {
           if (!leader.shape.points?.length) continue
           automaticLeaders.set(leader, leader.shape.points)
-          setLeaderPoints(leader, [leader.shape.points[0], edge])
+          setLeaderPoints(leader, [anchor, edge])
         }
         if (!label.leaders.length && item && (item.leaderLine || config.kind !== 'bump' && config.seriesStyles[label.seriesName ?? '']?.showLegendLine !== false && moved)) {
           const ranking = config.kind === 'bump'
@@ -218,8 +328,16 @@ export function applyDirectLabelPositions(instance: ECharts, scene: ResolvedScen
     addedLeaders.set(instance, leaders)
   }
   for (const label of labels) {
+    if (!label.ensureLeader) {
+      const anchor = label.anchor ?? label.leaders[0]?.shape.points?.[0] ?? [label.bounds.x + label.bounds.width / 2, label.bounds.y + label.bounds.height / 2]
+      attachLeader(label, anchor, guide?.placement === 'above' ? 1 : 0)
+    }
     const position = config.directLabelPositions?.[label.id]
-    if (position && Number.isFinite(position.x) && Number.isFinite(position.y)) moveDirectLabel(label, position.x * instance.getWidth(), position.y * instance.getHeight())
+    if (position && Number.isFinite(position.x) && Number.isFinite(position.y)) {
+      label.ensureLeader?.()
+      moveDirectLabel(label, position.x * instance.getWidth(), position.y * instance.getHeight())
+      label.cancelLeader = undefined
+    }
   }
   const candidates = labels.map((label) => ({
     label, pinned: Boolean(config.directLabelPositions?.[label.id]), bounds: label.bounds,
@@ -234,8 +352,8 @@ export function applyDirectLabelPositions(instance: ECharts, scene: ResolvedScen
       if (pinned) return [label]
       const routesForLabel = routes.get(candidate)
       if (!routesForLabel) {
-        for (const element of [...label.texts, ...label.leaders]) hide(element)
-        return []
+        for (const leader of label.leaders) hide(leader)
+        return [label]
       }
       leaders.forEach(({ leader, points }, index) => {
         if (points === routesForLabel[index]) return

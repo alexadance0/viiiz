@@ -18,7 +18,7 @@ const pointFromBar = (mark: ReturnType<typeof compileNativeBarScene>['plot']['se
     type: 'point', id: mark.id, datumId: mark.datumId, seriesId: mark.seriesId, legacyKey: mark.legacyKey,
     category: mark.category, categoryIndex: mark.categoryIndex, value: mark.value, displayCategory: mark.displayCategory, displayValue: mark.displayValue,
     marker: { visible: true, shape: override?.markerShape ?? seriesStyle?.markerShape ?? 'circle', size: override?.markerSize ?? seriesStyle?.markerSize ?? 12, fill: override?.markerFill ?? seriesStyle?.markerFill ?? mark.style.color ?? color, stroke: override?.markerBorder ?? override?.color ?? seriesStyle?.markerBorder ?? color, strokeWidth: override?.markerBorderWidth ?? seriesStyle?.markerBorderWidth ?? 1, opacity: override?.fillOpacity ?? seriesStyle?.fillOpacity ?? 1 },
-    label: { visible: mark.value != null && (override?.showLabel ?? visible), text: override?.label || mark.label.text, style: override?.valueText ?? config.valueText, position: override?.labelPosition ?? position },
+    label: { visible: mark.value != null && (override?.showLabel ?? (visible && seriesStyle?.showValueLabels !== false)), text: override?.label || mark.label.text, style: mark.label.style, position: override?.labelPosition ?? position },
   }
 }
 

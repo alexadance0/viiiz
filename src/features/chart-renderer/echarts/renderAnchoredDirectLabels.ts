@@ -37,7 +37,7 @@ export function renderAnchoredDirectLabels(scene: ResolvedNativeChartScene, anch
     return row.flatMap(({ item, anchor, height }, rowIndex) => {
       const x = above ? centers[rowIndex] : left ? rail.x + rail.width : rail.x
       const y = above ? rail.y + (Math.floor(index / rowSize) + 1) * plan.rowHeight - 5 : centers[rowIndex]
-      const info = { elementKey: `guide:direct:${item.seriesId}`, seriesId: item.seriesId, sourceSeriesName: anchor.name, selectionTarget: 'guide' }
+      const info = { elementKey: `guide:direct:${item.seriesId}`, seriesId: item.seriesId, sourceSeriesName: anchor.name, directLabelAnchor: [anchor.x, anchor.y], selectionTarget: 'guide' }
       const style = nativeGraphicTextStyle(item.style)
       const start = [anchor.x, anchor.y]
       const leaderY = y - height / 2 + style.lineHeight / 2

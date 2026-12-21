@@ -71,8 +71,11 @@ export function ColorEncodingSettings({ table, config, plugin, onChange, palette
   }
   const scaleSettings = numericColorSettings(config)
   const scale: NumericColorScale = scaleSettings ?? { mode: 'linear' }
-  const guides = useMemo(() => encoding && encoding.mode !== 'single' && plugin.validate(table, config).ok
-    ? plugin.compile(table, config).guides : [], [table, config, encoding, plugin])
+  const guides = useMemo(() => {
+    if (!encoding || encoding.mode === 'single') return []
+    const settings = map && encoding.showMissingInLegend === false ? { ...config, colorEncoding: { ...encoding, showMissingInLegend: true } } : config
+    return plugin.validate(table, settings).ok ? plugin.compile(table, settings).guides : []
+  }, [table, config, encoding, plugin, map])
   const guide = guides.find((item) => item.kind === 'color-scale')
   const domain = scaleSettings && guide ? numericColorDomain({ mode: scale.mode, min: guide.minimum, max: guide.maximum }, []) : undefined
   const model = createColorEncoding(table, config, target, domain)
@@ -203,6 +206,7 @@ export function ColorEncodingSettings({ table, config, plugin, onChange, palette
       {config.showLegend && encoding.mode === 'bins' && <ColorScaleSizeFields config={config} patch={(values) => onChange({ ...config, ...values })}/>}
       {config.showLegend && <TextStyleEditor label={encoding.mode === 'bins' ? 'Текст цветовой шкалы' : 'Текст легенды окраски'} value={config.legendText} customFonts={config.customFonts} onChange={(legendText) => onChange({ ...config, legendText })}/>}
       {hasMissing && <>
+        {map && <SettingsCheckbox isSelected={encoding.showMissingInLegend !== false} onChange={(showMissingInLegend) => patch({ showMissingInLegend })}>Показывать отсутствующие данные в легенде</SettingsCheckbox>}
         <label>Цвет отсутствующих данных<ColorControl title="Цвет отсутствующих данных" value={encoding.missingColor ?? '#e8e7eb'} swatches={config.palette} onChange={(missingColor) => patch({ missingColor })}/></label>
         <label>Подпись отсутствующих данных<input value={encoding.missingLabel ?? 'Нет данных'} onChange={(event) => patch({ missingLabel: event.target.value })}/></label>
         {(target === 'bar' || target === 'map') && <label>Оформление отсутствующих данных<select value={encoding.missingPattern ?? 'none'} onChange={(event) => patch({ missingPattern: event.target.value as 'none' | 'diagonal' })}><option value="none">Сплошная заливка</option><option value="diagonal">Диагональная штриховка</option></select></label>}
@@ -225,7 +229,7 @@ export function ColorEncodingMode({ table, config, onChange, target = 'map' }: {
       ...config, showLegend: true, showDirectLabels: false,
       ...(map && value === 'bins' && !encoding && { legendPosition: config.heatmapScalePosition ?? 'right' }),
       colorEncoding: {
-        mode: value, field, missingPattern: 'diagonal', missingLabel: 'Нет данных',
+        mode: value, field, missingPattern: 'diagonal', missingLabel: 'Нет данных', showMissingInLegend: encoding?.showMissingInLegend,
         missingColor: config.heatmapMissingColor ?? '#e8e7eb',
         ...(value === 'bins' && { numericScale: { mode: 'linear', count: 4 }, ...(map && { mapTransition: 'smooth' }) }),
       },

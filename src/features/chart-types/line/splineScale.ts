@@ -15,8 +15,8 @@ export function splineValueDomain(scene: LineLayout) {
   const min = transform(domain.min), max = transform(domain.max)
   if (!Number.isFinite(min) || !Number.isFinite(max) || min === max) return undefined
   const axisX = (time: number) => {
-    const inset = plot.categoryAxis.pointInset ?? 0
-    return bounds.x + bounds.width * (axis.min === axis.max ? .5 + (time - axis.min) / 86400000 : inset + (1 - 2 * inset) * (time - axis.min) / (axis.max - axis.min))
+    const start = plot.categoryAxis.pointInsetStart ?? plot.categoryAxis.pointInset ?? 0, end = plot.categoryAxis.pointInsetEnd ?? plot.categoryAxis.pointInset ?? 0
+    return bounds.x + bounds.width * (axis.min === axis.max ? .5 + (time - axis.min) / 86400000 : start + (1 - start - end) * (time - axis.min) / (axis.max - axis.min))
   }
   const values: number[] = []
   for (const series of plot.series) {

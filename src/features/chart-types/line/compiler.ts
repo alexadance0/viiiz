@@ -143,7 +143,7 @@ export function compilePreparedPointScene(table: DataTable, config: ChartConfig,
       const category = prepared.categories[categoryIndex]
       const legacyKey = legacyPointElementKey(source.name, category)
       const override = config.elementStyles[legacyKey]
-      const requestedPosition = override?.labelPosition ?? config.valueLabelPosition ?? 'auto'
+      const requestedPosition = override?.labelPosition ?? style?.valueLabelPosition ?? config.valueLabelPosition ?? 'auto'
       const labelPosition = endsOnly && categoryIndex === firstValue ? 'left' : endsOnly && categoryIndex === lastValue ? 'right' : requestedPosition === 'bottom' || requestedPosition === 'auto' ? requestedPosition : 'top'
       const rowIndex = sourceRow?.(category, source.name)
       const datumId = policy.datumId?.(source, categoryIndex) ?? (rowIndex != null ? rawDatumId(rowIndex, source.name) : aggregateDatumId(category, source.name))
@@ -164,7 +164,7 @@ export function compilePreparedPointScene(table: DataTable, config: ChartConfig,
           stroke: displayColor ?? override?.markerBorder ?? override?.color ?? marker.stroke,
           strokeWidth: override?.markerBorderWidth ?? marker.strokeWidth, opacity: override?.fillOpacity ?? style?.fillOpacity ?? 1,
         },
-        label: { visible: override?.showLabel ?? (config.showValues && labelIndices.has(categoryIndex)), text: override?.label || formatChartNumber(value, config), style: override?.valueText ?? config.valueText, position: labelPosition },
+        label: { visible: override?.showLabel ?? (config.showValues && labelIndices.has(categoryIndex)), text: override?.label || formatChartNumber(value, config), style: { ...config.valueText, ...style?.valueText, ...((style?.valueLabelColorBySeries ?? config.valueLabelColorBySeries) ? { color } : {}), ...override?.valueText }, position: labelPosition },
       }
     })
     const referenceInterpolation = references.find((item) => item.name === source.name)?.interpolation

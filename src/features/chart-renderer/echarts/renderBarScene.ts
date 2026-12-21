@@ -18,7 +18,7 @@ import type { ResolvedReservation } from '../../chart-layout/reservations'
 import { horizontalCategoryLabelPlacement, gridLabelTicks, labelsAboveGrid, verticalAxisLabelPlacement, reservedAxisLabelGap } from '../../chart-layout/axisLabelPlacement'
 import type { ResolvedComparisonStemScene } from '../../chart-types/comparison-stem/layout'
 import { renderTimeAxis } from './renderTimeAxis'
-import { directLeaderShape, directLeaderStyle } from '../../chart-layout/directLabelLayout'
+import { directLeaderShape, directLeaderStyle, stackedLabelGap } from '../../chart-layout/directLabelLayout'
 
 export type ResolvedNativeBarScene = NativeChartScene & { plot: CartesianBarPlotScene; geometry: ResolvedSceneGeometry; resolvedReservations: ResolvedReservation[] }
 export const nativeTextStyle = (style: ChartTextStyle) => ({ color: style.color, fontFamily: style.fontFamily, fontSize: style.size, fontWeight: style.weight, fontStyle: style.italic ? 'italic' : 'normal', lineHeight: Math.round(style.size * style.lineHeight / 100), align: style.align })
@@ -64,9 +64,11 @@ function customBarSeries(scene: ResolvedNativeBarScene) {
 
 function absorbedLabelSeries(scene: ResolvedNativeBarScene) {
   const config = scene.compatibilityConfig
-  if (!supportsBarLabelAbsorption(config.kind) || !config.barValueLabelAbsorption) return []
+  if (!supportsBarLabelAbsorption(config.kind)) return []
   const horizontal = scene.plot.orientation === 'horizontal', stacked = scene.plot.stacking !== 'none'
   return scene.plot.series.flatMap((series, seriesIndex) => {
+    const seriesStyle = config.seriesStyles[series.name]
+    if (!(seriesStyle?.barValueLabelAbsorption ?? config.barValueLabelAbsorption)) return []
     const marks = series.marks.filter((mark) => mark.value != null && mark.label.visible && !config.elementStyles[mark.legacyKey]?.barLabelPosition)
     if (!marks.length) return []
     const maximumLabelWidth = Math.max(...marks.map((mark) => measureTextWidth(mark.label.text, mark.label.style.size, mark.label.style.fontFamily, mark.label.style.weight)))
@@ -90,9 +92,9 @@ function absorbedLabelSeries(scene: ResolvedNativeBarScene) {
         const category = end[horizontal ? 1 : 0] + geometry.offset
         const width = Math.max(...mark.label.text.split('\n').map((line) => measureTextWidth(line, mark.label.style.size, mark.label.style.fontFamily, mark.label.style.weight)))
         const height = Math.round(mark.label.style.size * mark.label.style.lineHeight / 100) * mark.label.text.split('\n').length
-        const stride = denseValueLabelStride(horizontal, band, maximumLabelWidth, maximumLabelHeight, config.valueLabelHideOverlap ?? false)
+        const stride = denseValueLabelStride(horizontal, band, maximumLabelWidth, maximumLabelHeight, config.seriesStyles[series.name]?.valueLabelHideOverlap ?? config.valueLabelHideOverlap ?? false)
         if (!showDenseValueLabel(categoryIndex, scene.plot.categories.length, stride)) return null
-        const placement = absorbedBarLabelPlacement(horizontal, start[horizontal ? 0 : 1], end[horizontal ? 0 : 1], category, width, height, config.barValueLabelAbsorptionPadding ?? 10, config.barValueLabelInsidePosition ?? 'end', 'end', geometry.width)
+        const placement = absorbedBarLabelPlacement(horizontal, start[horizontal ? 0 : 1], end[horizontal ? 0 : 1], category, width, height, seriesStyle?.barValueLabelAbsorptionPadding ?? config.barValueLabelAbsorptionPadding ?? 10, seriesStyle?.barValueLabelInsidePosition ?? config.barValueLabelInsidePosition ?? 'end', seriesStyle?.barValueLabelOutsidePosition ?? config.barValueLabelOutsidePosition ?? 'end', geometry.width)
         return { type: 'text', info: { elementId: mark.id, datumId: mark.datumId, seriesId: mark.seriesId, elementKey: mark.legacyKey, sourceSeriesName: series.name, displayValue: mark.displayValue, colorLabel: mark.colorLabel, displayCategory: mark.displayCategory, displayColor: mark.style.color }, style: { x: placement.x, y: placement.y, text: mark.label.text, ...graphicTextStyle(mark.label.style), fill: placement.inside && mark.label.autoContrast ? contrastText(mark.style.color, 4.5, mark.style.opacity, config.canvasBackground) : mark.label.style.color, align: placement.align, verticalAlign: placement.verticalAlign } }
       },
     }]
@@ -106,7 +108,7 @@ function directLabelSeries(scene: ResolvedNativeBarScene) {
   const horizontal = scene.plot.orientation === 'horizontal'
   return scene.plot.series.flatMap((series, seriesIndex) => {
     const item = guide.items.find((candidate) => candidate.seriesId === series.id)
-    const index = horizontal || guide.placement === 'outside-axis' && guide.side === 'left' ? series.marks.findIndex((mark) => mark.value != null) : series.marks.findLastIndex((mark) => mark.value != null)
+    const index = horizontal || guide.side === 'left' ? series.marks.findIndex((mark) => mark.value != null) : series.marks.findLastIndex((mark) => mark.value != null)
     const mark = series.marks[index]
     if (!item?.visible || !mark || mark.value == null) return []
     const previous = scene.plot.stacking === 'none' ? config.yAxisScaleType === 'log' ? scene.plot.valueDomain.min : 0 : scene.plot.series.slice(0, seriesIndex).reduce((sum, candidate) => {
@@ -122,7 +124,7 @@ function directLabelSeries(scene: ResolvedNativeBarScene) {
         const anchor = api.coord(horizontal ? [data.value[1], coordinate] : [coordinate, data.value[1]])
         const band = scene.plot.categoryAxis.timeScale ? categoryBand(scene) : Math.abs(api.size(horizontal ? [0, 1] : [1, 0])[horizontal ? 1 : 0])
         const geometry = barSeriesGeometry(band, config, scene.plot.series.length, seriesIndex, scene.plot.stacking !== 'none', mark.style.width)
-        const gap = config.directLabelGap ?? 14
+        const gap = horizontal ? config.directLabelGap ?? 14 : stackedLabelGap(config.directLabelGap ?? 14, scene.plot.stacking !== 'none', guide.items.filter((item) => item.visible).length)
         const left = guide.side === 'left'
         const labelWidth = Math.max(40, Math.floor(scene.geometry.plot.width / Math.max(1, scene.plot.series.length)) - 12)
         const rawLabel = `${item.label}${item.note ? `\n${item.note}` : ''}`
@@ -343,7 +345,7 @@ function directLeaderGraphics(scene: ResolvedNativeBarScene) {
     const style = config.seriesStyles[series.name]
     const guideItem = guide?.kind === 'direct-series' ? guide.items.find((item) => item.seriesId === series.id) : undefined
     if (!guideItem?.visible || !(style?.showLegendLine ?? config.showDirectLabelLines)) return []
-    const index = horizontal || guide?.kind === 'direct-series' && guide.placement === 'outside-axis' && guide.side === 'left' ? series.marks.findIndex((mark) => mark.value != null) : series.marks.findLastIndex((mark) => mark.value != null)
+    const index = horizontal || guide?.kind === 'direct-series' && guide.side === 'left' ? series.marks.findIndex((mark) => mark.value != null) : series.marks.findLastIndex((mark) => mark.value != null)
     const value = series.marks[index]?.value
     if (index < 0 || value == null) return []
     const previous = scene.plot.stacking === 'none' ? config.yAxisScaleType === 'log' ? scene.plot.valueDomain.min : 0 : scene.plot.series.slice(0, seriesIndex).reduce((sum, candidate) => {
@@ -372,7 +374,6 @@ export function renderNativeBarScene(scene: ResolvedNativeBarScene): Record<stri
   const plot = scene.geometry.plot, canvas = scene.geometry.canvas
   const horizontal = scene.plot.orientation === 'horizontal'
   const insideOnly = scene.plot.stacking !== 'none'
-  const automaticInside = supportsBarLabelAbsorption(config.kind) && config.barValueLabelAbsorption
   const legendGuide = scene.guides.find((guide) => guide.kind === 'categorical-legend')
   const seriesNames = new Map(scene.plot.series.map((item) => [item.id, item.name]))
   const legendItems = legendGuide?.items.flatMap((item) => item.visible && item.target.kind === 'series' ? [{ ...item, rendererName: seriesNames.get(item.target.seriesId) ?? item.target.seriesId }] : []) ?? []
@@ -389,6 +390,7 @@ export function renderNativeBarScene(scene: ResolvedNativeBarScene): Record<stri
   const colorScaleGraphics = renderColorScale(colorScaleGuide, colorScaleGuide && colorScaleRail ? layoutColorScale(colorScaleGuide, scene.geometry.plot, colorScaleRail, config) : undefined, config)
   const series = scene.plot.series.map((item, seriesIndex) => {
     const seriesStyle = config.seriesStyles[item.name]
+    const automaticInside = supportsBarLabelAbsorption(config.kind) && (seriesStyle?.barValueLabelAbsorption ?? config.barValueLabelAbsorption)
     const resolvedLabelPosition = valueLabelPosition(barLabelPosition(config.valueLabelPosition, insideOnly), horizontal)
     return {
       id: item.id, name: item.name, type: 'bar', preserveLayerOrder: true, stack: scene.plot.stacking === 'none' ? undefined : 'total', triggerEvent: true, clip: true,
@@ -396,7 +398,7 @@ export function renderNativeBarScene(scene: ResolvedNativeBarScene): Record<stri
       ...(scene.plot.categoryAxis.timeScale ? { barWidth: barSeriesGeometry(categoryBand(scene), config, scene.plot.series.length, 0, scene.plot.stacking !== 'none').width, encode: { x: horizontal ? 1 : 0, y: horizontal ? 0 : 1 } } : {}),
       itemStyle: { color: item.color, opacity: seriesStyle?.fillOpacity ?? config.barFillOpacity ?? 1, borderWidth: 0, borderRadius: config.barBorderRadius ?? 0 },
       label: { show: config.showValues && !automaticInside, position: resolvedLabelPosition, formatter: (params: { dataIndex?: number; value?: unknown }) => params.dataIndex == null ? formatYAxisNumber(params.value, config) : item.marks[params.dataIndex]?.label.text ?? '', ...textStyle(config.valueText), ...valueLabelAlignment(resolvedLabelPosition), color: config.valueLabelAutoContrast !== false && resolvedLabelPosition.startsWith('inside') ? contrastText(item.color, 4.5, seriesStyle?.fillOpacity ?? config.barFillOpacity ?? 1, config.canvasBackground) : config.valueText.color, hideOverlap: config.valueLabelHideOverlap ?? false },
-      labelLayout: () => ({ hideOverlap: config.valueLabelHideOverlap ?? false, ...(insideOnly ? {} : { moveOverlap: horizontal && config.showDirectLabels ? 'shiftX' : horizontal ? 'shiftY' : 'shiftX' }) }),
+      labelLayout: () => ({ hideOverlap: seriesStyle?.valueLabelHideOverlap ?? config.valueLabelHideOverlap ?? false, ...(insideOnly ? {} : { moveOverlap: horizontal && config.showDirectLabels ? 'shiftX' : horizontal ? 'shiftY' : 'shiftX' }) }),
       markLine: config.showZeroLine && config.yAxisScaleType !== 'log' ? { silent: true, symbol: 'none', data: [{ [horizontal ? 'xAxis' : 'yAxis']: 0 }], lineStyle: { color: config.zeroLineColor, width: config.zeroLineWidth, type: config.zeroLineType }, label: { show: false } } : null,
       data: item.marks.map((mark, index) => {
         let position = valueLabelPosition(mark.label.position, horizontal, mark.value ?? 0)
@@ -415,7 +417,7 @@ export function renderNativeBarScene(scene: ResolvedNativeBarScene): Record<stri
         const thickness = barSeriesGeometry(categoryBand(scene), config, scene.plot.series.length, 0, scene.plot.stacking !== 'none').width
         const length = Math.abs(mark.value ?? 0) / Math.max(1e-9, scene.plot.valueDomain.max - scene.plot.valueDomain.min) * (horizontal ? plot.width : plot.height)
         const fits = !inside || (horizontal ? length >= labelWidth + 8 && thickness >= labelHeight + 4 : length >= labelHeight + 6 && thickness >= labelWidth + 4)
-        const pointLabel = { show: mark.label.visible && (fits || config.elementStyles[mark.legacyKey]?.showLabel === true || config.valueLabelHideOverlap === false), formatter: mark.label.text, position, ...textStyle(mark.label.style), ...valueLabelAlignment(position), color: mark.label.autoContrast && position.startsWith('inside') ? contrastText(mark.style.color, 4.5, mark.style.opacity, config.canvasBackground) : mark.label.style.color }
+        const pointLabel = { show: mark.label.visible && (fits || config.elementStyles[mark.legacyKey]?.showLabel === true || (seriesStyle?.valueLabelHideOverlap ?? config.valueLabelHideOverlap) === false), formatter: mark.label.text, position, ...textStyle(mark.label.style), ...valueLabelAlignment(position), color: mark.label.autoContrast && position.startsWith('inside') ? contrastText(mark.style.color, 4.5, mark.style.opacity, config.canvasBackground) : mark.label.style.color }
 
         const custom = mark.style.width != null || mark.style.borderWidth > 0
         return {

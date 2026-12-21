@@ -12,7 +12,7 @@ import type { LayoutReservation } from '../../chart-layout/reservations'
 import { layoutText, plainTextDocument } from '../../chart-layout/textLayout'
 import { numericTicks } from '../../chart-layout/axisTicks'
 import { legendMarkerWidth, legendSize } from '../../chart-layout/legendLayout'
-import { aboveDirectLabelPlan, MAX_DIRECT_LABEL_RAIL_FRACTION } from '../../chart-layout/directLabelLayout'
+import { aboveDirectLabelPlan, MAX_DIRECT_LABEL_RAIL_FRACTION, stackedLabelGap } from '../../chart-layout/directLabelLayout'
 import { LINE_INSET_RIGHT_WIDTH } from '../../../core/types'
 import { isMarimekkoChart, supportsDateLineInset } from '../../../core/chartKinds'
 import { splineValueDomain } from '../line/splineScale'
@@ -34,14 +34,17 @@ export function measuredAxis(scene: NativeCartesianScene, source: AxisSpec, esti
     const temporalBars = scene.plot.kind === 'bar' && scene.plot.categories.length > 0 && config.kind !== 'heatmap' && Boolean(source.timeScale)
     const visibleCategories = source.timeScale ? scene.plot.categories.filter(({ value }) => value instanceof Date && +value >= source.timeScale!.min && +value <= source.timeScale!.max).length : scene.plot.categories.length
     const pointSeries = scene.plot.kind === 'smoothing' ? scene.plot.layers : scene.plot.kind === 'line' || scene.plot.kind === 'area' || scene.plot.kind === 'interval' ? scene.plot.series : []
-    const labelInset = Math.max(0, ...pointSeries.flatMap((series) => series.points.filter((point) => point.label.visible).flatMap((point) => point.label.text.split('\n').map((line) => { const lateral = point.label.position === 'left' || point.label.position === 'right'; return measureTextWidth(line, point.label.style.size, point.label.style.fontFamily, point.label.style.weight) * (lateral ? 1 : .5) + (lateral ? point.marker.size / 2 + 8 : 5) }))))
+    const labelInset = (side: 'left' | 'right') => Math.max(0, ...pointSeries.flatMap((series) => series.points.filter((point) => point.label.visible && (point.label.position === side || point.label.position !== 'left' && point.label.position !== 'right' && point.categoryIndex === (side === 'left' ? 0 : scene.plot.categories.length - 1))).flatMap((point) => point.label.text.split('\n').map((line) => { const lateral = point.label.position === side; return measureTextWidth(line, point.label.style.size, point.label.style.fontFamily, point.label.style.weight) * (lateral ? 1 : .5) + (lateral ? point.marker.size / 2 + 8 : 5) }))))
     const edgeLabelInset = config.minimumPlotInsets && source.labels.visible && !source.timeScale
       ? Math.max(0, ...[scene.plot.categories[0], scene.plot.categories.at(-1)].flatMap((category) => category ? [layoutText({ document: plainTextDocument(category.label, source.labels.style), maxWidth: length, rotation: source.labels.rotation }).rotatedSize[source.orientation === 'horizontal' ? 'width' : 'height'] / 2 + 6] : []))
       : 0
     const inset = temporalBars
       ? Math.min(.25, Math.max(20, visibleCategories ? length / visibleCategories * (scene.plot.kind === 'bar' ? scene.plot.barWidth : 0) / 200 + 6 : 0) / Math.max(1, length))
-      : Math.max(Math.min(.04, 20 / Math.max(1, length)), Math.min(.12, labelInset / Math.max(1, length)), Math.min(.25, edgeLabelInset / Math.max(1, length)))
-    source = { ...source, pointInset: config.kind !== 'bump' && (scene.plot.categoryPlacement === 'point' || scene.plot.kind === 'comparison-stem' || temporalBars) ? Math.max(inset, config.sharedXPointInset ?? 0) : undefined }
+      : Math.max(Math.min(.04, 20 / Math.max(1, length)), Math.min(.25, edgeLabelInset / Math.max(1, length)))
+    const useInset = config.kind !== 'bump' && (scene.plot.categoryPlacement === 'point' || scene.plot.kind === 'comparison-stem' || temporalBars)
+    const start = Math.max(inset, config.sharedXPointInset ?? 0, Math.min(.12, labelInset('left') / Math.max(1, length)))
+    const end = Math.max(inset, config.sharedXPointInset ?? 0, Math.min(.12, labelInset('right') / Math.max(1, length)))
+    source = { ...source, pointInset: useInset ? Math.max(start, end) : undefined, pointInsetStart: useInset ? start : undefined, pointInsetEnd: useInset ? end : undefined }
     const dateAxis = source.timeScale ? fitCalendarAxis(source.timeScale, config, source.orientation === 'horizontal' ? estimatedPlot.width : estimatedPlot.height, source.orientation) : undefined
     const calendarTicks = source.calendarTicks
     if (dateAxis || calendarTicks) {
@@ -60,7 +63,7 @@ export function measuredAxis(scene: NativeCartesianScene, source: AxisSpec, esti
           const width = layoutText({ document: plainTextDocument(tick.label, source.labels.style), maxWidth: length, rotation }).rotatedSize.width
           return (width / 2 + 2 - (index ? availableRight : estimatedPlot.x)) / Math.max(1, length)
         }))
-        source = { ...source, pointInset: Math.max(source.pointInset ?? 0, Math.min(.25, edgeInset)) }
+        source = { ...source, pointInset: Math.max(source.pointInset ?? 0, Math.min(.25, edgeInset)), pointInsetStart: Math.max(source.pointInsetStart ?? 0, Math.min(.25, edgeInset)), pointInsetEnd: Math.max(source.pointInsetEnd ?? 0, Math.min(.25, edgeInset)) }
       }
       return { ...source, timeScale: dateAxis, labels: { ...source.labels, size, rotation }, title }
     }
@@ -129,6 +132,7 @@ export function resolveNativeCartesianScene(sourceScene: NativeChartScene, extra
     valueAxis = { ...valueAxis, labels: { ...valueAxis.labels, gap: valueAxis.labels.gap + directHeight + scene.document.composition.directLabelPlot } }
   }
   const reservations: LayoutReservation[] = [...extraReservations]
+  let directPairs: Array<{ index: number; width: number }> | undefined
   const header = scene.frameElements.filter((item) => item.role === 'title' || item.role === 'subtitle')
   if (header.length) {
     const height = header.reduce((sum, item, index) => sum + layoutText({ document: plainTextDocument(item.text, item.style), maxWidth: initial.content.width }).size.height + (index ? scene.document.composition.titleSubtitle : 0), 0)
@@ -178,7 +182,27 @@ export function resolveNativeCartesianScene(sourceScene: NativeChartScene, extra
         const plot = scene.plot
         const sidePointLabels = plot.kind === 'comparison-stem' && guide.placement === 'outside-axis'
         const anchoredSide = sidePointLabels || isMarimekkoChart(config.kind)
-        const width = Math.min(initial.content.width * MAX_DIRECT_LABEL_RAIL_FRACTION, Math.max(config.kind === 'bump' ? 0 : 80, ...items.flatMap((item) => [item.label, item.note ?? ''].flatMap((text) => text.split('\n').map((line) => measureTextWidth(line, item.style.size, item.style.fontFamily, item.style.weight))))) + (anchoredSide ? 0 : scene.document.composition.directLabelPlot))
+        const pointSeries = plot.kind === 'line' || plot.kind === 'interval' ? plot.series : plot.kind === 'smoothing' ? plot.layers : []
+        const dateAxis = 'dateAxis' in plot ? plot.dateAxis : undefined
+        const nameWidth = (item: typeof items[number]) => Math.max(...[item.label, item.note ?? ''].flatMap((text) => text.split('\n').map((line) => measureTextWidth(line, item.style.size, item.style.fontFamily, item.style.weight))))
+        const labelGap = plot.kind === 'bar' ? stackedLabelGap(scene.document.composition.directLabelPlot, plot.stacking !== 'none', items.length) : scene.document.composition.directLabelPlot
+        if (pointSeries.length && guide.placement !== 'outside-axis') {
+          directPairs = items.flatMap((item) => {
+            const series = pointSeries.find((candidate) => candidate.id === item.seriesId)
+            if (!series) return []
+            const visible = series.points.filter((point) => point.value != null && (!dateAxis || !(point.category instanceof Date) || +point.category >= dateAxis.min && +point.category <= dateAxis.max))
+            const point = guide.side === 'left' ? visible[0] : visible.at(-1)
+            if (!point) return []
+            const lateral = point.label.visible && point.label.position === guide.side && point.label.text.trim()
+            const valueWidth = lateral ? Math.max(...point.label.text.split('\n').map((line) => measureTextWidth(line, point.label.style.size, point.label.style.fontFamily, point.label.style.weight))) : 0
+            const markers = point.marker.visible || (config.seriesStyles[series.name]?.showValueLabelMarkers ?? config.showValueLabelMarkers) !== false
+            const distance = lateral ? Math.max(labelGap, valueWidth + Math.max(5, (markers ? point.marker.size / 2 : 0) + 4) + 6) : labelGap
+            return [{ index: point.categoryIndex, width: nameWidth(item) + distance + 2 }]
+          })
+        }
+        const width = directPairs?.length
+          ? Math.min(initial.content.width * .45, Math.max(...directPairs.map((pair) => pair.width)))
+          : Math.min(initial.content.width * MAX_DIRECT_LABEL_RAIL_FRACTION, Math.max(config.kind === 'bump' ? 0 : 80, ...items.map(nameWidth)) + (anchoredSide ? 0 : labelGap))
         const markerRadius = sidePointLabels ? plot.series.reduce((radius, series) =>
           series.points.reduce((maximum, { marker }) => Math.max(maximum, (marker.size + marker.strokeWidth) / 2), radius), 0) : 0
         const gap = anchoredSide ? scene.document.composition.directLabelPlot + markerRadius : 0
@@ -212,11 +236,20 @@ export function resolveNativeCartesianScene(sourceScene: NativeChartScene, extra
     }
   }
   // Rotation and wrapping depend on the space left after guides and axes.
-  for (let pass = 0; (categoryAxis.orientation === 'horizontal' || categoryAxis.timeScale) && pass < 2; pass += 1) {
+  for (let pass = 0; (categoryAxis.orientation === 'horizontal' || categoryAxis.timeScale) && pass < (directPairs?.length ? 6 : 2); pass += 1) {
     categoryAxis = measuredAxis(scene, scene.plot.categoryAxis, frame.plot)
     const revised = axisReservation(categoryAxis, 50)
     const index = reservations.findIndex((item) => item.id === 'axis:category')
     if (index >= 0 && revised) reservations[index] = revised
+    const directIndex = reservations.findIndex((item) => item.id === 'guide:direct-series')
+    if (directPairs?.length && directIndex >= 0 && directGuide?.kind === 'direct-series') {
+      const needed = Math.max(...directPairs.map((pair) => {
+        const fraction = categoryAxisFraction(scene.plot.categories, categoryAxis, pair.index, scene.plot.categoryPlacement)
+        const inset = frame.plot.width * Math.max(0, directGuide.side === 'left' ? fraction : 1 - fraction)
+        return pair.width - inset
+      }))
+      reservations[directIndex] = { ...reservations[directIndex], size: Math.max(1, Math.min(initial.content.width * .45, Math.ceil(needed))) }
+    }
     frame = resolveFrame({ canvas: scene.document.canvas, spacing: scene.document.composition, reservations })
   }
   const reservationGeometry = Object.fromEntries(frame.resolvedReservations.map(({ reservation, bounds }) => [reservation.id, bounds]))

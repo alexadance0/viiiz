@@ -5,7 +5,9 @@ import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/
 import handler from './handler'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
 import { createServer } from './server'
+import { chartRegistry } from '../core/chartRegistry'
 import { parseProject } from '../features/projects/project'
+import generated from './catalog.generated.json' with { type: 'json' }
 import { currencyData } from './currencyData.fixture'
 import { compileNativeLineScene } from '../features/chart-types/line/compiler'
 
@@ -85,5 +87,141 @@ describe('MCP chart creation', () => {
     const result = await client.callTool({ name: 'create_chart', arguments: { ...input, kind: 'scatter' } })
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result)).toContain('numeric x')
+  })
+})
+
+describe('MCP settings reference', () => {
+  async function lookup(args: Record<string, unknown> = {}) {
+    const result = await client.callTool({ name: 'get_chart_settings', arguments: args })
+    expect(result.isError).not.toBe(true)
+    return JSON.parse((result.content as Array<{ text: string }>)[0].text)
+  }
+
+  it('paginates the whole editor inventory, including settings without defaults', async () => {
+    const keys = new Set<string>()
+    let offset = 0
+    do {
+      const page = await lookup({ offset, limit: 30 })
+      expect(page.items.length).toBeGreaterThan(0)
+      for (const item of page.items) {
+        expect(item.description).toBeTruthy()
+        expect(item.schema).toBeDefined()
+        expect(keys.has(item.key)).toBe(false)
+        keys.add(item.key)
+      }
+      offset = page.nextOffset
+      if (offset === null) expect(keys.size).toBe(page.total)
+    } while (offset !== null)
+    expect(keys).toEqual(new Set(Object.keys(generated.catalog)))
+    expect(keys.has('legendLabelColorByCategory')).toBe(true)
+  })
+
+  it('distinguishes editor-only fields, dedicated arguments, and actual editable fields', async () => {
+    const page = await lookup({ keys: ['kind', 'xField', 'multiples', 'sharedXPointInset', 'xAxisStartLabel', 'legendPosition', 'missingKey'] })
+    expect(page.unknownKeys).toEqual(['missingKey'])
+    expect(page.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'kind', access: 'parameter', parameter: 'kind' }),
+      expect.objectContaining({ key: 'xField', parameter: 'xLabel' }),
+      expect.objectContaining({ key: 'multiples', access: 'editor' }),
+      expect.objectContaining({ key: 'sharedXPointInset', access: 'internal' }),
+      expect.objectContaining({ key: 'xAxisStartLabel', access: 'deprecated' }),
+      expect.objectContaining({ key: 'legendPosition', access: 'settings', editorDefault: 'top' }),
+    ]))
+    expect((await lookup({ group: 'scatter', kind: 'line' })).total).toBe(0)
+    expect((await lookup({ group: 'legend', query: 'маркер', kind: 'line' })).items[0].key).toBe('legendMarker')
+    expect((await lookup({ kind: 'sankey', keys: ['sankeyTargetField'] })).items[0].parameter).toBe('roles.target')
+  })
+
+  const chart = { title: 'Валюты', xLabel: 'Год', yLabel: 'Доллар США', kind: 'line', rows: [{ x: 2023, y: 61.4 }, { x: 2024, y: 63.2 }] }
+  it('discovers and round-trips nested series settings, annotations and legend options', async () => {
+    const page = await lookup({ kind: 'line', access: 'settings', query: 'markerShape', keys: ['seriesStyles'] })
+    const [series] = page.items
+    const style = series.schema.additionalProperties.properties
+    expect(style.markerShape.enum).toContain('diamond')
+    expect(style.markerSize).toMatchObject({ minimum: 2, maximum: 80 })
+    const settings = { seriesStyles: series.example, legendLabelColorByCategory: true, showLegend: true,
+      annotations: (await lookup({ keys: ['annotations'] })).items[0].example, legendMarker: 'circle', legendPosition: 'bottom' }
+    const result = await client.callTool({ name: 'create_chart', arguments: { ...chart, settings } })
+    expect(result.isError).not.toBe(true)
+    const resource = (result.content as Array<{ resource?: { text: string } }>).find(item => item.resource)?.resource
+    expect(parseProject(resource!.text).config).toMatchObject(settings)
+  })
+  it('rejects invalid enums, ranges, nested keys and protected fields before export', async () => {
+    for (const settings of [{ legendPosition: 'middle' }, { seriesStyles: { USD: { markerShape: 'square' } } },
+      { seriesStyles: { USD: { markerSize: 81 } } }, { seriesStyles: { USD: { invented: 1 } } },
+      { canvasWidth: 10001 }, { valueLabelCount: 0 }, { kind: 'bar' }, { scatterPointSize: 20 }, { title: 'override' }]) {
+      const result = await client.callTool({ name: 'create_chart', arguments: { ...chart, settings } })
+      expect(result.isError, JSON.stringify(settings)).toBe(true)
+      expect(JSON.stringify(result.content)).toContain(Object.keys(settings)[0])
+    }
+  })
+})
+
+describe('Chart registry and data roles', () => {
+  async function types(args: Record<string, unknown> = {}) {
+    const response = await client.callTool({ name: 'list_chart_types', arguments: args })
+    return JSON.parse((response.content as Array<{ text: string }>)[0].text)
+  }
+  it('creates a project for every registered kind from its public example', async () => {
+    const items = await types()
+    expect(items.map((item: { kind: string }) => item.kind)).toEqual(chartRegistry.map(p => p.id))
+    for (const plugin of chartRegistry) {
+      const { example } = await types({ kind: plugin.id })
+      const response = await client.callTool({ name: 'create_chart', arguments: example })
+      expect(response.isError, plugin.id + ': ' + JSON.stringify(response.content).slice(0, 350)).not.toBe(true)
+      const resources = (response.content as Array<{ resource?: { text: string } }>).filter(c => c.resource)
+      expect(resources).toHaveLength(1)
+      const { table, config } = parseProject(resources[0].resource!.text)
+      expect(config.kind).toBe(plugin.id)
+      expect(plugin.validate(table, config).ok).toBe(true)
+      expect(plugin.compile(table, config)).toBeDefined()
+    }
+  }, 30000)
+})
+
+describe('Column bindings', () => {
+  const columns = [
+    { name: 'Период', type: 'year' }, { name: 'Продажи', type: 'number' },
+    { name: 'План', type: 'number' }, { name: 'Доля', type: 'number' }, { name: 'Город', type: 'text' },
+  ]
+  const table = { columns, rows: [[2023, 10, 11, 0.3, 'Омск'], [2024, 20, 21, 0.6, 'Томск']] }
+  async function create(kind: string, roles: Record<string, unknown>, options: Record<string, unknown> = {}) {
+    const result = await client.callTool({ name: 'create_chart', arguments: { kind, title: 'Проверка', table, roles, ...options } })
+    const resource = (result.content as Array<{ resource?: { text: string } }>).find(c => c.resource)?.resource
+    if (!resource) throw Error(JSON.stringify(result.content))
+    return parseProject(resource.text)
+  }
+  it('keeps left and right assignments, series appearance, and unused columns', async () => {
+    const project = await create('dual-axis', { x: 'Период', left: ['Продажи','План'], right: ['Доля'] },
+      { settings: { seriesStyles: { План: { color: '#123456' } } } })
+    expect(project.table.rows[0]).toMatchObject({ Период: '2023', Город: 'Омск' })
+    expect(project.table.rawRows?.[0].Период).toBe(2023)
+    expect(project.config.seriesStyles).toMatchObject({ Продажи: { dualAxisSide: 'left' }, План: { dualAxisSide: 'left', color: '#123456' }, Доля: { dualAxisSide: 'right' } })
+  })
+  it('handles a long table with repeated X values and two series', async () => {
+    const long = { columns, rows: [...table.rows, [2023, 12, 12, 0.2, 'Томск'], [2024, 15, 15, 0.4, 'Омск']] }
+    const project = await create('line', { x: 'Период', y: ['Продажи'], series: 'Город' }, { table: long })
+    expect(compileNativeLineScene(project.table, project.config).plot.series.map(s => s.name)).toEqual(['Омск','Томск'])
+  })
+  it('applies auxiliary columns to the requested roles only', async () => {
+    const bubble = await create('bubble', { x: 'План', y: ['Продажи'], size: 'Доля', color: 'Город', label: 'Город' })
+    expect(bubble.config).toMatchObject({ scatterSizeField: 'Доля', scatterColorField: 'Город', scatterLabelField: 'Город', yFields: ['Продажи'] })
+    expect(bubble.config.distributionLabelField).toBeUndefined()
+    const histogram = await create('histogram', { y: ['Продажи'], group: 'Город', label: 'Период' })
+    expect(histogram.config).toMatchObject({ distributionGroupField: 'Город', distributionLabelField: 'Период' })
+    expect(histogram.config.waterfallGroupField).toBeUndefined()
+  })
+  it('rejects invalid roles, types, table widths, and incompatible editor data', async () => {
+    const xy = { x: 'План', y: ['Продажи'] }
+    await expect(create('bubble', xy)).rejects.toThrow('size')
+    await expect(create('bubble', { ...xy, size: 'Город' })).rejects.toThrow('numeric')
+    await expect(create('line', { ...xy, order: 'Период' })).rejects.toThrow('order')
+    await expect(create('line', { ...xy, y: ['Нет'] })).rejects.toThrow('unknown column')
+    await expect(create('line', { ...xy, y: ['План'] })).rejects.toThrow('separate')
+    await expect(create('line', xy, { table: { columns, rows: [[2024, 5]] } })).rejects.toThrow('cells')
+    await expect(create('line', xy, { settings: { scatterSizeField: 'Доля' } })).rejects.toThrow('protected')
+    await expect(create('dual-axis', { x: 'Период', left: ['План'], right: ['План'] })).rejects.toThrow('duplicate')
+    await expect(create('map-usa', { x: 'Город', y: ['План'] })).rejects.toThrow('xField')
+    await expect(create('sankey', { x: 'Город', target: 'Город', y: ['План'] })).rejects.toThrow('sankeyTargetField')
   })
 })

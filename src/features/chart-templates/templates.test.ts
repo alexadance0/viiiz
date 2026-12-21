@@ -14,6 +14,13 @@ describe('style templates', () => {
     const target = { ...config, seriesStyles: { a: { missingMode: 'gap' as const } } }
     expect(applyTemplate(target, template).seriesStyles.a).toMatchObject({ valueLabelMode: 'ends', missingMode: 'gap' })
   })
+  it('preserves histogram series label overrides in templates', () => {
+    const config = { ...createDefaultChartConfig(), kind: 'histogram' as const, yFields: ['a'], distributionHistogramLabels: 'range' as const, distributionHistogramRangeDecimals: 1, seriesStyles: { a: { distributionHistogramLabels: 'range' as const, distributionHistogramRangeDecimals: 2, valueLabelColorBySeries: true, valueText: { size: 23 } } } }
+    const template = parseTemplate(JSON.parse(JSON.stringify(createTemplate(config, 'Гистограмма', false))))
+    expect(template.style).toMatchObject({ distributionHistogramLabels: 'range', distributionHistogramRangeDecimals: 1 })
+    expect(template.seriesAppearance[0]).toMatchObject(config.seriesStyles.a)
+    expect(applyTemplate({ ...config, seriesStyles: {} }, template).seriesStyles.a).toMatchObject(config.seriesStyles.a)
+  })
   it('gives each ready style its own font family', () => {
     expect(new Set(builtInTemplates.map((preset) => preset.style.titleText?.fontFamily)).size).toBe(builtInTemplates.length)
   })

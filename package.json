@@ -11,7 +11,8 @@
     "test": "vitest run",
     "e2e": "playwright test",
     "preview": "vite preview",
-    "build:mcp": "esbuild src/mcp/handler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/mcp.js"
+    "check:mcp": "node scripts/mcp-catalog.mjs --check",
+    "build:mcp": "node scripts/mcp-catalog.mjs && esbuild src/mcp/handler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/mcp.js"
   },
   "dependencies": {
     "@heroui/react": "^3.2.2",

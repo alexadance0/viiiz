@@ -24,7 +24,7 @@ export function DirectLabelOverlay({ labels, config, width, height, onChange, on
   const label = labels.find((label) => label.id === selected)
   const commit = (label: EditableDirectLabel) => onChange({ ...positions, [label.id]: { x: (label.bounds.x + label.bounds.width / 2) / width, y: (label.bounds.y + label.bounds.height / 2) / height } })
   const move = (label: EditableDirectLabel, x: number, y: number) => {
-    moveDirectLabel(label, Math.max(label.bounds.width / 2, Math.min(width - label.bounds.width / 2, x)), Math.max(label.bounds.height / 2, Math.min(height - label.bounds.height / 2, y)))
+    moveDirectLabel(label, Math.max(label.bounds.width / 2, Math.min(width - label.bounds.width / 2, x)), Math.max(label.bounds.height / 2, Math.min(height - label.bounds.height / 2, y)), true)
     onRefresh()
   }
   useEffect(() => {
@@ -63,7 +63,7 @@ export function DirectLabelOverlay({ labels, config, width, height, onChange, on
         drag.current = null
       }} onPointerCancel={() => {
         const current = drag.current
-        if (current) move(label, current.x, current.y)
+        if (current) { move(label, current.x, current.y); label.cancelLeader?.(); onRefresh() }
         drag.current = null
       }} onKeyDown={(event) => {
         const direction = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key]

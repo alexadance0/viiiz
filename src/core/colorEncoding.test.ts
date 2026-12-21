@@ -147,6 +147,24 @@ describe('data color encoding', () => {
     expect(scale.missing).toMatchObject({ label: 'Нет данных', pattern: 'diagonal' })
   })
 
+  it.each(['categories', 'bins'] as const)('hides missing values only from the %s map legend', (mode) => {
+    const colorEncoding = mode === 'categories'
+      ? { ...config.colorEncoding!, mode, field: 'group', missingColor: '#dedede', missingPattern: 'diagonal' as const }
+      : { mode, field: 'ratio', thresholds: [0, 2], missingColor: '#dedede', missingPattern: 'diagonal' as const }
+    const appearance: ChartConfig = { ...config, kind: 'map-world', colorEncoding }
+    const original = getChartPlugin('map-world').compile(table, appearance)
+    const hidden = getChartPlugin('map-world').compile(table, { ...appearance, colorEncoding: { ...colorEncoding, showMissingInLegend: false } })
+    if (original.plot.kind !== 'map' || hidden.plot.kind !== 'map') throw new Error('Map expected')
+    expect(hidden.plot.regions.map(({ regionId, color, colorPattern, colorLabel }) => ({ regionId, color, colorPattern, colorLabel })))
+      .toEqual(original.plot.regions.map(({ regionId, color, colorPattern, colorLabel }) => ({ regionId, color, colorPattern, colorLabel })))
+    const hasMissing = (guide: typeof original.guides[number]) => guide.kind === 'color-scale' ? Boolean(guide.missing) : guide.kind === 'categorical-legend' && guide.items.some(({ id }) => id === 'color:missing')
+    expect(hasMissing(original.guides[0])).toBe(true)
+    expect(hasMissing(hidden.guides[0])).toBe(false)
+    const other = createColorEncoding(table, { ...appearance, colorEncoding: { ...colorEncoding, showMissingInLegend: false } }, 'bar')
+    other.resolve([], null)
+    expect(hasMissing(other.legend())).toBe(true)
+  })
+
   it('reports conflicting categories instead of taking the first aggregated row', () => {
     expect(createColorEncoding(table, config).resolve([table.rows[0], table.rows[1]], 50)).toMatchObject({ conflict: true, label: 'Несколько категорий', pattern: 'diagonal' })
   })

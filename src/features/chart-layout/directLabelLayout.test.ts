@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { directLeaderShape, wrapSeriesLabel, prepareDirectLabelLayout } from './directLabelLayout'
+import { directLeaderShape, wrapSeriesLabel, prepareDirectLabelLayout, packDirectLabels } from './directLabelLayout'
 import { createDefaultChartConfig } from '../../entities/chart/model/defaultChartConfig'
 import { getChartPlugin } from '../../core/chartRegistry'
 import { routeDirectLeaders } from './directLeaderRouting'
@@ -7,6 +7,11 @@ import { segmentIntersectsRect } from './geometry'
 
 const style = createDefaultChartConfig().directLabelText!
 describe('shared direct label layout', () => {
+  it('balances crowded labels around their anchors while respecting the plot edges', () => {
+    expect(packDirectLabels([{ center: 50, size: 10 }, { center: 51, size: 10 }, { center: 52, size: 10 }], 0, 100)).toEqual([36, 51, 66])
+    expect(packDirectLabels([{ center: 2, size: 10 }, { center: 3, size: 10 }], 0, 100)).toEqual([5, 20])
+    expect(packDirectLabels([{ center: 98, size: 10 }, { center: 99, size: 10 }], 0, 100)).toEqual([80, 95])
+  })
   it('uses short horizontal or vertical ends on a straight-segment leader', () => {
     expect(directLeaderShape([10, 20], [60, 50], 0)).toEqual({ points: [[10, 20], [18, 20], [52, 50], [60, 50]], smooth: 0, leaderAxis: 0 })
     expect(directLeaderShape([10, 50], [40, 0], 1).points).toEqual([[10, 50], [10, 42], [40, 8], [40, 0]])

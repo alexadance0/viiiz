@@ -49,10 +49,10 @@ function compileFrequencyScene(table: DataTable, config: ChartConfig): NativeDis
   const rawDomain = histogram ? histogramDomain(prepared.rawMinimum, prepared.rawMaximum, requestedMinimum, requestedMaximum) : { minimum: automaticScale.min, maximum: automaticScale.max }
   const displayScale = niceNumericScale([rawDomain.minimum, rawDomain.maximum])
   const valueDomain = { min: config.yAxisMin ?? (histogram && requestedMinimum == null ? displayScale.min : rawDomain.minimum), max: config.yAxisMax ?? (histogram && requestedMaximum == null ? displayScale.max : rawDomain.maximum), step: config.yAxisStep ?? displayScale.step }
-  const decimals = Math.max(0, Math.min(6, Math.round(config.distributionHistogramRangeDecimals ?? 1)))
-  const boundary = (value: number) => value.toLocaleString(config.numberLocale ?? 'ru-RU', { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: config.numberGrouping })
-  const range = (start: number, end: number) => `${boundary(start)}–${boundary(end)}`
+  const range = (start: number, end: number, precision = config.distributionHistogramRangeDecimals ?? 1) => { const decimals = Math.max(0, Math.min(6, Math.round(precision))); const boundary = (value: number) => value.toLocaleString(config.numberLocale ?? 'ru-RU', { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: config.numberGrouping }); return `${boundary(start)}–${boundary(end)}` }
   const histogramGroups = histogram ? groups.map((group) => {
+    const seriesStyle = config.seriesStyles[group.sourceSeriesName]
+    const labelMode = seriesStyle?.distributionHistogramLabels ?? config.distributionHistogramLabels ?? 'none'
     const bins = histogramBins(group.observations.map(({ value }) => value), rawDomain, config.distributionBinCount)
     const series = seriesId(`distribution:${group.field}`, group.categoryKey ?? '')
     return { id: `layer:${group.id}:histogram` as LayerId, groupId: group.id, bins: bins.map((bin) => {
@@ -65,8 +65,8 @@ function compileFrequencyScene(table: DataTable, config: ChartConfig): NativeDis
         id: markElementId(series, datumId), datumId, groupId: group.id, index: bin.index,
         start: bin.start, end: bin.end, center: bin.center, amount, sourceDatumIds: sources.map((item) => item.datumId),
         fill: { color: override?.color ?? group.color, opacity: override?.fillOpacity ?? config.distributionPointOpacity ?? .4, stroke: override?.borderColor ?? override?.color ?? group.color, strokeWidth: override?.borderWidth ?? 1 },
-        ...((override?.showLabel ?? config.distributionHistogramLabels !== 'none') && bin.count ? {
-          label: { text: override?.label || (config.distributionHistogramLabels === 'range' ? range(bin.start, bin.end) : formatHistogramAmount(amount, config)), style: override?.valueText ?? config.valueText },
+        ...((override?.showLabel ?? (labelMode !== 'none' && seriesStyle?.showValueLabels !== false)) && bin.count ? {
+          label: { text: override?.label || (labelMode === 'range' ? range(bin.start, bin.end, seriesStyle?.distributionHistogramRangeDecimals) : formatHistogramAmount(amount, config)), style: { ...config.valueText, ...seriesStyle?.valueText, ...((seriesStyle?.valueLabelColorBySeries ?? config.valueLabelColorBySeries) ? { color: group.color } : {}), ...override?.valueText } },
         } : {}),
         tooltip: { group: group.sourceSeriesName, range: range(bin.start, bin.end), amount },
       }
@@ -117,8 +117,8 @@ export function compileNativeDistributionScene(table: DataTable, config: ChartCo
   const laneAxis = axis('lane', orientation === 'horizontal' ? 'vertical' : 'horizontal', config, duplicateYAxisTitle)
   const observationGroups = groups.map((group) => ({ groupId: group.id, marks: group.observations }))
   const countGroups = (config.kind === 'counts-plot' ? groups : []).map((group) => ({ groupId: group.id, marks: [...group.observations.reduce((map, observation) => map.set(observation.value, [...(map.get(observation.value) ?? []), observation]), new Map<number, DistributionObservationScene[]>())].map(([value, sources]): DistributionCountMarkScene => {
-    const legacyKey = legacyDistributionElementKey(group.sourceSeriesName, `count:${value}`), override = config.elementStyles[legacyKey], datumId = aggregateDatumId(group.id, `count:${value}`), size = pointSize * Math.sqrt(sources.length)
-    return { id: markElementId(seriesId(`distribution:${group.field}`, group.categoryKey ?? ''), datumId), datumId, groupId: group.id, legacyKey, value, count: sources.length, sourceDatumIds: sources.map((item) => item.datumId), displayValue: formatChartNumber(value, config), displayCategory: group.displayName, displayLabel: formatChartNumber(value, config), marker: { shape: override?.markerShape ?? 'circle', size: override?.markerSize ?? size, fill: override?.markerFill ?? override?.color ?? group.color, stroke: override?.markerBorder ?? override?.color ?? group.color, strokeWidth: override?.markerBorderWidth ?? 0, opacity: clamp01(override?.fillOpacity ?? pointOpacity) }, label: { visible: override?.showLabel ?? config.distributionShowLabels ?? false, text: override?.label || formatChartNumber(value, config), position: override?.labelPosition ?? defaultLabelPosition, style: override?.valueText ?? config.valueText } }
+    const labelStyle = config.seriesStyles[group.sourceSeriesName], legacyKey = legacyDistributionElementKey(group.sourceSeriesName, `count:${value}`), override = config.elementStyles[legacyKey], datumId = aggregateDatumId(group.id, `count:${value}`), size = pointSize * Math.sqrt(sources.length)
+    return { id: markElementId(seriesId(`distribution:${group.field}`, group.categoryKey ?? ''), datumId), datumId, groupId: group.id, legacyKey, value, count: sources.length, sourceDatumIds: sources.map((item) => item.datumId), displayValue: formatChartNumber(value, config), displayCategory: group.displayName, displayLabel: formatChartNumber(value, config), marker: { shape: override?.markerShape ?? 'circle', size: override?.markerSize ?? size, fill: override?.markerFill ?? override?.color ?? group.color, stroke: override?.markerBorder ?? override?.color ?? group.color, strokeWidth: override?.markerBorderWidth ?? 0, opacity: clamp01(override?.fillOpacity ?? pointOpacity) }, label: { visible: override?.showLabel ?? ((config.distributionShowLabels ?? false) && labelStyle?.showValueLabels !== false), text: override?.label || formatChartNumber(value, config), position: override?.labelPosition ?? labelStyle?.distributionLabelPosition ?? defaultLabelPosition, style: { ...config.valueText, ...labelStyle?.valueText, ...((labelStyle?.valueLabelColorBySeries ?? config.valueLabelColorBySeries) ? { color: group.color } : {}), ...override?.valueText } } }
   }) }))
   const barcodeGroups = (config.kind === 'barcode-plot' ? groups : []).map((group) => ({
     groupId: group.id,

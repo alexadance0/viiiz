@@ -141,8 +141,9 @@ function categoryAxis(scene: ResolvedCartesianPointRenderModel) {
   const edgeLabels = usesEdgeCategoryLabels(scene)
   // A value axis allows a small pixel inset; category boundaryGap adds half a whole category.
   const inset = axis.pointInset ?? 0
-  const padding = Math.max(1, scene.plot.categories.length - 1) * inset / (1 - 2 * inset)
-  const extent = scene.plot.categories.length === 1 ? { min: -.5, max: .5 } : { min: -padding, max: scene.plot.categories.length - 1 + padding }
+  const left = axis.pointInsetStart ?? inset, right = axis.pointInsetEnd ?? inset
+  const span = Math.max(1, scene.plot.categories.length - 1) / (1 - left - right)
+  const extent = scene.plot.categories.length === 1 ? { min: -.5, max: .5 } : { min: -span * left, max: scene.plot.categories.length - 1 + span * right }
   const ticks = inset ? scene.plot.categories.flatMap((_category, index) => typeof interval === 'number' && index % (interval + 1) || typeof interval === 'function' && !interval(index) ? [] : [index]) : undefined
   const edgeAffixes = usesXAxisEdgeOverlay(config)
   const firstNumeric = edgeAffixes ? scene.plot.categories.findIndex((category) => typeof category.value === 'number') : -1
@@ -256,7 +257,7 @@ export function renderCartesianPointBase(scene: ResolvedCartesianPointRenderMode
   const legendRail = scene.geometry.reservations['guide:legend']
   const directLeft = directGuide?.side === 'left'
   const pointGuides: Record<string, unknown>[] = []
-  const labelMarkerEnabled = (point: CartesianPointScene) => config.showValueLabelMarkers !== false && config.elementStyles[point.legacyKey]?.showMarker !== false
+  const labelMarkerEnabled = (point: CartesianPointScene, name: string) => (config.seriesStyles[name]?.showValueLabelMarkers ?? config.showValueLabelMarkers) !== false && config.elementStyles[point.legacyKey]?.showMarker !== false
   const placements = (() => {
     if (!scene.plot.series.some((series) => series.points.some((point) => point.label.visible && point.value != null))) return new Map<string, { position: string; visible: boolean; distance: number }>()
   const bounds = scene.geometry.plot, domain = scene.plot.valueDomain
@@ -283,8 +284,8 @@ export function renderCartesianPointBase(scene: ResolvedCartesianPointRenderMode
   })
   return layoutPointValueLabels(scene.plot.series.flatMap((item, seriesIndex) => item.points.map((point, index) => ({
     id: point.id, ...pixelSeries[seriesIndex][index], text: point.label.text, style: point.label.style, visible: point.value != null && point.label.visible,
-    position: point.label.position ?? 'auto', radius: point.marker.visible || labelMarkerEnabled(point) ? point.marker.size / 2 : 0,
-    forced: config.elementStyles[point.legacyKey]?.showLabel === true,
+    position: point.label.position ?? 'auto', radius: point.marker.visible || labelMarkerEnabled(point, item.name) ? point.marker.size / 2 : 0,
+    forced: config.elementStyles[point.legacyKey]?.showLabel === true, hideOverlap: config.seriesStyles[item.name]?.valueLabelHideOverlap,
     previousY: pixelSeries[seriesIndex][index - 1]?.y, nextY: pixelSeries[seriesIndex][index + 1]?.y,
   }))), segments, bounds, config.valueLabelHideOverlap ?? true, annotationBounds)
   })()
@@ -295,7 +296,10 @@ export function renderCartesianPointBase(scene: ResolvedCartesianPointRenderMode
     const direct = directItems.get(item.id)
     const showDirect = firstIndex >= 0 && directGuide?.visible && directGuide.placement !== 'inside' && direct?.visible
     const directStyle = direct?.style ?? config.directLabelText ?? config.legendText
-    const directWidth = Math.max(1, (scene.geometry.reservations['guide:direct-series']?.width ?? 120) - (config.directLabelGap ?? 14))
+    const directIndex = directLeft ? firstIndex : lastIndex
+    const directFraction = categoryAxisFraction(scene.plot.categories, scene.plot.categoryAxis, directIndex, scene.plot.categoryPlacement)
+    const directInset = scene.geometry.plot.width * Math.max(0, directLeft ? directFraction : 1 - directFraction)
+    const directWidth = Math.max(1, (scene.geometry.reservations['guide:direct-series']?.width ?? 120) + directInset - (config.directLabelGap ?? 14))
     const name = config.kind === 'bump' ? direct?.label ?? item.name : wrapMeasuredText(direct?.label ?? item.name, directStyle.size, directWidth, directStyle.fontFamily, directStyle.weight, false).text
     const note = config.kind === 'bump' ? direct?.note ?? '' : direct?.note ? wrapMeasuredText(direct.note, Math.max(8, directStyle.size - 2), directWidth, directStyle.fontFamily, directStyle.weight, false).text : ''
     const directText = `{name|${name}}${note ? `\n{note|${note}}` : ''}`
@@ -306,7 +310,15 @@ export function renderCartesianPointBase(scene: ResolvedCartesianPointRenderMode
     const distance = directGuide?.placement === 'outside-axis' && directRail
       ? Math.max(0, directLeft ? endpointX - directRail.x - directRail.width : directRail.x - endpointX) + (config.directLabelGap ?? 14)
       : config.directLabelGap ?? 14
-    const directLabel = { show: true, distance, formatter: config.kind === 'bump' ? `${name}${note ? `\n${note}` : ''}` : directText, verticalAlign: 'middle', ...textStyle(directStyle), rich: config.kind === 'bump' ? undefined : { name: textStyle(directStyle), note: { ...textStyle(directStyle), fontSize: Math.max(8, directStyle.size - 2), opacity: .75 } } }
+    const directLabelAt = (side: 'left' | 'right') => {
+      const point = item.points[side === 'left' ? firstIndex : lastIndex]
+      const placement = point && placements.get(point.id)
+      const lateral = point && point.value != null && point.label.visible && point.label.text.trim() && placement?.visible !== false && (placement?.position ?? point.label.position) === side
+      const width = lateral ? Math.max(...point.label.text.split('\n').map((line) => measureTextWidth(line, point.label.style.size, point.label.style.fontFamily, point.label.style.weight))) : 0
+      const labelDistance = lateral ? Math.max(distance, width + (placement?.distance ?? 5) + 6) : distance
+      return { show: true, distance: labelDistance, formatter: config.kind === 'bump' ? `${name}${note ? `\n${note}` : ''}` : directText, verticalAlign: 'middle', ...textStyle(directStyle), rich: config.kind === 'bump' ? undefined : { name: textStyle(directStyle), note: { ...textStyle(directStyle), fontSize: Math.max(8, directStyle.size - 2), opacity: .75 } } }
+    }
+    const directLabel = directLabelAt(directLeft ? 'left' : 'right')
     const area = scene.plot.mode === 'area' && !item.reference
     const endLabel = showDirect && !area && !directLeft && firstIndex === 0 && lastIndex === item.points.findLastIndex((point) => point.value != null) && config.kind !== 'bump' ? directLabel : undefined
     const endLabelState = { endLabel: endLabel ?? { show: false } }
@@ -332,7 +344,7 @@ export function renderCartesianPointBase(scene: ResolvedCartesianPointRenderMode
         const resolvedLabelPosition = placement?.position ?? (point.label.position === 'auto' ? 'top' : point.label.position)
         const inRange = !scene.plot.dateAxis || !(point.category instanceof Date) || +point.category >= scene.plot.dateAxis.min && +point.category <= scene.plot.dateAxis.max
         const showLabel = inRange && point.value != null && Number.isFinite(point.value) && point.label.visible && placement?.visible !== false
-        const showMarker = inRange && (point.marker.visible || showLabel && Boolean(point.label.text.trim()) && labelMarkerEnabled(point))
+        const showMarker = inRange && (point.marker.visible || showLabel && Boolean(point.label.text.trim()) && labelMarkerEnabled(point, item.name))
         const pointLabel = { show: showLabel, formatter: point.label.text, position: resolvedLabelPosition, distance: Math.max(3, (placement?.distance ?? 5) - (showMarker ? point.marker.size / 2 : 0)), ...textStyle(point.label.style), ...valueLabelAlignment(resolvedLabelPosition) }
         const directSides: Array<'left' | 'right'> = []
         if (showDirect && index === firstIndex && (directLeft || config.kind === 'bump' && config.bumpShowStartLabels)) directSides.push('left')
@@ -355,7 +367,7 @@ export function renderCartesianPointBase(scene: ResolvedCartesianPointRenderMode
             directLabelSide: config.kind === 'bump' ? side : undefined,
             labelLayout: config.kind === 'bump' ? undefined : { hideOverlap: false, moveOverlap: 'shiftY' },
             data: [{ value: [categoryCoordinate(scene, index), anchor], elementId: point.id, elementKey: point.legacyKey, sourceSeriesName: item.name, directLegendLabel: true, selectionTarget: 'guide',
-              label: { ...directLabel, position: side, align: side === 'right' ? 'left' : 'right' }, emphasis: { label: directLabel } }],
+              label: { ...directLabelAt(side), position: side, align: side === 'right' ? 'left' : 'right' }, emphasis: { label: directLabelAt(side) } }],
         })
         }
         return {

@@ -6,6 +6,8 @@ import { layoutText, plainTextDocument } from './textLayout'
 
 export const MAX_DIRECT_LABEL_RAIL_FRACTION = .32
 
+export const stackedLabelGap = (gap: number, stacked: boolean, seriesCount: number) => gap + (stacked && seriesCount >= 3 ? 24 : 0)
+
 export function directLeaderShape(start: number[], end: number[], axis: 0 | 1) {
   const delta = end[axis] - start[axis]
   const crossAxis = axis === 0 ? 1 : 0
@@ -26,14 +28,20 @@ export const directLeaderStyle = (config: Pick<ChartConfig, 'directLabelLineWidt
 })
 
 export function packDirectLabels(items: Array<{ center: number; size: number }>, min: number, max: number, gap = 5) {
-  const centers = items.map(({ center, size }) => Math.max(center, min + size / 2))
-  for (let i = 1; i < items.length; i++) centers[i] = Math.max(centers[i], centers[i - 1] + (items[i - 1].size + items[i].size) / 2 + gap)
-  let limit = max
-  for (let i = items.length - 1; i >= 0; i--) {
-    centers[i] = Math.min(centers[i], limit - items[i].size / 2)
-    limit = centers[i] - items[i].size / 2 - gap
+  if (!items.length) return []
+  const offsets = items.map((item, index) => index ? 0 : item.size / 2)
+  for (let i = 1; i < items.length; i++) offsets[i] = offsets[i - 1] + (items[i - 1].size + items[i].size) / 2 + gap
+  const low = min, high = max - items.at(-1)!.size / 2 - offsets.at(-1)!
+  const blocks: Array<{ sum: number; count: number }> = []
+  for (let i = 0; i < items.length; i++) {
+    blocks.push({ sum: items[i].center - offsets[i], count: 1 })
+    while (blocks.length > 1 && blocks.at(-2)!.sum / blocks.at(-2)!.count > blocks.at(-1)!.sum / blocks.at(-1)!.count) {
+      const last = blocks.pop()!, previous = blocks.at(-1)!
+      previous.sum += last.sum; previous.count += last.count
+    }
   }
-  return centers
+  const base = blocks.flatMap(({ sum, count }) => Array(count).fill(Math.max(low, Math.min(high, sum / count))) as number[])
+  return base.map((value, index) => value + offsets[index])
 }
 
 export function aboveDirectLabelPlan(items: DirectSeriesGuideItem[], width: number) {

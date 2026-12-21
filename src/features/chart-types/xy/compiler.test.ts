@@ -38,6 +38,12 @@ describe('native XY compiler', () => {
     expect(scene.plot.yScale.maximum).toBeLessThan(100)
     expect(scene.plot.series[0].points).toHaveLength(4)
   })
+  it('applies label overrides to each scatter series', () => {
+    const scene = compileNativeXYScene(table, config('scatter', { yFields: ['y', 'other'], scatterShowLabels: true, valueLabelColorBySeries: true, seriesStyles: { y: { color: '#123456', scatterLabelField: 'group', scatterLabelPosition: 'left', valueText: { size: 23 } }, other: { showValueLabels: false } } }))
+    const [first, second] = scene.plot.series
+    expect(first.points[1].label).toMatchObject({ visible: true, text: '1', position: 'left', style: { color: '#123456', size: 23 } })
+    expect(second.points.every((point) => !point.label.visible)).toBe(true)
+  })
   it('lets explicit point and series fills override the hollow default', () => {
     const initial = compileNativeXYScene(table, config('scatter', { scatterHollow: true }))
     expect(initial.plot.series[0].points[0].marker.fill).toBe('transparent')

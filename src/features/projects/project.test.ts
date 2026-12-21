@@ -30,7 +30,7 @@ describe('project files', () => {
     const project = fixture()
     project.table.cellEdits = { date: { 0: { value: new Date('2024-01-01'), raw: '01.01.2024' } }, value: { 0: { value: null, raw: null } } }
     project.table.headerEdits = { value: 'Исходное название' }
-    Object.assign(project.config, { valueLabelMode: 'auto', valueLabelCount: 4, valueLabelEnds: 'last', showStackTotals: true, waterfallInput: 'totals', waterfallGroupField: 'group', waterfallSubtotals: true, waterfallFocusChanges: true, waterfallTotalStyle: 'faded', seriesStyles: { value: { missingMode: 'connect', valueLabelMode: 'ends', repeatInPanels: true } } })
+    Object.assign(project.config, { valueLabelMode: 'auto', valueLabelCount: 4, valueLabelEnds: 'last', showStackTotals: true, waterfallInput: 'totals', waterfallGroupField: 'group', waterfallSubtotals: true, waterfallFocusChanges: true, waterfallTotalStyle: 'faded', seriesStyles: { value: { missingMode: 'connect', valueLabelMode: 'ends', repeatInPanels: true, distributionHistogramLabels: 'range', distributionHistogramRangeDecimals: 2, valueText: { size: 23 } } } })
     const restored = parseProject(serializeProject(project))
     expect(restored.table.cellEdits).toEqual(project.table.cellEdits)
     expect(restored.table.headerEdits).toEqual(project.table.headerEdits)
@@ -97,7 +97,7 @@ describe('project files', () => {
 
   it('round-trips manually assigned category colors', () => {
     const project = fixture()
-    const colorEncoding = { mode: 'categories' as const, categories: [
+    const colorEncoding = { mode: 'categories' as const, showMissingInLegend: false, categories: [
       { value: 'A', color: '#123456', customColor: true },
       { value: 'B', color: '#654321', customColor: false },
     ] }

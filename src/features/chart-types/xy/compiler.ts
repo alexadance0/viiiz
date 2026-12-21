@@ -101,7 +101,7 @@ export function compileNativeXYScene(table: DataTable, config: ChartConfig): Nat
   const missingDiameter = config.scatterPointSize ?? 10
   const sizeEncoding = sizeField ? { field: sizeField, domain: { minimumMagnitude, maximumMagnitude }, range: sizeRange, scale: 'sqrt-absolute' as const, missingDiameter } : undefined
   const groups = config.scatterColorField ? [...new Set(rows.map(({ row }) => String(row[config.scatterColorField!] ?? 'Без категории')))] : ['']
-  const labelField = config.scatterLabelField || inferScatterLabelField(table, config.xField, yFields, sizeField, config.scatterColorField)
+  const defaultLabelField = config.scatterLabelField || inferScatterLabelField(table, config.xField, yFields, sizeField, config.scatterColorField)
   const globalLabelVisible = config.scatterShowLabels ?? config.showValues
   const colorEncoding = config.colorEncoding?.mode === 'bins' ? config.colorEncoding : undefined
   const colorField = colorEncoding?.field
@@ -130,6 +130,7 @@ export function compileNativeXYScene(table: DataTable, config: ChartConfig): Nat
   const series: XYSeriesScene[] = yFields.flatMap((yField, fieldIndex) => groups.map((group, groupIndex) => {
     const name = seriesName(yField, group)
     const style = config.seriesStyles[name]
+    const labelField = style?.scatterLabelField === '' ? inferScatterLabelField(table, config.xField, yFields, sizeField, config.scatterColorField) : style?.scatterLabelField ?? defaultLabelField
     const color = seriesColorOverride(config, name) ?? (config.scatterColorField ? seriesColorOverride(config, group) : undefined) ?? getSeriesColor(config, name, config.scatterColorField ? groupIndex : fieldIndex)
     const id = seriesId(`xy:${yField}`, config.scatterColorField ? group : '')
     const pointsByRow = new Map<number, XYPointScene>()
@@ -158,7 +159,7 @@ export function compileNativeXYScene(table: DataTable, config: ChartConfig): Nat
         colorValue: colorScale ? colorValue : undefined,
         displayColorValue: colorField ? colorValue == null ? encoded?.label : formatColorMetric(colorValue) : undefined,
         marker: { shape: override?.markerShape ?? style?.markerShape ?? 'circle', size, fill, stroke, strokeWidth: override?.markerBorderWidth ?? style?.markerBorderWidth ?? config.scatterBorderWidth ?? 1, opacity: clamp01(override?.fillOpacity ?? style?.fillOpacity ?? config.scatterOpacity ?? .78) },
-        label: { visible: override?.showLabel ?? globalLabelVisible, text: override?.label || (labelField ? String(row[labelField] ?? '') : formatChartNumber(sourceY, config)), position: override?.labelPosition ?? config.scatterLabelPosition ?? 'auto', style: override?.valueText ?? config.valueText, collision: 'shift-y-hide-overlap' },
+        label: { visible: override?.showLabel ?? (globalLabelVisible && style?.showValueLabels !== false), text: override?.label || (labelField ? String(row[labelField] ?? '') : formatChartNumber(sourceY, config)), position: override?.labelPosition ?? style?.scatterLabelPosition ?? config.scatterLabelPosition ?? 'auto', style: { ...config.valueText, ...style?.valueText, ...((style?.valueLabelColorBySeries ?? config.valueLabelColorBySeries) ? { color } : {}), ...override?.valueText }, collision: 'shift-y-hide-overlap' },
         displayOrder: config.scatterOrderField && row[config.scatterOrderField] != null ? row[config.scatterOrderField] instanceof Date ? formatTimeValue(row[config.scatterOrderField] as Date, table.timeProfiles?.[config.scatterOrderField], 'day-month-year') : String(row[config.scatterOrderField]) : undefined,
         sizeValue, displaySizeValue: sizeValue == null ? undefined : formatChartNumber(sizeValue, config), colorGroup: config.scatterColorField ? group : undefined,
       }

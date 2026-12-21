@@ -317,3 +317,143 @@ test('butterfly labels both accumulated sides without adding sums to individual 
   expect(await canvas.locator('svg').innerHTML()).not.toMatch(/NaN|Infinity/)
   await canvas.screenshot({ path: '/tmp/viiiz-butterfly-totals.png' })
 })
+
+test('value label series settings are hidden for a single series', async ({ page }) => {
+  await page.goto('/editor')
+  await page.locator('.upload-card input').setInputFiles({ name: 'points.csv', mimeType: 'text/csv', buffer: Buffer.from('Период,Выручка\nЯнварь,17\nФевраль,25\nМарт,12') })
+  await page.getByRole('button', { name: /Выбрать график/ }).click()
+  await page.getByRole('button', { name: 'Линия', exact: true }).click()
+  await page.getByRole('button', { name: 'Настроить оформление' }).click()
+  await page.getByRole('tab', { name: 'Линия', exact: true }).click()
+  const settings = page.locator('.value-label-settings')
+  await settings.locator(':scope > summary').click()
+  const enabled = settings.getByRole('checkbox', { name: 'Показывать подписи значений' })
+  if (!(await enabled.isChecked())) await enabled.press('Space')
+  await expect(settings.locator('.series-label-list')).toHaveCount(0)
+})
+
+test('histogram exposes label settings for each distribution group', async ({ page }) => {
+  await page.goto('/editor')
+  const file = await page.evaluate(async () => {
+    const { createDefaultChartConfig } = await import('/src/entities/chart/model/defaultChartConfig.ts')
+    const { serializeProject } = await import('/src/features/projects/project.ts')
+    const table = { name: 'groups', columns: ['group', 'value'], rows: [{ group: 'A', value: 1 }, { group: 'A', value: 2 }, { group: 'B', value: 3 }, { group: 'B', value: 4 }] }
+    const config = { ...createDefaultChartConfig(), kind: 'histogram' as const, xField: 'group', yField: 'value', yFields: ['value'], distributionGroupField: 'group', distributionHistogramLabels: 'count' as const }
+    return serializeProject({ format: 'viiiz-project', version: 1, updatedAt: new Date().toISOString(), table, types: { group: 'text', value: 'number' }, config, step: 'design', multiplesMode: false })
+  })
+  await expect(page.getByLabel('Открыть файл проекта', { exact: true })).toBeEnabled()
+  await page.getByLabel('Открыть файл проекта', { exact: true }).setInputFiles({ name: 'histogram.viiiz', mimeType: 'application/json', buffer: Buffer.from(file) })
+  const settings = page.locator('.value-label-settings')
+  await settings.locator(':scope > summary').click()
+  const rows = settings.locator('.series-label-list .legend-series-row')
+  await expect(rows).toHaveCount(2)
+  const row = rows.filter({ has: page.getByLabel('Настройки подписи · A', { exact: true }) })
+  await row.locator('.legend-series-details > summary').click()
+  await row.getByRole('combobox', { name: 'Что показывать' }).selectOption('range')
+  await row.getByRole('spinbutton', { name: 'Знаков в границах' }).fill('2')
+  await expect(row.getByRole('spinbutton', { name: 'Знаков в границах' })).toHaveValue('2')
+})
+
+test('direct series labels clear the adjacent endpoint values on both sides', async ({ page }) => {
+  await mount(page)
+  for (const side of ['left', 'right'] as const) {
+    await page.evaluate(async (side) => {
+      const { renderConfig } = await import('/src/test-fixtures/chartAudit.browser.tsx')
+      renderConfig('line', { canvasWidth: 1000, canvasHeight: 600, title: '', subtitle: '', note: '', source: '', xField: 'x', yField: 'first', yFields: ['first', 'second'], showValues: true, valueLabelMode: 'ends', valueLabelEnds: 'both', showDirectLabels: true, yAxisPosition: side === 'right' ? 'left' : 'right', numberDecimals: 0, numberSuffix: ' единиц', seriesStyles: { first: { legendLabel: 'Альфа', color: '#123456' }, second: { legendLabel: 'Бета', color: '#a32a44' } } }, { name: 'points', columns: ['x', 'first', 'second'], rows: [{ x: 'a', first: 12345, second: 9999 }, { x: 'b', first: 15345, second: 6999 }, { x: 'c', first: 18456, second: 4999 }] })
+    }, side)
+    const canvas = page.locator('#chart-audit-host .chart-canvas-shell')
+    await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+    const names = ['Альфа', 'Бета']
+    const values = side === 'right' ? ['18 456 единиц', '4 999 единиц'] : ['12 345 единиц', '9 999 единиц']
+    for (let i = 0; i < names.length; i++) {
+      const name = canvas.locator('svg text').filter({ hasText: new RegExp(`^${names[i]}$`) }).first()
+      const value = canvas.locator('svg text').filter({ hasText: new RegExp(`^${values[i].replaceAll(' ', '\\s')}$`) }).first()
+      await expect(name).toBeVisible()
+      await expect(value).toBeVisible()
+      const a = (await name.boundingBox())!, b = (await value.boundingBox())!, bounds = (await canvas.boundingBox())!
+      expect(a.x).toBeGreaterThanOrEqual(bounds.x)
+      expect(a.x + a.width).toBeLessThanOrEqual(bounds.x + bounds.width)
+      if (side === 'right') expect(a.x).toBeGreaterThanOrEqual(b.x + b.width + 2)
+      else expect(a.x + a.width).toBeLessThanOrEqual(b.x - 2)
+    }
+  }
+})
+
+test('nearby endpoint values move with their series names and leaders', async ({ page }) => {
+  await mount(page)
+  await page.evaluate(async () => {
+    const { renderConfig } = await import('/src/test-fixtures/chartAudit.browser.tsx')
+    renderConfig('line', { canvasWidth: 1100, canvasHeight: 650, title: 'Выручка компаний', subtitle: 'Квартальные данные, млн ₽', note: '', source: '', xField: 'period', yField: 'Альфа', yFields: ['Альфа', 'Бета', 'Гамма', 'Дельта'], yAxisMin: 0, yAxisMax: 140, showValues: true, valueLabelMode: 'ends', valueLabelEnds: 'last', showDirectLabels: true, showLegend: false, numberDecimals: 1, seriesStyles: { Альфа: { color: '#1b5b95' }, Бета: { color: '#e2793c' }, Гамма: { color: '#299173' }, Дельта: { color: '#a34d72' } } }, { name: 'Проверка', columns: ['period', 'Альфа', 'Бета', 'Гамма', 'Дельта'], rows: [{ period: 'I кв.', Альфа: 58, Бета: 92, Гамма: 36, Дельта: 112 }, { period: 'II кв.', Альфа: 72, Бета: 86, Гамма: 53, Дельта: 100 }, { period: 'III кв.', Альфа: 88, Бета: 83, Гамма: 70, Дельта: 93 }, { period: 'IV кв.', Альфа: 92.4, Бета: 91.8, Гамма: 91.2, Дельта: 90.6 }] })
+  })
+  const canvas = page.locator('#chart-audit-host .chart-canvas-shell')
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  const pairs = [['92,4', 'Альфа'], ['91,8', 'Бета'], ['91,2', 'Гамма'], ['90,6', 'Дельта']]
+  const positions = []
+  for (const [value, name] of pairs) {
+    const number = canvas.locator('svg text').filter({ hasText: new RegExp(`^${value}$`) })
+    const label = canvas.locator('svg text').filter({ hasText: new RegExp(`^${name}$`) })
+    await expect(number).toBeVisible(); await expect(label).toBeVisible()
+    const a = (await number.boundingBox())!, b = (await label.boundingBox())!
+    expect(Math.abs((a.y + a.height / 2) - (b.y + b.height / 2))).toBeLessThan(3)
+    expect(a.x + a.width).toBeLessThanOrEqual(b.x)
+    positions.push({ top: Math.min(a.y, b.y), bottom: Math.max(a.y + a.height, b.y + b.height) })
+  }
+  positions.sort((a, b) => a.top - b.top)
+  for (let i = 1; i < positions.length; i++) expect(positions[i].top).toBeGreaterThanOrEqual(positions[i - 1].bottom)
+  await canvas.screenshot({ path: '/private/tmp/viiiz-close-endpoints-fixed.png' })
+  const downloaded = page.waitForEvent('download')
+  await page.evaluate(async () => (await import('/src/test-fixtures/chartAudit.browser.tsx')).exportSvg())
+  const svg = await readFile((await (await downloaded).path())!, 'utf8')
+  await page.setContent(svg)
+  for (const [value, name] of pairs) {
+    const number = page.locator('svg text').filter({ hasText: new RegExp(`^${value}$`) })
+    const label = page.locator('svg text').filter({ hasText: new RegExp(`^${name}$`) })
+    await expect(number).toBeVisible(); await expect(label).toBeVisible()
+    const a = (await number.boundingBox())!, b = (await label.boundingBox())!
+    expect(Math.abs((a.y + a.height / 2) - (b.y + b.height / 2))).toBeLessThan(3)
+  }
+})
+
+for (const axisSide of ['left', 'right'] as const) test(`crowded stacked labels connect to their segments with axis ${axisSide}`, async ({ page }) => {
+  await mount(page)
+  await page.evaluate(async (axisSide) => {
+    const { renderConfig } = await import('/src/test-fixtures/chartAudit.browser.tsx')
+    const names = ['Банки', 'Небанковские финансовые организации', 'Нефинансовые корпорации', 'Государственный сектор', 'Домохозяйства и НКООДХ', 'Прочие и нераспределенные']
+    const colors = ['#49229c', '#8e00a6', '#c71191', '#e93c81', '#fa7762', '#f9a353']
+    const values = [8, 3.9, .18, .16, .14, .82]
+    const rows = Array.from({ length: 10 }, (_, index) => ({ x: String(2017 + index), ...Object.fromEntries(names.map((name, i) => [name, values[i] * (.8 + index / 50)])) }))
+    renderConfig('stacked-bar', { canvasWidth: 1050, canvasHeight: 700, title: '', subtitle: '', note: '', source: '', xField: 'x', yField: names[0], yFields: names, yAxisMin: 0, yAxisMax: 15, showValues: false, showLegend: false, showDirectLabels: true, showDirectLabelLines: true, directLabelMaxWidth: 210, yAxisPosition: axisSide, palette: colors }, { name: 'Sectors', columns: ['x', ...names], rows })
+  }, axisSide)
+  const canvas = page.locator('#chart-audit-host .chart-canvas-shell')
+  await expect(canvas).toHaveAttribute('data-render-status', 'settled')
+  const geometry = await canvas.locator('svg').evaluate((svg, axisSide) => {
+    const colors = ['#49229c', '#8e00a6', '#c71191', '#e93c81', '#fa7762', '#f9a353']
+    const svgLeft = svg.getBoundingClientRect().left
+    return colors.map((color) => {
+      const labels = [...svg.querySelectorAll('text')].filter((node) => node.getAttribute('fill')?.toLowerCase() === color).map((node) => { const r = node.getBoundingClientRect(); return { text: node.textContent, x: r.x, y: r.y, right: r.right, bottom: r.bottom } })
+      const lines = [...svg.querySelectorAll('path[fill="none"]')].filter((node) => node.getAttribute('stroke')?.toLowerCase() === color && node.getAttribute('stroke-linejoin') === 'round').map((node) => node.getAttribute('d'))
+      const bars = [...svg.querySelectorAll('path')].filter((node) => node.getAttribute('fill')?.toLowerCase() === color).map((node) => {
+        const box = node.getBBox(), matrix = node.getCTM()!
+        const a = new DOMPoint(box.x, box.y).matrixTransform(matrix), b = new DOMPoint(box.x + box.width, box.y + box.height).matrixTransform(matrix)
+        return { left: Math.min(a.x, b.x), right: Math.max(a.x, b.x), middle: (a.y + b.y) / 2 }
+      }).sort((a, b) => axisSide === 'left' ? b.right - a.right : a.left - b.left)
+      return { color, labels, lines, bars, svgLeft }
+    })
+  }, axisSide)
+
+  expect(geometry.every(({ labels }) => labels.length > 0)).toBe(true)
+  for (let i = 0; i < geometry.length; i++) for (let j = i + 1; j < geometry.length; j++) for (const a of geometry[i].labels) for (const b of geometry[j].labels) expect(a.x < b.right && a.right > b.x && a.y < b.bottom && a.bottom > b.y).toBe(false)
+  for (const { lines, bars, labels, svgLeft } of geometry) {
+    expect(lines).toHaveLength(1)
+    expect(bars.length).toBeGreaterThan(0)
+    for (const label of labels) expect(axisSide === 'left' ? label.x - svgLeft > bars[0].right : label.right - svgLeft < bars[0].left).toBe(true)
+    const points = [...lines[0]!.matchAll(/[ML](-?[\d.]+) (-?[\d.]+)/g)].map(([, x, y]) => ({ x: Number(x), y: Number(y) }))
+    expect(points[0].x).toBeCloseTo(axisSide === 'left' ? bars[0].right : bars[0].left, 0)
+    expect(points[0].y).toBeCloseTo(bars[0].middle, 0)
+    expect(Math.abs(points.at(-1)!.x - points[0].x)).toBeGreaterThan(30)
+  }
+  const downloaded = page.waitForEvent('download')
+  await page.evaluate(async () => (await import('/src/test-fixtures/chartAudit.browser.tsx')).exportSvg())
+  const exported = await readFile((await (await downloaded).path())!, 'utf8')
+  for (const { lines } of geometry) expect(exported).toContain(lines[0])
+})

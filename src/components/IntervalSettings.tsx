@@ -57,7 +57,7 @@ export function IntervalLayoutSettings({ config, table, dateAxis, series, select
           <button type="button" hidden data-settings-search-open onClick={() => onSelectSeries?.(field)}/>
           <div>
             <SeriesColorSettings config={config} name={field} color={color} onChange={updateStyle}/>
-            <LineAppearanceFields intervalBoundary={boundary} dateAxis={dateAxis} showPointLabels={false} config={config} name={field} color={color} onChange={updateStyle}/>
+            <LineAppearanceFields intervalBoundary={boundary} dateAxis={dateAxis} config={config} name={field} color={color} onChange={updateStyle}/>
             {groupIndex >= 0 && !boundary && <SettingsCheckbox isSelected={groups[groupIndex].showBounds ?? false} onChange={(showBounds) => patch({
               intervalGroups: groups.map((group, index) => index === groupIndex ? { ...group, showBounds } : group),
             })}>Показывать линии границ</SettingsCheckbox>}

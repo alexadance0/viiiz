@@ -9,5 +9,6 @@ output
 test-results
 playwright-report
 e2e
-scripts
+scripts/*
+!scripts/mcp-catalog.mjs
 .env*

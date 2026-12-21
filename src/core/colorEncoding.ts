@@ -186,6 +186,7 @@ export function createColorEncoding(table: DataTable, config: ChartConfig, targe
   const missingColor = encoding?.missingColor ?? config.heatmapMissingColor ?? '#e8e7eb', missingLabel = encoding?.missingLabel?.trim() || 'Нет данных'
   const pattern = !line && !scatter && encoding?.missingPattern === 'diagonal' ? 'diagonal' as const : undefined
   const binPalette = intervalPalette(palette, thresholds.length + 1)
+  const showMissingInLegend = target !== 'map' || encoding?.showMissingInLegend !== false
   let missing = false, conflict = false
   let dataMin = Infinity, dataMax = -Infinity
   const used = new Set<string>()
@@ -262,7 +263,7 @@ export function createColorEncoding(table: DataTable, config: ChartConfig, targe
             minimum: min, maximum: max, colors: activeBins.map(({ color }) => color), ticks, intervalLabels, style: config.legendText,
             ...(scaleAnchors ? { stops: scaleAnchors.map(({ value, color }) => ({ offset: (value - lower) / width, color })) }
               : { segments: activeBins.map(({ from, to, color }) => ({ from, to, color, fromOffset: offset(from), toOffset: offset(to) })) }),
-            ...(missing ? { missing: { label: missingLabel, color: missingColor, pattern } } : {}),
+            ...(missing && showMissingInLegend ? { missing: { label: missingLabel, color: missingColor, pattern } } : {}),
           }
         }
         const continuousDomain = line || smooth
@@ -277,10 +278,10 @@ export function createColorEncoding(table: DataTable, config: ChartConfig, targe
           return { value, offset: offset(value), label: bin.label }
         }) : (continuousDomain ? [minimum, ...thresholds, maximum] : [minimum, ...thresholds]).map((value, index) => ({ value, offset: offset(value), label: !continuousDomain && index === 0 && dataMin >= first ? `< ${formatBoundary(first)}` : formatBoundary(value) }))
         const stops = smooth ? anchors?.map(({ value, color }) => ({ offset: offset(value), color })) : undefined
-        return { id: 'color-scale', kind: 'color-scale', visible: config.showLegend, position: config.legendPosition ?? 'top', coordinateSpace: 'content', minimum, maximum, colors: bins.map((bin) => bin.color), segments: smooth ? undefined : segments, stops, ticks, intervalLabels, style: config.legendText, ...(missing ? { missing: { label: missingLabel, color: missingColor, pattern: line ? undefined : pattern } } : {}) }
+        return { id: 'color-scale', kind: 'color-scale', visible: config.showLegend, position: config.legendPosition ?? 'top', coordinateSpace: 'content', minimum, maximum, colors: bins.map((bin) => bin.color), segments: smooth ? undefined : segments, stops, ticks, intervalLabels, style: config.legendText, ...(missing && showMissingInLegend ? { missing: { label: missingLabel, color: missingColor, pattern: line ? undefined : pattern } } : {}) }
       }
       const items = encoding?.mode === 'categories' ? categories.filter((entry) => used.has(entry.value)).map((entry) => ({ id: `color:${entry.value}`, label: entry.label?.trim() || entry.value, color: entry.color })) : bins
-      const extra = [ ...(missing ? [{ id: 'color:missing', label: missingLabel, color: missingColor, pattern }] : []), ...(conflict ? [{ id: 'color:conflict', label: 'Несколько категорий', color: missingColor, pattern }] : []) ]
+      const extra = [ ...(missing && showMissingInLegend ? [{ id: 'color:missing', label: missingLabel, color: missingColor, pattern }] : []), ...(conflict ? [{ id: 'color:conflict', label: 'Несколько категорий', color: missingColor, pattern }] : []) ]
       return { id: 'legend', kind: 'categorical-legend', visible: config.showLegend && encoding?.mode !== 'single', position: config.legendPosition ?? 'top', coordinateSpace: 'content', items: [...items, ...extra].map((item) => ({ ...item, visible: true, target: { kind: 'group', seriesIds: [] } })) }
     },
   }

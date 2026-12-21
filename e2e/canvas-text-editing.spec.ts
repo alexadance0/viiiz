@@ -639,3 +639,17 @@ test('text controls stay aligned when the line spacing label wraps', async ({ pa
     expect(unit.x + unit.width).toBeLessThan(field.x + field.width)
   }
 })
+
+test('direct legend selection underlines only series names when endpoint values are paired', async ({ page }) => {
+  await fixture(page, 'line', { showDirectLabels: true, showLegend: false, showValues: true, valueLabelMode: 'ends', valueLabelEnds: 'last' })
+  const svg = page.locator('#chart-audit-host .chart-canvas svg')
+  await svg.locator('text').filter({ hasText: /^Значение$/ }).first().click()
+  await expect(inspector(page).getByRole('button', { name: 'Вся легенда', exact: true })).toHaveAttribute('aria-pressed', 'true')
+  const lines = page.locator('.canvas-text-selection')
+  await expect(lines).toHaveCount(2)
+  const positions = await lines.evaluateAll((elements) => elements.map((element) => { const r = element.getBoundingClientRect(); return { x: r.x, right: r.right, y: r.y } }))
+  for (const name of ['Значение', 'Другой']) {
+    const rect = (await svg.locator('text').filter({ hasText: new RegExp(`^${name}$`) }).first().boundingBox())!
+    expect(positions.some((line) => Math.abs(line.x - rect.x) < 3 && Math.abs(line.right - rect.x - rect.width) < 4)).toBe(true)
+  }
+})

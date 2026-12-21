@@ -33,6 +33,14 @@ describe('shared chart hover', () => {
     result.children.forEach((child) => expect(child).toMatchObject({ emphasisDisabled: true }))
     expect(geometry).toEqual(snapshot)
   })
+  it('softens custom peer labels only while hovering a series', () => {
+    const item = { type: 'custom', renderItem: () => ({ type: 'text', style: { fill: '#8067a5', text: '123', opacity: .8 } }) }
+    applyCustomHover(item, 'B', 'A', null, null, true)
+    expect(item.renderItem().style).toMatchObject({ fill: expect.not.stringMatching(/^#8067a5$/), text: '123', opacity: .8 })
+    const selected = { type: 'custom', renderItem: () => ({ type: 'text', style: { fill: '#8067a5' } }) }
+    applyCustomHover(selected, 'B', 'A', null, null, false)
+    expect(selected.renderItem().style.fill).toBe('#8067a5')
+  })
   it('softens peer colors while preserving authored opacity and stroke width', () => {
     const item = { type: 'custom', renderItem: () => ({ type: 'group', children: [
       { type: 'polyline', style: { stroke: '#084f91', opacity: .8, lineWidth: 2 } },

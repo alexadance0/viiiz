@@ -12,6 +12,13 @@ const table: DataTable = { name: 'distribution', columns: ['group', 'value', 'ot
 ] }
 
 describe('native Distribution compiler', () => {
+  it('uses each distribution series label style and visibility', () => {
+    const scene = compileNativeDistributionScene(table, config('strip-plot', { yFields: ['value', 'other'], distributionShowLabels: true, valueLabelColorBySeries: true, seriesStyles: { value: { color: '#123456', distributionLabelField: 'label', distributionLabelPosition: 'left', valueText: { size: 23 } }, other: { showValueLabels: false } } }))
+    const first = scene.plot.groups.find((group) => group.sourceSeriesName === 'value')!
+    const second = scene.plot.groups.find((group) => group.sourceSeriesName === 'other')!
+    expect(first.observations[0].label).toMatchObject({ visible: true, text: 'two', position: 'left', style: { color: '#123456', size: 23 } })
+    expect(second.observations.every((point) => !point.label.visible)).toBe(true)
+  })
   it.each(['boxplot', 'violinplot', 'histogram', 'kde-plot'] as const)('edits an aggregate color and label without changing statistics: %s', (kind) => {
     const initial = compileNativeDistributionScene(table, config(kind))
     type Series = { type: string; data: Array<{ elementKey?: string; displayValue?: string }>; renderItem(params: { dataIndex: number }): unknown }
@@ -29,6 +36,15 @@ describe('native Distribution compiler', () => {
   it('registers all eleven variants as native and guards the removed legacy builder', () => {
   })
 
+  it('formats histogram labels independently for each series', () => {
+    const scene = compileNativeDistributionScene(table, config('histogram', { yFields: ['value', 'other'], distributionBinCount: 2, distributionHistogramLabels: 'count', valueLabelColorBySeries: true, seriesStyles: { value: { color: '#123456', distributionHistogramLabels: 'range', distributionHistogramRangeDecimals: 2, valueText: { size: 23 } }, other: { showValueLabels: false } } }))
+    const layer = scene.plot.layers.find((item) => item.kind === 'histogram')!
+    const first = scene.plot.groups.find((group) => group.sourceSeriesName === 'value')!
+    const second = scene.plot.groups.find((group) => group.sourceSeriesName === 'other')!
+    const label = layer.groups.find((group) => group.groupId === first.id)!.bins.find((bin) => bin.label)!.label!
+    expect(label).toMatchObject({ text: expect.stringMatching(/,\d{2}–/), style: { color: '#123456', size: 23 } })
+    expect(layer.groups.find((group) => group.groupId === second.id)!.bins.every((bin) => !bin.label)).toBe(true)
+  })
   it('compiles Histogram bins with stable IDs and source identities', () => {
     const scene = compileNativeDistributionScene(table, config('histogram', { distributionGroupField: 'group', distributionBinCount: 3, distributionHistogramMin: 0, distributionHistogramMax: 6 }))
     const layer = scene.plot.layers.find((item) => item.kind === 'histogram')!

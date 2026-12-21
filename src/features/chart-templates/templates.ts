@@ -18,7 +18,7 @@ const commonKeys = [
   'xAxisTitleGap', 'yAxisTitleGap', 'xAxisLabelGap', 'yAxisLabelGap', 'xAxisPosition', 'yAxisPosition',
   'axisLineColor', 'axisLineWidth', 'axisLineType', 'showXTicks', 'showYTicks', 'tickLength',
   'showHorizontalGrid', 'showVerticalGrid', 'gridColor', 'gridWidth', 'gridType', 'showZeroLine', 'zeroLineColor', 'zeroLineWidth', 'zeroLineType',
-  'xAxisLabelRotate', 'xAxisLabelOverflow', 'categoryAxisLabelAlignment', 'valueAxisLabelPlacement', 'valueLabelPosition', 'valueLabelMode', 'valueLabelCount', 'valueLabelEnds', 'showValueLabelMarkers', 'valueLabelAutoContrast', 'valueLabelHideOverlap',
+  'xAxisLabelRotate', 'xAxisLabelOverflow', 'categoryAxisLabelAlignment', 'valueAxisLabelPlacement', 'valueLabelPosition', 'valueLabelMode', 'valueLabelCount', 'valueLabelEnds', 'showValueLabelMarkers', 'valueLabelColorBySeries', 'valueLabelAutoContrast', 'valueLabelHideOverlap',
   'palette', 'paletteName', 'paletteBaseColor', 'paletteReversed', 'paletteGradientColors', 'paletteGradientSteps', 'paletteMonoSteps', 'lineColorDistribution', 'color', 'customFonts',
 ] as const satisfies readonly (keyof ChartConfig)[]
 const sizeKeys = ['canvasPreset', 'canvasWidth', 'canvasHeight'] as const
@@ -41,7 +41,7 @@ const specificGroups = {
   map: ['mapShowNames', 'mapBorderColor', 'mapBorderWidth', 'mapTileGap'],
   sankey: ['sankeyNodeWidth', 'sankeyNodeGap', 'sankeyLinkOpacity', 'sankeyCurvature', 'sankeyLinkColor', 'sankeyUniformLinkColor', 'sankeyLabelPosition', 'sankeyCompactLabels', 'sankeyShowNames', 'sankeyLabelColorByCategory'],
   scatter: ['scatterPointSize', 'scatterSizeMin', 'scatterSizeMax', 'scatterOpacity', 'scatterBorderWidth', 'scatterHollow', 'scatterShowLabels', 'scatterLabelPosition', 'scatterConnectionWidth', 'scatterConnectionType', 'scatterConnectionOpacity', 'scatterTrendColor', 'scatterTrendWidth', 'scatterTrendType', 'scatterTrendBandOpacity', 'scatterReferenceColor', 'scatterReferenceWidth', 'scatterReferenceType', 'scatterDiagonalColor', 'scatterDiagonalWidth', 'scatterDiagonalType'],
-  distribution: ['distributionPointSize', 'distributionPointOpacity', 'distributionTickWidth', 'distributionWidth', 'distributionSummaryWidth', 'distributionSummaryLength', 'distributionDensityFillOpacity', 'distributionShowLabels', 'distributionLabelPosition'],
+  distribution: ['distributionHistogramLabels', 'distributionHistogramRangeDecimals', 'distributionPointSize', 'distributionPointOpacity', 'distributionTickWidth', 'distributionWidth', 'distributionSummaryWidth', 'distributionSummaryLength', 'distributionDensityFillOpacity', 'distributionShowLabels', 'distributionLabelPosition'],
 } as const satisfies Record<string, readonly (keyof ChartConfig)[]>
 function specificKeys(kind: string): readonly (keyof ChartConfig)[] {
   if (kind === 'marimekko' || kind === 'marimekko-absolute') return [...specificGroups.bar, ...specificGroups.marimekko]
@@ -56,7 +56,7 @@ function specificKeys(kind: string): readonly (keyof ChartConfig)[] {
   if (kind === 'pie' || kind === 'donut') return specificGroups.pie
   return specificGroups[kind as keyof typeof specificGroups] ?? []
 }
-const appearanceKeys = ['valueLabelMode', 'valueLabelCount', 'fillOpacity', 'borderColor', 'borderWidth', 'barWidth', 'lineWidth', 'lineType', 'showMarker', 'markerShape', 'markerSize', 'markerFill', 'markerBorder', 'markerBorderWidth'] as const satisfies readonly (keyof ChartSeriesStyle)[]
+const appearanceKeys = ['valueLabelMode', 'valueLabelCount', 'valueLabelEnds', 'showValueLabels', 'distributionHistogramLabels', 'distributionHistogramRangeDecimals', 'distributionLabelField', 'distributionLabelPosition', 'scatterLabelField', 'scatterLabelPosition', 'valueLabelAutoContrast', 'barValueLabelAbsorption', 'barValueLabelInsidePosition', 'barValueLabelOutsidePosition', 'barValueLabelAbsorptionPadding', 'showValueLabelMarkers', 'valueLabelPosition', 'valueLabelColorBySeries', 'valueLabelHideOverlap', 'valueText', 'fillOpacity', 'borderColor', 'borderWidth', 'barWidth', 'lineWidth', 'lineType', 'showMarker', 'markerShape', 'markerSize', 'markerFill', 'markerBorder', 'markerBorderWidth'] as const satisfies readonly (keyof ChartSeriesStyle)[]
 const textSchema = z.object({ fontFamily: z.string().max(300), size: z.number().min(1).max(500), color: z.string().max(100), weight: z.number().min(1).max(1000), italic: z.boolean(), lineHeight: z.number().min(1).max(500), align: z.enum(['left', 'center', 'right']) })
 const number = z.number().finite().min(0).max(10000)
 const string = z.string().max(300)
@@ -65,6 +65,7 @@ const enums: Record<string, string[]> = {
   lineColorDistribution: ['first', 'last', 'direction', 'change'],
   stepPosition: ['start', 'end'], canvasTheme: ['light', 'dark'], legendPosition: ['top', 'bottom', 'left', 'right'], legendMarker: ['auto', 'circle', 'square', 'line', 'diamond', 'triangle'],
   xAxisPosition: ['top', 'bottom'], yAxisPosition: ['left', 'right'], xAxisLabelOverflow: ['auto', 'wrap', 'truncate'], categoryAxisLabelAlignment: ['plot', 'outer'], valueAxisLabelPlacement: ['outside', 'above-grid'],
+  distributionHistogramLabels: ['none', 'count', 'range'],
   valueLabelMode: ['auto', 'all', 'ends', 'none'], valueLabelEnds: ['both', 'first', 'last', 'none'], waterfallTotalStyle: ['bar', 'faded'],
   valueLabelPosition: ['auto', 'top', 'inside-top', 'inside-center', 'inside-bottom', 'bottom'], barValueLabelInsidePosition: ['start', 'center', 'end'], barValueLabelOutsidePosition: ['start', 'end'],
   intervalFillMode: ['by-bound', 'custom'], pieLabelPosition: ['outside', 'inside'], sankeyLinkColor: ['source', 'target', 'single'], sankeyLabelPosition: ['outside', 'inside'],
@@ -90,9 +91,18 @@ const validators = Object.fromEntries(allKeys.map((key) => {
   return [key, schema.optional()]
 }))
 const appearanceSchema = z.object({ valueLabelMode: z.enum(['auto', 'all', 'ends', 'none']).optional(), valueLabelCount: z.number().int().min(1).max(50).optional(), fillOpacity: z.number().min(0).max(1).optional(), borderColor: string.optional(), borderWidth: number.optional(), barWidth: number.optional(), lineWidth: number.optional(), lineType: z.enum(['solid', 'dashed', 'dotted']).optional(), showMarker: z.boolean().optional(), markerShape: z.enum(['circle', 'rect', 'roundRect', 'triangle', 'diamond']).optional(), markerSize: number.optional(), markerFill: string.optional(), markerBorder: string.optional(), markerBorderWidth: number.optional() })
-const variantSchema = z.object({ sourceKind: z.string().min(1).max(80), style: z.object(validators), seriesAppearance: z.array(appearanceSchema).max(1000) })
+const fullAppearanceSchema = appearanceSchema.extend({
+  valueLabelEnds: z.enum(['both', 'first', 'last', 'none']).optional(), showValueLabels: z.boolean().optional(),
+  distributionHistogramLabels: z.enum(['none', 'count', 'range']).optional(), distributionHistogramRangeDecimals: z.number().int().min(0).max(6).optional(),
+  distributionLabelField: string.optional(), distributionLabelPosition: z.enum(['top', 'right', 'bottom', 'left']).optional(),
+  scatterLabelField: string.optional(), scatterLabelPosition: z.enum(['auto', 'top', 'right', 'bottom', 'left']).optional(),
+  valueLabelAutoContrast: z.boolean().optional(), valueLabelColorBySeries: z.boolean().optional(), valueLabelHideOverlap: z.boolean().optional(),
+  barValueLabelAbsorption: z.boolean().optional(), barValueLabelInsidePosition: z.enum(['start', 'center', 'end']).optional(), barValueLabelOutsidePosition: z.enum(['start', 'end']).optional(), barValueLabelAbsorptionPadding: number.optional(),
+  showValueLabelMarkers: z.boolean().optional(), valueLabelPosition: z.enum(['auto', 'top', 'inside-top', 'inside-center', 'inside-bottom', 'bottom']).optional(), valueText: textSchema.partial().optional(),
+})
+const variantSchema = z.object({ sourceKind: z.string().min(1).max(80), style: z.object(validators), seriesAppearance: z.array(fullAppearanceSchema).max(1000) })
 export const MAX_TEMPLATE_BYTES = 16_000_000
-const templateSchema = z.object({ format: z.literal('viiiz-style-template'), version: z.literal(1), id: z.string().min(1).max(100), preset: z.literal(true).optional(), name: z.string().trim().min(1).max(80), sourceKind: z.string().min(1).max(80), includeSize: z.boolean(), createdAt: z.string().datetime(), updatedAt: z.string().datetime(), style: z.object(validators), seriesAppearance: z.array(appearanceSchema).max(1000), variants: z.array(variantSchema).max(100).optional() })
+const templateSchema = z.object({ format: z.literal('viiiz-style-template'), version: z.literal(1), id: z.string().min(1).max(100), preset: z.literal(true).optional(), name: z.string().trim().min(1).max(80), sourceKind: z.string().min(1).max(80), includeSize: z.boolean(), createdAt: z.string().datetime(), updatedAt: z.string().datetime(), style: z.object(validators), seriesAppearance: z.array(fullAppearanceSchema).max(1000), variants: z.array(variantSchema).max(100).optional() })
   .refine((value) => !value.variants || new Set(value.variants.map((variant) => variant.sourceKind)).size === value.variants.length)
   .refine((value) => !value.includeSize || Number(value.style.canvasWidth) > 0 && Number(value.style.canvasHeight) > 0)
   .refine((value) => new TextEncoder().encode(JSON.stringify(value, null, 2)).byteLength <= MAX_TEMPLATE_BYTES)

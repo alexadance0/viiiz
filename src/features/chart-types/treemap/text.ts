@@ -1,7 +1,7 @@
-import { hyphenateSync as hyphenateRussian } from 'hyphen/ru'
+import russian from 'hyphen/ru/index.js'
 import { measureTextWidth } from '../../../core/textMetrics'
 
-export const hyphenateTreemapText = (value: string, hyphenChar = '\u00ad\ufeff') => hyphenateRussian(value, { hyphenChar, minWordLength: 6 })
+export const hyphenateTreemapText = (value: string, hyphenChar = '\u00ad\ufeff') => russian.hyphenateSync(value, { hyphenChar, minWordLength: 6 })
 export const treemapAdaptiveFontSize = (baseSize: number, share: number, minimum: number) => Math.max(minimum, Math.round(baseSize * Math.min(1.35, .55 + .8 * Math.sqrt(Math.min(1, share / .25)))))
 
 export function wrapTreemapLabelText(value: string, width: number, size: number, fontFamily: string, weight: number) {

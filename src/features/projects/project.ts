@@ -75,12 +75,14 @@ const styleSchema = z.looseObject({
   connectIrregularPoints: z.boolean().optional(),
   missingMode: z.enum(['gap', 'zero', 'connect']).optional(),
   valueLabelMode: z.enum(['auto', 'all', 'ends', 'none']).optional(), valueLabelCount: number.int().min(1).max(50).optional(),
+  valueLabelEnds: z.enum(['both', 'first', 'last', 'none']).optional(), showValueLabels: z.boolean().optional(), valueLabelAutoContrast: z.boolean().optional(), showValueLabelMarkers: z.boolean().optional(), valueLabelColorBySeries: z.boolean().optional(), valueLabelHideOverlap: z.boolean().optional(), valueLabelPosition: z.enum(['auto', 'top', 'inside-top', 'inside-center', 'inside-bottom', 'bottom']).optional(),
+  distributionHistogramLabels: z.enum(['none', 'count', 'range']).optional(), distributionHistogramRangeDecimals: number.int().min(0).max(6).optional(),
   dualAxisSide: z.enum(['left', 'right']).optional(),
   color: text.optional(), fillOpacity: number.min(0).max(1).optional(),
   paletteColorIndex: number.int().nonnegative().optional(), automaticColorIndex: number.int().nonnegative().optional(), linkedPaletteColor: z.literal(true).optional(),
   lineWidth: number.min(0).optional(), borderWidth: number.min(0).optional(),
   barLabelPosition: z.enum(['auto', 'top', 'inside-top', 'inside-center', 'inside-bottom', 'bottom']).optional(),
-  valueText: settingsSchema(defaults.valueText).optional(),
+  valueText: z.looseObject(Object.fromEntries(Object.entries(defaults.valueText).map(([key, value]) => [key, settingsSchema(value).optional()]))).optional(),
 })
 const annotationSchema = z.looseObject({
   repeatInPanels: z.boolean().optional(),
@@ -164,10 +166,10 @@ const configSchema: z.ZodType = z.lazy(() => z.looseObject({
   canvasTextOverrides: record(z.object({ text: text.optional(), style: z.object({ fontFamily: text.optional(), size: number.min(6).max(72).optional(), color: text.optional(), weight: number.min(100).max(1000).optional(), italic: z.boolean().optional(), lineHeight: number.min(80).max(250).optional(), align: z.enum(['left', 'center', 'right']).optional() }).optional() })).optional(),
   colorEncoding: z.object({ mode: z.enum(['single', 'categories', 'bins']), field: text.optional(), categories: z.array(z.object({ value: text, label: text.optional(), color: text, customColor: z.boolean().optional() })).optional(), thresholds: z.array(number).optional(), binColors: strings.optional(), binLabels: strings.optional(), lineTransition: z.enum(['smooth', 'hard']).optional(), barTransition: z.enum(['smooth', 'hard']).optional(), mapTransition: z.enum(['smooth', 'hard']).optional(), scatterTransition: z.enum(['smooth', 'hard']).optional(),
     numericScale: numericColorScaleSchema, mapScale: numericColorScaleSchema,
-    missingColor: text.optional(), missingLabel: text.optional(), missingPattern: z.enum(['none', 'diagonal']).optional() }).optional(),
+    missingColor: text.optional(), missingLabel: text.optional(), showMissingInLegend: z.boolean().optional(), missingPattern: z.enum(['none', 'diagonal']).optional() }).optional(),
   multiples: z.looseObject({ columns: number.int().min(1).max(16), rows: number.int().min(1).max(16), gap: number.min(0), columnWeights: z.array(number.positive().max(1_000_000)).max(256).optional(), rowWeights: z.array(number.positive().max(1_000_000)).max(256).optional(), trackHeadings: z.object({ rows: strings.max(16), columns: strings.max(16), hidden: z.boolean().optional() }).optional(), panels: z.array(z.object({ id: text, config: configSchema, matrixCell: z.object({ index: number.int().min(0).max(255), title: text }).optional() }).nullable()).max(256), usePanelMargins: z.boolean().optional(), alignPlots: z.boolean().optional(), sharedScaleLabels: z.enum(['all', 'left', 'bottom', 'outer']).optional(), sharedLegend: z.boolean().optional(), sharedHeatmapAppearance: z.object({ ...colorScaleSizeSchema, heatmapScaleMode: z.enum(['sequential', 'diverging', 'logarithmic']).optional(), heatmapScaleMin: number.nullable().optional(), heatmapScaleMax: number.nullable().optional(), heatmapMidpoint: number.optional(), heatmapLowColor: text.optional(), heatmapMidColor: text.optional(), heatmapHighColor: text.optional(), heatmapMissingColor: text.optional(), heatmapMissingLabel: text.optional() }).optional(), sharedLegendPosition: z.enum(['top', 'bottom', 'left', 'right']).optional(), sharedLegendMarker: z.enum(['auto', 'circle', 'square', 'line', 'diamond', 'triangle']).optional(), sharedLegendColorByCategory: z.boolean().optional(), sharedLegendItemOverrides: record(z.object({ label: text.optional(), visible: z.boolean().optional() })).optional(), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(), valueAxisLabelsAboveGrid: z.boolean().optional(), sharedCategoryLabels: z.boolean().optional(), equalCategorySpacing: z.boolean().optional() }).optional(),
 }))
-export const chartConfigSettingKeys = Object.keys((configSchema as z.ZodLazy<z.ZodObject>).unwrap().shape)
+export const chartConfigShape = (configSchema as z.ZodLazy<z.ZodObject>).unwrap().shape
 
 const projectSchema = z.object({
   format: z.literal('viiiz-project'), version: z.literal(1), updatedAt: z.string().datetime(), name: z.string().trim().min(1).max(120).optional(),

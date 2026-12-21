@@ -40,7 +40,7 @@ export function resolveNativeComparisonStemScene(sourceScene: NativeComparisonSt
     const visiblePoints = series.points.filter((point) => point.value != null && point.label.visible)
     const width = Math.max(0, ...visiblePoints.map((point) => measureTextWidth(point.label.text, point.label.style.size, point.label.style.fontFamily, point.label.style.weight)))
     const height = Math.max(0, ...visiblePoints.map((point) => Math.round(point.label.style.size * point.label.style.lineHeight / 100)))
-    const stride = scene.plot.variant === 'lollipop' || scene.plot.variant === 'dot' ? denseValueLabelStride(horizontal, band, width, height, scene.compatibilityConfig.valueLabelHideOverlap ?? false) : 1
+    const stride = scene.plot.variant === 'lollipop' || scene.plot.variant === 'dot' ? denseValueLabelStride(horizontal, band, width, height, scene.compatibilityConfig.seriesStyles[series.name]?.valueLabelHideOverlap ?? scene.compatibilityConfig.valueLabelHideOverlap ?? false) : 1
     series.points.forEach((point) => {
       if (point.value == null) return
       const value = valueCoordinate(point.value)

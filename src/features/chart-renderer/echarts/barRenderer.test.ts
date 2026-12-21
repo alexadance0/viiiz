@@ -99,6 +99,15 @@ describe('native ECharts bar adapter', () => {
     expect(option.series[0].data[0].label).toMatchObject({ align: position === 'inside-top' ? 'right' : 'left', color: '#202027' })
   })
 
+  it('uses automatic label placement independently for each series', () => {
+    const source = barFixtures[2]
+    const option = renderScene(getChartPlugin('bar').compile(source.table, { ...source.config, showValues: true, barValueLabelAbsorption: false, seriesStyles: { first: { barValueLabelAbsorption: true }, second: { barValueLabelAbsorption: false } } })) as { series: Array<{ name: string; data: Array<{ label?: { show?: boolean } }> }> }
+    expect(option.series.some((item) => item.name === '__bar-value-labels:first')).toBe(true)
+    expect(option.series.some((item) => item.name === '__bar-value-labels:second')).toBe(false)
+    expect(option.series.find((item) => item.name === 'first')?.data[0].label?.show).toBe(false)
+    expect(option.series.find((item) => item.name === 'second')?.data[0].label?.show).toBe(true)
+  })
+
   it('suppresses native emphasis labels when a separate absorbed layer owns the values', () => {
     const source = barFixtures[0]
     const option = renderScene(getChartPlugin('bar').compile(source.table, { ...source.config, showValues: true, barValueLabelAbsorption: true, showDirectLabels: true })) as { series: Array<{ name: string; data: Array<{ label?: { show?: boolean }; emphasis?: { label: { show?: boolean } } }> }> }

@@ -7,6 +7,7 @@ export type ResolvedSmoothingScene = NativeSmoothingChartScene & { geometry: Res
 export function renderSmoothingScene(scene: ResolvedSmoothingScene): Record<string, unknown> {
   const pointScene: ResolvedCartesianPointRenderModel = {
     ...scene,
+    compatibilityConfig: { ...scene.compatibilityConfig, seriesStyles: { ...scene.compatibilityConfig.seriesStyles, ...Object.fromEntries(scene.plot.layers.map((layer) => [layer.name, scene.compatibilityConfig.seriesStyles[scene.plot.sourceGroups.find((group) => group.sourceSeriesId === layer.sourceSeriesId)?.sourceName ?? '']])) } },
     plot: {
       mode: 'line', stacking: 'none', categoryPlacement: scene.plot.categoryPlacement, categories: scene.plot.categories,
       dateAxis: scene.plot.dateAxis,

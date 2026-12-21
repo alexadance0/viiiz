@@ -110,6 +110,24 @@ export interface ChartSeriesStyle extends MarkerStyle {
   missingMode?: 'gap' | 'zero' | 'connect'
   valueLabelMode?: 'auto' | 'all' | 'ends' | 'none'
   valueLabelCount?: number
+  showValueLabels?: boolean
+  valueLabelAutoContrast?: boolean
+  scatterLabelField?: string
+  scatterLabelPosition?: ChartConfig['scatterLabelPosition']
+  distributionLabelField?: string
+  distributionLabelPosition?: ChartConfig['distributionLabelPosition']
+  distributionHistogramLabels?: ChartConfig['distributionHistogramLabels']
+  distributionHistogramRangeDecimals?: number
+  barValueLabelAbsorption?: boolean
+  barValueLabelInsidePosition?: ChartConfig['barValueLabelInsidePosition']
+  barValueLabelOutsidePosition?: ChartConfig['barValueLabelOutsidePosition']
+  barValueLabelAbsorptionPadding?: number
+  valueLabelEnds?: ChartConfig['valueLabelEnds']
+  showValueLabelMarkers?: boolean
+  valueLabelPosition?: ChartConfig['valueLabelPosition']
+  valueLabelColorBySeries?: boolean
+  valueLabelHideOverlap?: boolean
+  valueText?: Partial<ChartTextStyle>
   dualAxisSide?: 'left' | 'right'
   color?: string
   paletteColorIndex?: number
@@ -265,6 +283,7 @@ export interface ChartConfig {
     scatterTransition?: 'smooth' | 'hard'
     missingColor?: string
     missingLabel?: string
+    showMissingInLegend?: boolean
     missingPattern?: 'none' | 'diagonal'
   }
   multiples?: {
@@ -390,6 +409,7 @@ export interface ChartConfig {
   valueLabelEnds?: 'both' | 'first' | 'last' | 'none'
   showValueLabelMarkers?: boolean
   showStackTotals?: boolean
+  valueLabelColorBySeries?: boolean
   valueLabelAutoContrast?: boolean
   valueLabelHideOverlap?: boolean
   barValueLabelAbsorption?: boolean

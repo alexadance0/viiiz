@@ -8,9 +8,9 @@ const textStyle = (style: ChartTextStyle) => ({ color: style.color, fontFamily: 
 
 export function renderTimeAxis(axis: AxisSpec, config: ChartConfig, plot: Rect, rail?: Rect) {
   const { min: start, max: end, ticks } = axis.timeScale!
-  const inset = axis.pointInset ?? 0
-  const padding = (end - start) * inset / (1 - 2 * inset)
-  const min = start === end ? start - 43200000 : start - padding, max = start === end ? end + 43200000 : end + padding
+  const left = axis.pointInsetStart ?? axis.pointInset ?? 0, right = axis.pointInsetEnd ?? axis.pointInset ?? 0
+  const span = (end - start) / (1 - left - right)
+  const min = start === end ? start - 43200000 : start - span * left, max = start === end ? end + 43200000 : end + span * right
   const side = axis.placement.kind === 'side' ? axis.placement.side : axis.orientation === 'horizontal' ? config.xAxisPosition : config.yAxisPosition
   const values = ticks.map((tick) => tick.value), labels = new Map(ticks.map((tick) => [tick.value, tick.label]))
   const lineStyle = { color: config.axisLineColor, width: config.axisLineWidth, type: config.axisLineType }

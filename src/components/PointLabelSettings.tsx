@@ -10,7 +10,7 @@ export function PointLabelSettings({ config, name, onChange }: { config: ChartCo
       {name && <option value="">Как у всего графика</option>}<option value="auto">Характерные точки</option><option value="all">Все точки</option><option value="ends">Крайние значения</option>{name && <option value="none">Без подписей</option>}
     </select></label>
     {mode === 'auto' && <label>Подписей на ряд<NumberInput min="1" max="50" value={style?.valueLabelCount ?? config.valueLabelCount ?? Math.max(1, Math.floor((config.canvasWidth ?? 1000) / 150))} onValueChange={(valueLabelCount) => onChange({ valueLabelCount })}/></label>}
-    {!name && mode === 'ends' && <label>Крайние значения<select value={config.valueLabelEnds === 'none' ? 'both' : config.valueLabelEnds ?? 'both'} onChange={(event) => onChange({ valueLabelEnds: event.target.value as ChartConfig['valueLabelEnds'] })}><option value="both">Первое и последнее</option><option value="first">Только первое</option><option value="last">Только последнее</option></select></label>}
-    {!name && <SettingsCheckbox isSelected={config.showValueLabelMarkers ?? true} onChange={(showValueLabelMarkers) => onChange({ showValueLabelMarkers })}>Маркеры у подписанных точек</SettingsCheckbox>}
+    {mode === 'ends' && <label>Крайние значения<select value={style?.valueLabelEnds ?? (config.valueLabelEnds === 'none' ? 'both' : config.valueLabelEnds ?? 'both')} onChange={(event) => onChange({ valueLabelEnds: event.target.value as ChartConfig['valueLabelEnds'] })}><option value="both">Первое и последнее</option><option value="first">Только первое</option><option value="last">Только последнее</option></select></label>}
+    <SettingsCheckbox isSelected={style?.showValueLabelMarkers ?? config.showValueLabelMarkers ?? true} onChange={(showValueLabelMarkers) => onChange({ showValueLabelMarkers })}>Маркеры у подписанных точек</SettingsCheckbox>
   </>
 }

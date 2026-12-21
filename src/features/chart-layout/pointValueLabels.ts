@@ -2,7 +2,7 @@ import { measureTextWidth } from '../../core/textMetrics'
 import type { ChartTextStyle } from '../../core/types'
 import { segmentIntersectsRect, type Rect } from './geometry'
 
-export interface PointLabelCandidate { id: string; x: number; y: number; text: string; style: ChartTextStyle; visible: boolean; position: string; radius: number; forced?: boolean; previousY?: number; nextY?: number }
+export interface PointLabelCandidate { id: string; x: number; y: number; text: string; style: ChartTextStyle; visible: boolean; position: string; radius: number; forced?: boolean; hideOverlap?: boolean; previousY?: number; nextY?: number }
 type Position = 'top' | 'bottom' | 'left' | 'right'
 export interface PointLabelPlacement { position: Position; visible: boolean; distance: number }
 const overlap = (a: Rect, b: Rect) => a.x < b.x + b.width && a.x + a.width > b.x && a.y < b.y + b.height && a.y + a.height > b.y
@@ -38,7 +38,7 @@ export function layoutPointValueLabels(points: PointLabelCandidate[], segments: 
       return { position, rect, collisions, outside, score: outside * 10000 + collisions * 1000 + lines * 20 + index }
     }).sort((a, b) => a.score - b.score)
     const best = options[0]
-    const visible = !!point.forced || point.position !== 'auto' || !hideOverlap || best.collisions === 0 && best.outside === 0
+    const visible = !!point.forced || point.position !== 'auto' || !(point.hideOverlap ?? hideOverlap) || best.collisions === 0 && best.outside === 0
     if (visible) occupied.push(best.rect)
     result.set(point.id, { position: best.position, visible, distance })
   }

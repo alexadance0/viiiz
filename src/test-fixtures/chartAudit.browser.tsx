@@ -17,6 +17,7 @@ const ref = createRef<ChartCanvasHandle>()
 let revision = 0
 export let editSelected: (values: Partial<ChartConfig['elementStyles'][string]>) => void
 export let resetSelection: () => void
+export let patchConfig: (values: Partial<ChartConfig>) => void
 
 function InteractiveCanvas({ table, initialConfig, editable = false }: { table: DataTable; initialConfig: ChartConfig; editable?: boolean }) {
   const [config, setConfig] = useState(initialConfig)
@@ -27,6 +28,7 @@ function InteractiveCanvas({ table, initialConfig, editable = false }: { table: 
   host.dataset.selection = JSON.stringify({ series, element })
   editSelected = (values) => { if (element) setConfig((current) => ({ ...current, elementStyles: { ...current.elementStyles, [element.key]: { ...current.elementStyles[element.key], ...values } } })) }
   resetSelection = () => { setElement(null); setSeries(null) }
+  patchConfig = (values) => setConfig((current) => ({ ...current, ...values }))
   return createElement(ChartCanvas, { ref, table, config, ...(editable ? { onConfigChange: setConfig, onSettingsFocus: setSection, selectedSettingsSection: section, onClearSettingsFocus: () => setSection(null) } : {}), disableViewGestures: true, viewZoom: 1, selectedSeriesName: series?.name, selectedElementKey: element?.key, selectedElementTarget: element?.target, onSeriesSelect: (series) => { setSeries(series); setElement(null) }, onSelect: setElement })
 }
 

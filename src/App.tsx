@@ -356,6 +356,12 @@ function App() {
       const plot = plugin.compile(table, config).plot
       return plot.kind === 'xy' ? plot.series.map((series) => ({ name: series.name, color: series.color, data: series.points.map((point) => point.y) })) : []
     }
+    if (config.kind === 'histogram' && chartModule) {
+      const plugin = chartModule.getChartPlugin(config.kind)
+      if (!plugin.validate(chartTable, config).ok) return []
+      const plot = plugin.compile(chartTable, config).plot
+      if (plot.kind === 'distribution') return [...new Map(plot.groups.map((group) => [group.sourceSeriesName, { name: group.sourceSeriesName, color: group.color, data: group.observations.map((observation) => observation.value) }])).values()]
+    }
     if (isNativeIntervalKind(config.kind) && chartModule) {
       const plot = chartModule.getChartPlugin(config.kind).compile(chartTable, config).plot
       if (plot.kind === 'interval') return orderIntervalLegendItems(plot.groups, plot.series, ({ id }) => id).map(({ name, color, points }) => ({ name, color, data: points.map((point) => point.value) }))
@@ -396,7 +402,7 @@ function App() {
     || config.kind === 'moving-average-line' || config.kind === 'moving-average-scatter' || config.kind === 'connected-scatter'
     || (isAreaChart(config.kind) && !stream) || inlineLineVariant
   const hasSeriesColors = !arrowPlot && !config.colorEncoding && !['waterfall', 'heatmap', 'calendar-heatmap', 'treemap', 'sankey'].includes(config.kind) && !isMapChart(config.kind)
-  const hasSeriesList = !arrowPlot && config.kind !== 'dual-axis' && !interval && (chartSeries.length > 1 || (pieChart || scatterSeriesSettings || heatmap || stream || lineSeriesSettings) && chartSeries.length === 1)
+  const hasSeriesList = !arrowPlot && config.kind !== 'dual-axis' && !interval && chartSeries.length > 0
   const selectedListedSeries = selectedSeries && ((hasSeriesList || interval || config.kind === 'dual-axis') && chartSeries.some(({ name }) => name === selectedSeries.name)
     || referenceRows.some(({ name }) => name === selectedSeries.name))
   const selectedReference = config.panelReferenceLines?.find((reference) => `reference:${reference.id}` === selectedSeries?.name)
@@ -1246,7 +1252,7 @@ function App() {
         </div>
       </>}
       {config.kind !== 'stream-graph' && (isLineLikeChart(rowConfig.kind) || config.kind === 'connected-scatter') &&
-        <LineAppearanceFields dateAxis={types[rowConfig.xField] === 'date'} canRepeat={!!activePanel} showPointLabels={!inlineLineVariant} config={rowConfig} name={row.name} color={row.color} onChange={change}/>}
+        <LineAppearanceFields dateAxis={types[rowConfig.xField] === 'date'} canRepeat={!!activePanel} config={rowConfig} name={row.name} color={row.color} onChange={change}/>}
       {isScatterChart(config.kind) && config.kind !== 'connected-scatter' &&
         <MarkerSettings alwaysVisible showSize={config.kind !== 'bubble'} seriesColorMode={config.scatterHollow ? 'hollow' : 'color'} value={{ markerBorderWidth: config.scatterBorderWidth ?? 1, fillOpacity: config.scatterOpacity ?? .78, ...style }} lineColor={color} defaultSize={config.scatterPointSize ?? 10} onChange={change}/>}
       <StyleTransferActions canPaste={copiedStyle?.kind === 'series'} onCopy={() => copySeriesStyle(row.name)} onPaste={() => pasteSeriesStyle(row.name)}/>

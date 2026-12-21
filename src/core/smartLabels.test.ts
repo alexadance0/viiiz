@@ -18,6 +18,16 @@ it('reserves endpoint labels inside the plot while keeping the axes and grid fix
   expect(ends.plot.categoryAxis.pointInset).toBeGreaterThan(all.plot.categoryAxis.pointInset!)
   expect(Object.keys(ends.geometry.reservations).some((key) => key.startsWith('point-values:') || key.startsWith('axis-line:'))).toBe(false)
 })
+it.each(['category', 'date'] as const)('reserves endpoint space independently for %s axes', (axisType) => {
+  const table = { name: 'data', columns: ['x', 'a'], rows: [11, 25, 99].map((a, index) => ({ x: axisType === 'date' ? new Date(2021 + index, 0, 1) : String(index), a })) }
+  const source = { ...config(), yFields: ['a'], valueLabelMode: 'ends' as const, numberSuffix: ' длинная единица' }
+  const axis = (ends: 'first' | 'last' | 'both') => resolveNativeCartesianScene(compileNativeLineScene(table, { ...source, valueLabelEnds: ends })).plot.categoryAxis
+  const first = axis('first'), last = axis('last'), both = axis('both')
+  expect(first.pointInsetStart!).toBeGreaterThan(first.pointInsetEnd!)
+  expect(last.pointInsetEnd!).toBeGreaterThan(last.pointInsetStart!)
+  expect(both.pointInsetStart!).toBeGreaterThan(last.pointInsetStart!)
+  expect(both.pointInsetEnd!).toBeGreaterThan(first.pointInsetEnd!)
+})
 it('uses lateral labels only in endpoint mode, after leading and trailing gaps', () => {
   const table = { name: 'data', columns: ['x', 'a'], rows: [null, 10, 20, 5, null].map((a, x) => ({ x, a })) }
   const source = { ...config(), yFields: ['a'] }
@@ -61,4 +71,15 @@ it('keeps per-series gap, zero and connection policies distinct, including cache
   expect(compileNativeLineScene(table, shared).plot.series.map((series) => series.missing)).toEqual(['gap', 'connect'])
   expect(prepareChartData(table, { ...shared, seriesStyles: {} }).series[0].data).toEqual([1, 0, 3])
   expect(prepareChartData(table, { ...shared, valueMode: 'percent' }).series[0].data[1]).toBeNull()
+})
+
+it('inherits and overrides value label settings for individual series', () => {
+  const table = { name: 'data', columns: ['x', 'a', 'b'], rows: [{ x: 'A', a: 1, b: 2 }, { x: 'B', a: 3, b: 4 }, { x: 'C', a: 5, b: 6 }] }
+  const source = { ...config(), valueLabelMode: 'ends' as const, valueLabelEnds: 'first' as const, valueLabelColorBySeries: true, seriesStyles: { a: { color: '#123456', valueLabelEnds: 'last' as const, valueText: { size: 24 } }, b: { color: '#654321' } } }
+  const scene = compileNativeLineScene(table, source)
+  const [a, b] = scene.plot.series
+  expect(a.points.filter((point) => point.label.visible).map((point) => point.value)).toEqual([5])
+  expect(b.points.filter((point) => point.label.visible).map((point) => point.value)).toEqual([2])
+  expect(a.points[0].label.style).toMatchObject({ size: 24, color: '#123456', weight: source.valueText.weight })
+  expect(b.points[0].label.style).toMatchObject({ size: source.valueText.size, color: '#654321' })
 })

@@ -39,6 +39,30 @@ describe('native ECharts line and area adapter', () => {
     expect(data.map((point) => point.value[0])).toEqual([+new Date(2025, 0, 6), +new Date(2025, 0, 11), +new Date(2025, 0, 21), +new Date(2025, 0, 26)])
     expect(data.map((point) => point.value[1])).toEqual([5, 10, 20, 25])
   })
+  it('reserves the widest actual endpoint pair after accounting for the point inset', () => {
+    const source = lineAreaFixtures[0]
+    const table: DataTable = { name: 'pairs', columns: ['period', 'first', 'second'], rows: [{ period: 'A', first: 987654321, second: 1 }, { period: 'B', first: 100, second: 2 }] }
+    const config = { ...source.config, kind: 'line' as const, xField: 'period', yField: 'first', yFields: ['first', 'second'], yAxisPosition: 'right' as const, showDirectLabels: true, showValues: true, valueLabelMode: 'ends' as const, valueLabelEnds: 'first' as const, numberDecimals: 0 as const }
+    const width = (seriesStyles: ChartConfig['seriesStyles'], sharedXPointInset = 0) => {
+      const scene = resolveNativeCartesianScene(getChartPlugin('line').compile(table, { ...config, seriesStyles, sharedXPointInset }))
+      return scene.geometry.reservations['guide:direct-series']?.width ?? 0
+    }
+    const separate = { first: { legendLabel: 'A' }, second: { legendLabel: 'Очень длинное название ряда' } }
+    const combined = { first: { legendLabel: 'Очень длинное название ряда' }, second: { legendLabel: 'A' } }
+    expect(width(separate)).toBeLessThan(width(combined))
+    expect(width(separate, .2)).toBeLessThan(width(separate, 0))
+  })
+  it('moves a direct label only when a visible lateral endpoint label needs room', () => {
+    const source = lineAreaFixtures[0]
+    const table: DataTable = { name: 'values', columns: ['period', 'first'], rows: [{ period: 'A', first: 12 }, { period: 'B', first: 12345 }] }
+    const config = { ...source.config, kind: 'line' as const, xField: 'period', yField: 'first', yFields: ['first'], showDirectLabels: true, showValues: true, valueLabelMode: 'ends' as const, valueLabelEnds: 'last' as const }
+    const distance = (patch: Partial<ChartConfig>) => {
+      const option = renderScene(getChartPlugin('line').compile(table, { ...config, ...patch })) as { series: Array<{ name: string; endLabel?: { distance?: number } }> }
+      return option.series.find((item) => item.name === 'first')?.endLabel?.distance ?? 0
+    }
+    expect(distance({ numberSuffix: ' длинная единица' })).toBeGreaterThan(distance({ numberSuffix: '' }))
+    expect(distance({ showValues: false, numberSuffix: ' длинная единица' })).toBe(distance({ showValues: false, numberSuffix: '' }))
+  })
   it('anchors a direct series label to the last visible observation', () => {
     const table: DataTable = { name: 'date range', columns: ['period', 'first'], rows: [1, 11, 21, 31].map((day, index) => ({ period: new Date(2025, 0, day), first: index + 1 })) }
     const config = { ...lineAreaFixtures[0].config, kind: 'line' as const, xField: 'period', yField: 'first', yFields: ['first'], xAxisMin: '2025-01-06', xAxisMax: '2025-01-26', showDirectLabels: true }

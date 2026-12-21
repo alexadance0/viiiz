@@ -19,6 +19,15 @@ const base: ChartConfig = { ...createDefaultChartConfig(), kind: 'dual-axis', xF
 const config = (patch: Partial<ChartConfig> = {}): ChartConfig => ({ ...base, ...patch })
 
 describe('dual axes', () => {
+  it('applies separate value label styles and visibility on both axes', () => {
+    const scene = compileDualAxisScene(table, config({ showValues: true, valueLabelMode: 'all', valueLabelColorBySeries: true, seriesStyles: { Выручка: { color: '#123456', valueText: { size: 23 }, barValueLabelAbsorption: true }, Маржа: { color: '#654321', showValueLabels: false } } }))
+    const [bar, line] = scene.plot.layers
+    if (bar.plot.kind !== 'bar' || line.plot.kind !== 'line') throw new Error('Expected bar and line layers')
+    expect(bar.plot.series[0].marks[0].label).toMatchObject({ visible: true, style: { color: '#123456', size: 23 } })
+    expect(line.plot.series[0].points.every((point) => !point.label.visible)).toBe(true)
+    const option = renderScene(scene) as { series: Array<{ name: string; yAxisIndex?: number }> }
+    expect(option.series.find((item) => item.name === '__bar-value-labels:Выручка')).toMatchObject({ yAxisIndex: 0 })
+  })
   it('retains date segments crossing the selected period without counting out-of-range bars', () => {
     const dated: DataTable = { name: 'dates', columns: ['Месяц', 'Выручка', 'Маржа'], rows: [1000, 10, 20, 2000].map((value, index) => ({ Месяц: new Date(2020 + index, 0, 1), Выручка: value, Маржа: value })) }
     const scene = compileDualAxisScene(dated, config({ xAxisMin: '2021-01-01', xAxisMax: '2022-01-01' }))
