@@ -18,6 +18,7 @@ function attachment(result: Record<string, unknown>) {
   const resource = resources[0].resource!
   expect(resource.mimeType).toBe('application/octet-stream')
   expect(resource).not.toHaveProperty('text')
+  expect(result._meta).toMatchObject({ viiiz: { blob: resource.blob, filename: resource.uri.split('/').pop() } })
   const bytes = Buffer.from(resource.blob, 'base64')
   expect(result.structuredContent).toMatchObject({
     filename: resource.uri.split('/').pop(), bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
@@ -46,6 +47,14 @@ afterAll(async () => { await client?.close(); await server.close(); if (http?.li
 
 describe('MCP chart creation', () => {
   const input = { title: 'Продажи', kind: 'bar', xLabel: 'Месяц', yLabel: 'Продажи', rows: [{ x: 'Январь', y: 12 }, { x: 'Февраль', y: 20 }] }
+  it('publishes the download widget on create_chart', async () => {
+    const tool = (await client.listTools()).tools.find(t => t.name === 'create_chart')!
+    const uri = tool._meta?.['openai/outputTemplate'] as string
+    expect(tool._meta?.ui).toEqual({ resourceUri: uri })
+    const { contents } = await client.readResource({ uri })
+    expect(contents[0].mimeType).toBe('text/html;profile=mcp-app')
+    expect(contents[0]).toMatchObject({ text: expect.stringContaining('Скачать .viiiz') })
+  })
   it('returns an editable project over MCP', async () => {
     expect((await client.listTools()).tools.map(tool => tool.name)).toContain('create_chart')
     const result = await client.callTool({ name: 'create_chart', arguments: input })

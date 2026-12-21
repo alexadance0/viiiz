@@ -5,6 +5,90 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { createHash, randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
+// src/mcp/download.ts
+var downloadUri = "ui://viiiz/download-v1.html";
+var downloadMime = "text/html;profile=mcp-app";
+var downloadHtml = `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;font:14px/1.45 system-ui,sans-serif}
+body{margin:0;padding:16px}
+main{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+section{flex:1 1 155px;min-width:0}strong{display:block;overflow-wrap:anywhere;font-size:16px}
+small{display:block;opacity:.72;font-size:13px;margin-top:3px}
+button{border:0;border-radius:22px;background:CanvasText;color:Canvas;padding:11px 17px;font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+svg{vertical-align:middle;margin-right:6px}
+</style></head>
+<body><main>
+<section><strong id="title">\u0412\u0438\u0438\u0438\u0437</strong><small id="status" role="status">\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0430 \u043F\u0440\u043E\u0435\u043A\u0442\u0430\u2026</small></section>
+<button disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>\u0421\u043A\u0430\u0447\u0430\u0442\u044C .viiiz</button>
+</main><script>
+const button = document.querySelector('button')
+const info = document.getElementById('status')
+const send = message => parent.postMessage({jsonrpc:'2.0', ...message}, '*')
+let hostDownload = false
+let current
+let nextId = 2
+function resize() {
+  send({method:'ui/notifications/size-changed',params:{height:document.body.offsetHeight}})
+}
+async function receive(result) {
+  const data = result?._meta?.viiiz ?? result?.viiiz
+  if (!data || current === data.sha256) return
+  const {blob,filename,sha256,title} = data
+  current = sha256
+  button.disabled = true
+  try {
+    if (!/^chart-[a-f0-9-]+[.]viiiz$/.test(filename)) throw Error()
+    const bytes = Uint8Array.from(atob(blob), c => c.charCodeAt(0))
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+    if (current !== sha256) return
+    if (Array.from(hash, b => b.toString(16).padStart(2,'0')).join('') !== sha256) throw Error()
+    document.getElementById('title').textContent = title
+    info.textContent = '\u041F\u0440\u043E\u0435\u043A\u0442 \u0412\u0438\u0438\u0438\u0437 \xB7 ' + (bytes.length/1024).toLocaleString('ru',{maximumFractionDigits:1}) + ' \u041A\u0411'
+    button.onclick = () => {
+      if (hostDownload) {
+        const resource = {uri:'file:///'+filename,mimeType:'application/octet-stream',blob}
+        send({id:nextId++,method:'ui/download-file',params:{contents:[{type:'resource',resource}]}})
+      } else {
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}))
+        link.download = filename
+        document.body.append(link)
+        link.click()
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(link.href),60000)
+      }
+    }
+    button.disabled = false
+  } catch {
+    info.textContent = '\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0444\u0430\u0439\u043B. \u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043F\u0440\u043E\u0435\u043A\u0442 \u0435\u0449\u0451 \u0440\u0430\u0437.'
+  }
+  resize()
+}
+function globals() {
+  const meta = window.openai?.toolResponseMetadata
+  receive(meta?.mcp_tool_result ?? meta?.call_tool_result ?? meta)
+}
+window.addEventListener('openai:set_globals',globals)
+window.addEventListener('message', event => {
+  if (event.source !== parent || event.data?.jsonrpc !== '2.0') return
+  const {method,params,id,result,error} = event.data
+  if (id === 1 && result) {
+    hostDownload = !!result.hostCapabilities?.downloadFile
+    send({method:'ui/notifications/initialized',params:{}})
+    resize()
+  } else if (method === 'ui/notifications/tool-result') receive(params)
+  else if (id >= 2 && (error || result?.isError)) {
+    hostDownload = false
+    info.textContent = '\u0421\u043A\u0430\u0447\u0438\u0432\u0430\u043D\u0438\u0435 \u043D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.'
+  }
+})
+send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.2.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
+globals()
+</script></body></html>`;
+
 // src/core/timeFrequency.ts
 var LABELS = {
   daily: "\u0414\u043D\u0435\u0432\u043D\u044B\u0435",
@@ -21171,7 +21255,18 @@ function createChartFile(input) {
 
 // src/mcp/server.ts
 function createServer() {
-  const server = new McpServer({ name: "viiiz", version: "1.1.0" });
+  const server = new McpServer({ name: "viiiz", version: "1.2.0" });
+  server.registerResource("viiiz-download", downloadUri, { mimeType: downloadMime }, async () => ({
+    contents: [{
+      uri: downloadUri,
+      mimeType: downloadMime,
+      text: downloadHtml,
+      _meta: {
+        ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } },
+        "openai/widgetDescription": "The original editable Viiiz file with its own download button."
+      }
+    }]
+  }));
   server.registerTool("list_chart_types", {
     title: "\u0422\u0438\u043F\u044B \u0433\u0440\u0430\u0444\u0438\u043A\u043E\u0432 \u0438 \u0440\u043E\u043B\u0438 \u0441\u0442\u043E\u043B\u0431\u0446\u043E\u0432",
     description: "List all editor chart kinds. With kind, return required and optional roles, limits, and a working create_chart example. Use exact column names.",
@@ -21187,16 +21282,22 @@ function createServer() {
   server.registerTool("create_chart", {
     title: "Create a \u0412\u0438\u0438\u0438\u0437 chart",
     description: "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. For compact rows set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Deliver the original binary attachment directly with the client download button. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.",
-    inputSchema: chartInput
+    inputSchema: chartInput,
+    _meta: { ui: { resourceUri: downloadUri }, "openai/outputTemplate": downloadUri }
   }, async (input) => {
     try {
       const file = Buffer.from(createChartFile(input), "utf8");
       const sha256 = createHash("sha256").update(file).digest("hex");
       const filename = `chart-${randomUUID()}.viiiz`;
-      return { structuredContent: { filename, sha256, bytes: file.length }, content: [
-        { type: "text", text: `New project: ${input.title}; ${input.kind}, ${input.table?.rows.length ?? input.rows?.length} rows. Original attachment: ${filename}. Present the attached file directly, without copying or generating it. SHA-256: ${sha256}.` },
-        { type: "resource", resource: { uri: `file:///${filename}`, mimeType: "application/octet-stream", blob: file.toString("base64") } }
-      ] };
+      const blob = file.toString("base64");
+      return {
+        structuredContent: { filename, sha256, bytes: file.length },
+        _meta: { viiiz: { filename, sha256, blob, title: input.title } },
+        content: [
+          { type: "text", text: `New project: ${input.title}; ${input.kind}, ${input.table?.rows.length ?? input.rows?.length} rows. Original attachment: ${filename}. The download button is in the widget. Do not generate any file or link. SHA-256: ${sha256}.` },
+          { type: "resource", resource: { uri: `file:///${filename}`, mimeType: "application/octet-stream", blob } }
+        ]
+      };
     } catch (error) {
       return { isError: true, content: [{ type: "text", text: error instanceof Error ? error.message : "Could not create chart" }] };
     }
