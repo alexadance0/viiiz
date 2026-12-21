@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { createServer as createHttpServer, type Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
@@ -10,6 +11,19 @@ import { parseProject } from '../features/projects/project'
 import generated from './catalog.generated.json' with { type: 'json' }
 import { currencyData } from './currencyData.fixture'
 import { compileNativeLineScene } from '../features/chart-types/line/compiler'
+
+function attachment(result: Record<string, unknown>) {
+  const resources = (result.content as Array<{ resource?: { uri: string; mimeType: string; blob: string } }>).filter(c => c.resource)
+  expect(resources).toHaveLength(1)
+  const resource = resources[0].resource!
+  expect(resource.mimeType).toBe('application/octet-stream')
+  expect(resource).not.toHaveProperty('text')
+  const bytes = Buffer.from(resource.blob, 'base64')
+  expect(result.structuredContent).toMatchObject({
+    filename: resource.uri.split('/').pop(), bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+  })
+  return { uri: resource.uri, text: bytes.toString('utf8') }
+}
 
 const server = createServer()
 let client: Client
@@ -36,10 +50,9 @@ describe('MCP chart creation', () => {
     expect((await client.listTools()).tools.map(tool => tool.name)).toContain('create_chart')
     const result = await client.callTool({ name: 'create_chart', arguments: input })
     expect(result.isError).not.toBe(true)
-    const content = result.content as Array<{ type: string; resource?: { uri: string; text: string } }>
-    const resource = content.find(item => item.type === 'resource')?.resource
+    const resource = attachment(result)
     expect(resource?.uri).toMatch(/^file:\/\/\/chart-[a-f0-9-]+\.viiiz$/)
-    const project = parseProject(resource!.text)
+    const project = parseProject(resource.text)
     expect(project.table.rows).toEqual([{ Месяц: 'Январь', Продажи: 12 }, { Месяц: 'Февраль', Продажи: 20 }])
     expect(project.config).toMatchObject({ kind: 'bar', xField: 'Месяц', yField: 'Продажи', title: 'Продажи' })
   })
@@ -50,7 +63,7 @@ describe('MCP chart creation', () => {
     const call = async () => {
       const result = await client.callTool({ name: 'create_chart', arguments: args })
       expect(result.isError).not.toBe(true)
-      return (result.content as Array<{ type: string; resource?: { uri: string; text: string } }>).find(item => item.type === 'resource')!.resource!
+      return attachment(result)
     }
     const first = await call(), second = await call()
     expect(first.uri).not.toBe(second.uri)
@@ -74,8 +87,8 @@ describe('MCP chart creation', () => {
   it('applies validated editor settings and rejects invalid settings', async () => {
     const args = { title: 'Настройки', kind: 'line', xLabel: 'Год', yLabel: 'Значение', xFormat: 'year', ySuffix: '%', settings: { showLegend: false, gridColor: '#123456', lineColorDistribution: 'last' }, rows: [{ x: 2020, y: 10 }, { x: 2021, y: 20 }] }
     const result = await client.callTool({ name: 'create_chart', arguments: args })
-    const resource = (result.content as Array<{ type: string; resource?: { text: string } }>).find(item => item.type === 'resource')?.resource
-    expect(parseProject(resource!.text).config).toMatchObject({ gridColor: '#123456', showLegend: false, numberSuffix: '%', lineColorDistribution: 'last' })
+    const resource = attachment(result)
+    expect(parseProject(resource.text).config).toMatchObject({ gridColor: '#123456', showLegend: false, numberSuffix: '%', lineColorDistribution: 'last' })
     const unknown = await client.callTool({ name: 'create_chart', arguments: { ...args, settings: { unknownSetting: true } } })
     expect(unknown.isError).toBe(true)
     const invalid = await client.callTool({ name: 'create_chart', arguments: { ...args, settings: { gridColor: 17 } } })
@@ -143,8 +156,8 @@ describe('MCP settings reference', () => {
       annotations: (await lookup({ keys: ['annotations'] })).items[0].example, legendMarker: 'circle', legendPosition: 'bottom' }
     const result = await client.callTool({ name: 'create_chart', arguments: { ...chart, settings } })
     expect(result.isError).not.toBe(true)
-    const resource = (result.content as Array<{ resource?: { text: string } }>).find(item => item.resource)?.resource
-    expect(parseProject(resource!.text).config).toMatchObject(settings)
+    const resource = attachment(result)
+    expect(parseProject(resource.text).config).toMatchObject(settings)
   })
   it('rejects invalid enums, ranges, nested keys and protected fields before export', async () => {
     for (const settings of [{ legendPosition: 'middle' }, { seriesStyles: { USD: { markerShape: 'square' } } },
@@ -169,9 +182,8 @@ describe('Chart registry and data roles', () => {
       const { example } = await types({ kind: plugin.id })
       const response = await client.callTool({ name: 'create_chart', arguments: example })
       expect(response.isError, plugin.id + ': ' + JSON.stringify(response.content).slice(0, 350)).not.toBe(true)
-      const resources = (response.content as Array<{ resource?: { text: string } }>).filter(c => c.resource)
-      expect(resources).toHaveLength(1)
-      const { table, config } = parseProject(resources[0].resource!.text)
+      const resource = attachment(response)
+      const { table, config } = parseProject(resource.text)
       expect(config.kind).toBe(plugin.id)
       expect(plugin.validate(table, config).ok).toBe(true)
       expect(plugin.compile(table, config)).toBeDefined()
@@ -187,9 +199,8 @@ describe('Column bindings', () => {
   const table = { columns, rows: [[2023, 10, 11, 0.3, 'Омск'], [2024, 20, 21, 0.6, 'Томск']] }
   async function create(kind: string, roles: Record<string, unknown>, options: Record<string, unknown> = {}) {
     const result = await client.callTool({ name: 'create_chart', arguments: { kind, title: 'Проверка', table, roles, ...options } })
-    const resource = (result.content as Array<{ resource?: { text: string } }>).find(c => c.resource)?.resource
-    if (!resource) throw Error(JSON.stringify(result.content))
-    return parseProject(resource.text)
+    if (result.isError) throw Error(JSON.stringify(result.content))
+    return parseProject(attachment(result).text)
   }
   it('keeps left and right assignments, series appearance, and unused columns', async () => {
     const project = await create('dual-axis', { x: 'Период', left: ['Продажи','План'], right: ['Доля'] },

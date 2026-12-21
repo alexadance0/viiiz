@@ -2,7 +2,7 @@
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
 // src/mcp/server.ts
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 // src/core/timeFrequency.ts
@@ -21171,7 +21171,7 @@ function createChartFile(input) {
 
 // src/mcp/server.ts
 function createServer() {
-  const server = new McpServer({ name: "viiiz", version: "1.0.0" });
+  const server = new McpServer({ name: "viiiz", version: "1.1.0" });
   server.registerTool("list_chart_types", {
     title: "\u0422\u0438\u043F\u044B \u0433\u0440\u0430\u0444\u0438\u043A\u043E\u0432 \u0438 \u0440\u043E\u043B\u0438 \u0441\u0442\u043E\u043B\u0431\u0446\u043E\u0432",
     description: "List all editor chart kinds. With kind, return required and optional roles, limits, and a working create_chart example. Use exact column names.",
@@ -21186,15 +21186,16 @@ function createServer() {
   }, async (input) => ({ content: [{ type: "text", text: JSON.stringify(lookupSettings(input)) }] }));
   server.registerTool("create_chart", {
     title: "Create a \u0412\u0438\u0438\u0438\u0437 chart",
-    description: "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. For compact rows set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Return this tool call\u2019s embedded resource as the named .viiiz file. Do not reuse files from earlier calls. The actual chart appears in the \u0412\u0438\u0438\u0438\u0437 editor.",
+    description: "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. For compact rows set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Deliver the original binary attachment directly with the client download button. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.",
     inputSchema: chartInput
   }, async (input) => {
     try {
-      const file = createChartFile(input);
+      const file = Buffer.from(createChartFile(input), "utf8");
+      const sha256 = createHash("sha256").update(file).digest("hex");
       const filename = `chart-${randomUUID()}.viiiz`;
-      return { content: [
-        { type: "text", text: `New project: ${input.title}; ${input.kind}, ${input.table?.rows.length ?? input.rows?.length} rows. Save this resource exactly as UTF-8 in ${filename} and open it in \u0412\u0438\u0438\u0438\u0437. If your client cannot deliver a file, provide the exact JSON for the user to save.` },
-        { type: "resource", resource: { uri: `file:///${filename}`, mimeType: "application/json", text: file } }
+      return { structuredContent: { filename, sha256, bytes: file.length }, content: [
+        { type: "text", text: `New project: ${input.title}; ${input.kind}, ${input.table?.rows.length ?? input.rows?.length} rows. Original attachment: ${filename}. Present the attached file directly, without copying or generating it. SHA-256: ${sha256}.` },
+        { type: "resource", resource: { uri: `file:///${filename}`, mimeType: "application/octet-stream", blob: file.toString("base64") } }
       ] };
     } catch (error) {
       return { isError: true, content: [{ type: "text", text: error instanceof Error ? error.message : "Could not create chart" }] };
