@@ -85,6 +85,7 @@ export const positionYAxisTitleGraphic = <T extends object>(graphic: T, x: numbe
   : { ...graphic, left: undefined, right: undefined, top: undefined, x, y }
 
 export interface ChartCanvasHandle {
+  getPlotBounds?(): PlotBounds | null
   getMarkPositions?(): Map<string, { x: number; y: number }> | undefined
   getSharedXHover?(clientX: number, clientY: number): SharedXHover | undefined
   showSharedXHover?(hover?: SharedXHover): void
@@ -1635,6 +1636,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
         handler.dispatch('mousemove', { zrX: local?.x ?? -1, zrY: local?.y ?? -1 })
         if (!local) handler.dispatch('mouseout', { zrX: -1, zrY: -1 })
       },
+      getPlotBounds: () => plotBounds,
       getMarkPositions() {
         if (!container.current || renderLifecycle.status !== 'settled') return
         const bounds = container.current.getBoundingClientRect()

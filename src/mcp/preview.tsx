@@ -1,3 +1,6 @@
+import { createRef } from 'react'
+import { placeNotes } from './layout'
+import type { ChartCanvasHandle } from '../components/ChartCanvas'
 import './preview.css'
 import { createRoot } from 'react-dom/client'
 import { MultiplesCanvas } from '../features/editor/ui/MultiplesCanvas'
@@ -28,6 +31,7 @@ export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void,
   fit()
   const resize = new ResizeObserver(fit)
   resize.observe(host)
+  const ref = createRef<ChartCanvasHandle>()
   const root = createRoot(canvas, { onUncaughtError: onError })
   const observer = new MutationObserver(() => {
     const shells = [...canvas.querySelectorAll('.chart-canvas-shell')]
@@ -45,7 +49,8 @@ export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void,
     <MultiplesCanvas table={table} config={config} selected={null} zoom={1} disableViewGestures
       onSelect={() => {}} onAdd={() => {}}
       renderPanel={(panel,ref) => <ChartCanvas ref={ref} table={table} config={panel} embedded disableViewGestures/>}/>
-  </div> : <ChartCanvas table={table} config={config} embedded disableViewGestures/>)
+  </div> : <ChartCanvas ref={ref} table={table} config={config} embedded disableViewGestures/>)
+  if (fullSize) Object.assign(host, { arrange: (period: Parameters<typeof placeNotes>[1]) => placeNotes(new TextDecoder().decode(bytes),period,ref.current!) })
   return () => {
     observer.disconnect()
     resize.disconnect()

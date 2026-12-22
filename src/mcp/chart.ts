@@ -7,6 +7,7 @@ import { resolveCalendarLayout } from '../features/chart-types/heatmap/calendar'
 import { bindRoles, rolesInput, tableInput } from './roles'
 import { readTable } from './formats'
 import { addDetails, elements, callouts, composition } from './details'
+import { highlight, emphasis } from './guidance'
 import { autoDesign } from './design'
 import { createDefaultChartConfig } from '../entities/chart/model/defaultChartConfig'
 import { createKinds, validateSettings } from './settings'
@@ -15,7 +16,8 @@ import { serializeProject, validateProject } from '../features/projects/project'
 const measure = z.union([z.number().finite(), z.string().trim().min(1).max(100)]).nullable()
 
 export const chartInput = {
-  elements, callouts, composition,
+  elements, callouts, composition, emphasis,
+  period: z.strictObject({from:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),to:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),label:z.string().max(100).optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional()}).nullable().optional().describe('Shade an inclusive date range on a time line or vertical bar chart, e.g. 2020 through 2022. Specify actual observed dates or years. Never guess event bounds.'),
   title: z.string().trim().min(1).max(120).describe('Chart title and project name'),
   kind: createKinds.describe('Chart type'),
   table: tableInput.optional().describe('Typed columns and positional rows. Use with roles instead of xLabel, yLabel(s), xFormat and rows. Use auto for dates and localized numbers. Use text only for literal categories.'),
@@ -107,7 +109,8 @@ function buildChart(input: ChartInput) {
   config.elementStyles = { ...config.elementStyles }
   config.annotations = [...config.annotations]
   config.decorations = [...(config.decorations ?? [])]
-  addDetails(config, table, input.elements, input.callouts)
+  const ranked = input.emphasis ? highlight(config, table, input.emphasis, settings?.canvasWidth != null) : []
+  addDetails(config, table, [...ranked,...(input.elements ?? [])], input.callouts)
   const grid = input.composition
   if (grid) {
     const { columns, panels, gap = 18, ...layout } = grid

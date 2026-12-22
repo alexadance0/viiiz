@@ -37,3 +37,20 @@ it('retains independent panels and supports switching back to a single chart', (
   expect(p.config.multiples?.panels.map(panel=>panel?.config.kind)).toEqual(['bar','line'])
   expect(parseProject(createChartFile(applyChanges(multi,{composition:null}))).multiplesMode).toBe(false)
 })
+
+it('reranks after edits and restores default appearance on reset', () => {
+  const ranked: ChartInput = {...input,kind:'bar',elements:[],callouts:[],emphasis:{mode:'top',count:1}}
+  const marked = (data: ChartInput) => {
+    const {table,config}=parseProject(createChartFile(data))
+    return compileNativeBarScene(table,config).plot.series[0].marks.map(m=>m.label.visible)
+  }
+  expect(marked(ranked)).toEqual([false,true])
+  expect(marked(applyChanges(ranked,{cells:[{row:1,column:'Сумма',value:45}]}))).toEqual([true,false])
+  expect(marked(applyChanges(ranked,{emphasis:null}))).toEqual([true,true])
+})
+it('uses native intervals independently of numeric scale',()=>{
+  const config=(mode:'bins'|'scale')=>parseProject(createChartFile({...input,kind:'bar',elements:[],callouts:[],emphasis:{mode,thresholds:[12],colors:['#cccccc','#005599']}})).config
+  expect(config('scale').colorEncoding?.numericScale?.mode).toBe('linear')
+  expect(config('bins').colorEncoding?.numericScale).toBeUndefined()
+  expect(config('bins').colorEncoding?.thresholds).toEqual([12])
+})

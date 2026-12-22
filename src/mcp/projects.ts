@@ -46,7 +46,10 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
   const { input, filename, revision } = draft
   let file: Buffer
   try {
-    file = Buffer.from(createChartFile(input), 'utf8')
+    const base = createChartFile(input)
+    const arrange = input.period || input.callouts?.some(n=>n.type==='text' && n.x==null)
+    if (arrange && input.composition) return failure('Use explicit callouts inside composition panels.')
+    file = Buffer.from(arrange ? await renderChart(base, {period:input.period}) : base, 'utf8')
   } catch (error) {
     return failure(error instanceof Error ? error.message : 'Invalid project')
   }

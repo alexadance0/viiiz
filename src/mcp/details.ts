@@ -18,12 +18,12 @@ export const elements = z.array(z.strictObject({
 const coordinate = z.number().min(0).max(100)
 export const callouts = z.array(z.strictObject({
   type: z.enum(['text','area','arrow','line','curved-line','vertical-line','horizontal-line']),
-  x: coordinate, y: coordinate, x2: coordinate.optional(), y2: coordinate.optional(),
+  x: coordinate.optional(), y: coordinate.optional(), x2: coordinate.optional(), y2: coordinate.optional(),
   text: z.string().trim().min(1).max(600).optional(), color: color.optional(),
   fontSize: z.number().min(8).max(100).optional(), widthPercent: coordinate.optional(),
   opacity: z.number().min(0).max(1).optional(), dashed: z.boolean().optional(),
   to: z.strictObject(target).optional().describe('Snap arrow end to data element'),
-})).max(80).optional().describe('Replace list. Coordinates in percent of full canvas from top left. Text with to adds an attached arrow. Shapes use x,y to x2,y2. Inspect rendered result.')
+})).max(80).optional().describe('Replace list. Omit both x and y for automatic text placement on single charts. Coordinates in percent of full canvas from top left. Text with to adds an attached arrow. Shapes use x,y to x2,y2. Inspect rendered result.')
 export const composition = z.strictObject({
   columns: z.number().int().min(1).max(4), gap: z.number().min(0).max(120).optional(),
   sharedLegend: z.boolean().optional(), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(),
@@ -62,10 +62,11 @@ export function addDetails(config: ChartConfig, table: DataTable, marks: z.infer
   for (const [index, note] of (notes ?? []).entries()) {
     const id = 'mcp-note-' + index
     const { type, text, to, color = '#343943' } = note
-    const x = note.x * w, y = note.y * h
+    if ((note.x == null)!==(note.y == null) || (type!=='text' && note.x==null)) throw Error('Supply x and y together')
+    const x = (note.x ?? 5) * w, y = (note.y ?? 5) * h
     if (type === 'text') {
       if (!text) throw Error('Text callout requires text')
-      config.annotations.push({ id, x, y, width: Math.min(note.widthPercent ?? 22, 100-note.x)*w,
+      config.annotations.push({ id, x, y, ...(note.x==null && {name:"__auto__"}), width: Math.min(note.widthPercent ?? 22, 100-(note.x ?? 5))*w,
         fontFamily: config.valueText.fontFamily, fontSize: note.fontSize ?? 18, backgroundColor: 'transparent',
         borderColor: 'transparent', textAlign: 'left', fragments: [{ id: id+'-text', text, color, bold: true, italic: false }] })
       if (!to) continue
