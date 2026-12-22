@@ -1,12 +1,12 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { editInput, saveChart } from './projects'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { downloadHtml, downloadMime, downloadUri } from './download'
 import { listChartTypes } from './chartTypes'
 import { createKinds, lookupSettings, settingsInput } from './settings'
-import { chartInput, createChartFile } from './chart'
+import { chartInput } from './chart'
 
-export function createServer() {
-  const server = new McpServer({ name: 'viiiz', version: '1.2.0' })
+export function createServer(storeId = process.env.MCP_STORE_ID) {
+  const server = new McpServer({ name: 'viiiz', version: '1.3.0' })
   server.registerResource('viiiz-download', downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{ uri: downloadUri, mimeType: downloadMime, text: downloadHtml,
       _meta: { ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } },
@@ -26,23 +26,16 @@ export function createServer() {
   }, async input => ({ content: [{ type: 'text', text: JSON.stringify(lookupSettings(input)) }] }))
   server.registerTool('create_chart', {
     title: 'Create a Виииз chart',
-    description: 'Create a new editable Виииз project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. For compact rows set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Deliver the original binary attachment directly with the client download button. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.',
+    description: (storeId ? 'For edits to an existing project always use update_chart. New projects are saved privately for seven days after the last edit. ' : '') + 'Create a new editable Виииз project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. For compact rows set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Deliver the original binary attachment directly with the client download button. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.',
     inputSchema: chartInput,
     _meta: { ui: { resourceUri: downloadUri }, 'openai/outputTemplate': downloadUri },
-  }, async input => {
-    try {
-      const file = Buffer.from(createChartFile(input), 'utf8')
-      const sha256 = createHash('sha256').update(file).digest('hex')
-      const filename = `chart-${randomUUID()}.viiiz`
-      const blob = file.toString('base64')
-      return { structuredContent: { filename, sha256, bytes: file.length },
-        _meta: { viiiz: { filename, sha256, blob, title: input.title } }, content: [
-        { type: 'text', text: `New project: ${input.title}; ${input.kind}, ${input.table?.rows.length ?? input.rows?.length} rows. Original attachment: ${filename}. The download button is in the widget. Do not generate any file or link. SHA-256: ${sha256}.` },
-        { type: 'resource', resource: { uri: `file:///${filename}`, mimeType: 'application/octet-stream', blob } },
-      ] }
-    } catch (error) {
-      return { isError: true, content: [{ type: 'text', text: error instanceof Error ? error.message : 'Could not create chart' }] }
-    }
-  })
+  }, async input => saveChart(storeId, input))
+  if (storeId) server.registerTool('update_chart', {
+    title: 'Изменить текущий проект Виииз',
+    description: 'Edit the existing Viiiz project in place. Pass only requested changes with the latest projectId and revision from this chat. Keep the edit key private. Cells use 1-based data rows. Objects merge, arrays replace. Use get_chart_settings for settings. Return the updated widget, never create a new chart or link. Do not retry stale revisions automatically.',
+    inputSchema: editInput,
+    annotations: { destructiveHint: false, openWorldHint: false },
+    _meta: { ui: { resourceUri: downloadUri }, 'openai/outputTemplate': downloadUri },
+  }, async input => saveChart(storeId, input))
   return server
 }

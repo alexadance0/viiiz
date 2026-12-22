@@ -1,5 +1,5 @@
 // The template is static. Project data arrives only through the host bridge.
-export const downloadUri = 'ui://viiiz/download-v1.html'
+export const downloadUri = 'ui://viiiz/download-v2.html'
 export const downloadMime = 'text/html;profile=mcp-app'
 export const downloadHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -39,7 +39,7 @@ async function receive(result) {
     if (current !== sha256) return
     if (Array.from(hash, b => b.toString(16).padStart(2,'0')).join('') !== sha256) throw Error()
     document.getElementById('title').textContent = title
-    info.textContent = 'Проект Виииз · ' + (bytes.length/1024).toLocaleString('ru',{maximumFractionDigits:1}) + ' КБ'
+    info.textContent = 'Проект Виииз · ' + (data.revision ? 'Версия ' + data.revision + ' · ' : '') + (bytes.length/1024).toLocaleString('ru',{maximumFractionDigits:1}) + ' КБ'
     button.onclick = () => {
       if (hostDownload) {
         const resource = {uri:'file:///'+filename,mimeType:'application/octet-stream',blob}
@@ -78,6 +78,6 @@ window.addEventListener('message', event => {
     info.textContent = 'Скачивание не выполнено. Попробуйте ещё раз.'
   }
 })
-send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.2.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
+send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.3.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
 globals()
 </script></body></html>`

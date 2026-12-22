@@ -1,0 +1,43 @@
+import { expect, it, vi } from 'vitest'
+import { get, put } from '@vercel/blob'
+import { saveChart } from './projects'
+import { parseProject } from '../features/projects/project'
+import { currencyData } from './currencyData.fixture'
+
+vi.mock('@vercel/blob', () => ({
+  put: vi.fn(), get: vi.fn(), BlobPreconditionFailedError: class extends Error {},
+}))
+
+it('edits the same currency project across requests without losing data or nested styles', async () => {
+  const input = { title: 'Валюты', kind: 'line' as const, xFormat: 'year' as const, xLabel: 'Год',
+    yLabels: ['Доллар', 'Евро', 'Фунт', 'Иена', 'Другие'], ySuffix: '%',
+    settings: { seriesStyles: { Евро: { color: '#004488', lineWidth: 3 } } },
+    rows: currencyData.map(([x, ...values]) => ({ x, values })) }
+  const created = await saveChart('store', input)
+  if (!('structuredContent' in created)) throw Error(JSON.stringify(created))
+  const { projectId, filename } = created.structuredContent
+  const [path, body, options] = vi.mocked(put).mock.calls[0]
+  expect(options).toMatchObject({ access: 'private', ttlDays: 7 })
+  expect(path).not.toContain(projectId)
+  vi.mocked(get).mockImplementation(async () => ({
+    statusCode: 200, stream: new Response(String(body)).body!, blob: { etag: 'original' },
+  } as unknown as NonNullable<Awaited<ReturnType<typeof get>>>))
+  const base = { projectId: projectId!, revision: 1 }
+  const updated = await saveChart('store', { ...base, changes: { title: 'Изменено', cells: [{ row: 26, column: 'Евро', value: 17 }],
+    settings: { seriesStyles: { Евро: { color: '#cc3311' } } } } })
+  if (!('_meta' in updated)) throw Error(JSON.stringify(updated))
+  expect(updated.structuredContent).toMatchObject({ projectId, filename, revision: 2 })
+  expect(vi.mocked(put).mock.calls[1][0]).toBe(path)
+  expect(vi.mocked(put).mock.calls[1][2]).toMatchObject({ ifMatch: 'original', ttlDays: 7 })
+  const project = parseProject(Buffer.from(updated._meta.viiiz.blob, 'base64').toString())
+  expect(project.config).toMatchObject({ title: 'Изменено', numberSuffix: '%', seriesStyles: { Евро: { color: '#cc3311', lineWidth: 3 } } })
+  expect(project.table.rows).toHaveLength(26)
+  expect(project.table.rows[25]).toMatchObject({ Год: '2024', Евро: 17, Доллар: 63.2 })
+  for (const change of [{ revision: 2, changes: { title: 'stale' } }, { changes: { cells: [{ row: 1, column: 'Евро', value: 'bad' }] } }]) {
+    expect(await saveChart('store', { ...base, ...change })).toMatchObject({ isError: true })
+  }
+  vi.spyOn(Date, 'now').mockReturnValueOnce(Date.now() + 8 * 86400000)
+  expect(await saveChart('store', { ...base, changes: { title: 'expired' } })).toMatchObject({ isError: true })
+  vi.restoreAllMocks()
+  expect(put).toHaveBeenCalledTimes(2)
+})

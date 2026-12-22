@@ -28,9 +28,9 @@ export const chartInput = {
   rows: z.array(z.object({ x: z.union([z.string().max(200), z.number().finite()]), y: z.number().finite().nullable().optional(), values: z.array(z.number().finite().nullable()).max(20).optional() })).min(1).max(1000).optional().describe('Observations in display order: use y for one series, or values for multiple series; null means missing'),
 }
 
-type ChartInput = z.infer<z.ZodObject<typeof chartInput>>
+export type ChartInput = z.infer<z.ZodObject<typeof chartInput>>
 
-function normalizeInput(input: ChartInput) {
+export function normalizeInput(input: ChartInput) {
   if (input.table || input.roles) {
     if (!input.roles || !input.table || input.rows || input.xLabel || input.yLabels || input.yLabel || input.xFormat) {
       throw Error('Use table and roles together, without rows, xLabel, yLabel(s) or xFormat')

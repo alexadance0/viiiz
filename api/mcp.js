@@ -1,239 +1,13 @@
 // src/mcp/handler.ts
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
-// src/mcp/server.ts
+// src/mcp/projects.ts
 import { createHash, randomUUID } from "node:crypto";
-import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+import { z as z7 } from "zod";
 
-// src/mcp/download.ts
-var downloadUri = "ui://viiiz/download-v1.html";
-var downloadMime = "text/html;profile=mcp-app";
-var downloadHtml = `<!doctype html>
-<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<style>
-:root{color-scheme:light dark;font:14px/1.45 system-ui,sans-serif}
-body{margin:0;padding:16px}
-main{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-section{flex:1 1 155px;min-width:0}strong{display:block;overflow-wrap:anywhere;font-size:16px}
-small{display:block;opacity:.72;font-size:13px;margin-top:3px}
-button{border:0;border-radius:22px;background:CanvasText;color:Canvas;padding:11px 17px;font:inherit;font-weight:600;cursor:pointer}
-button:disabled{opacity:.5;cursor:default}
-svg{vertical-align:middle;margin-right:6px}
-</style></head>
-<body><main>
-<section><strong id="title">\u0412\u0438\u0438\u0438\u0437</strong><small id="status" role="status">\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0430 \u043F\u0440\u043E\u0435\u043A\u0442\u0430\u2026</small></section>
-<button disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>\u0421\u043A\u0430\u0447\u0430\u0442\u044C .viiiz</button>
-</main><script>
-const button = document.querySelector('button')
-const info = document.getElementById('status')
-const send = message => parent.postMessage({jsonrpc:'2.0', ...message}, '*')
-let hostDownload = false
-let current
-let nextId = 2
-function resize() {
-  send({method:'ui/notifications/size-changed',params:{height:document.body.offsetHeight}})
-}
-async function receive(result) {
-  const data = result?._meta?.viiiz ?? result?.viiiz
-  if (!data || current === data.sha256) return
-  const {blob,filename,sha256,title} = data
-  current = sha256
-  button.disabled = true
-  try {
-    if (!/^chart-[a-f0-9-]+[.]viiiz$/.test(filename)) throw Error()
-    const bytes = Uint8Array.from(atob(blob), c => c.charCodeAt(0))
-    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
-    if (current !== sha256) return
-    if (Array.from(hash, b => b.toString(16).padStart(2,'0')).join('') !== sha256) throw Error()
-    document.getElementById('title').textContent = title
-    info.textContent = '\u041F\u0440\u043E\u0435\u043A\u0442 \u0412\u0438\u0438\u0438\u0437 \xB7 ' + (bytes.length/1024).toLocaleString('ru',{maximumFractionDigits:1}) + ' \u041A\u0411'
-    button.onclick = () => {
-      if (hostDownload) {
-        const resource = {uri:'file:///'+filename,mimeType:'application/octet-stream',blob}
-        send({id:nextId++,method:'ui/download-file',params:{contents:[{type:'resource',resource}]}})
-      } else {
-        const link = document.createElement('a')
-        link.href = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}))
-        link.download = filename
-        document.body.append(link)
-        link.click()
-        link.remove()
-        setTimeout(() => URL.revokeObjectURL(link.href),60000)
-      }
-    }
-    button.disabled = false
-  } catch {
-    info.textContent = '\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0444\u0430\u0439\u043B. \u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043F\u0440\u043E\u0435\u043A\u0442 \u0435\u0449\u0451 \u0440\u0430\u0437.'
-  }
-  resize()
-}
-function globals() {
-  const meta = window.openai?.toolResponseMetadata
-  receive(meta?.mcp_tool_result ?? meta?.call_tool_result ?? meta)
-}
-window.addEventListener('openai:set_globals',globals)
-window.addEventListener('message', event => {
-  if (event.source !== parent || event.data?.jsonrpc !== '2.0') return
-  const {method,params,id,result,error} = event.data
-  if (id === 1 && result) {
-    hostDownload = !!result.hostCapabilities?.downloadFile
-    send({method:'ui/notifications/initialized',params:{}})
-    resize()
-  } else if (method === 'ui/notifications/tool-result') receive(params)
-  else if (id >= 2 && (error || result?.isError)) {
-    hostDownload = false
-    info.textContent = '\u0421\u043A\u0430\u0447\u0438\u0432\u0430\u043D\u0438\u0435 \u043D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.'
-  }
-})
-send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.2.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
-globals()
-</script></body></html>`;
-
-// src/core/timeFrequency.ts
-var LABELS = {
-  daily: "\u0414\u043D\u0435\u0432\u043D\u044B\u0435",
-  weekly: "\u041D\u0435\u0434\u0435\u043B\u044C\u043D\u044B\u0435",
-  monthly: "\u041C\u0435\u0441\u044F\u0447\u043D\u044B\u0435",
-  quarterly: "\u041A\u0432\u0430\u0440\u0442\u0430\u043B\u044C\u043D\u044B\u0435",
-  semiannual: "\u041F\u043E\u043B\u0443\u0433\u043E\u0434\u043E\u0432\u044B\u0435",
-  annual: "\u0413\u043E\u0434\u043E\u0432\u044B\u0435",
-  irregular: "\u041D\u0435\u0440\u0435\u0433\u0443\u043B\u044F\u0440\u043D\u044B\u0435"
-};
-function notationFrequency(value) {
-  if (typeof value !== "string") return null;
-  const text4 = value.trim();
-  if (/^(?:YR)?\d{4}$/i.test(text4)) return "annual";
-  if (/^(?:\d{4}[- ]?Q[1-4]|Q[1-4][ -]?\d{4})$/i.test(text4)) return "quarterly";
-  if (/^\d{4}[- ]?(?:S|H)[12]$/i.test(text4)) return "semiannual";
-  if (/^(?:\d{4}[- ]?M(?:0?[1-9]|1[0-2])|\d{4}-(?:0[1-9]|1[0-2]))$/i.test(text4)) return "monthly";
-  if (/^\d{4}-?W\d{2}$/i.test(text4)) return "weekly";
-  if (/^\d{4}[/]\d{2,4}$/.test(text4)) return "annual";
-  return null;
-}
-var isEndOfMonth = (date) => date.getDate() === new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
-var monthDistance = (a, b) => (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
-function isoWeekParts(value) {
-  const timestamp = Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());
-  const date = new Date(timestamp);
-  const isoDay = (date.getUTCDay() + 6) % 7;
-  date.setUTCDate(date.getUTCDate() + 3 - isoDay);
-  const year = date.getUTCFullYear();
-  const januaryFourth = new Date(Date.UTC(year, 0, 4));
-  const firstThursday = new Date(januaryFourth);
-  firstThursday.setUTCDate(januaryFourth.getUTCDate() + 3 - (januaryFourth.getUTCDay() + 6) % 7);
-  return { year, week: 1 + Math.round((date.getTime() - firstThursday.getTime()) / 6048e5) };
-}
-function dateFromIsoWeek(year, week) {
-  if (!Number.isInteger(year) || !Number.isInteger(week) || week < 1 || week > 53) return null;
-  const januaryFourth = new Date(year, 0, 4);
-  const monday = new Date(year, 0, 4 - (januaryFourth.getDay() + 6) % 7 + (week - 1) * 7);
-  const actual = isoWeekParts(monday);
-  return actual.year === year && actual.week === week ? monday : null;
-}
-function intervalFrequency(dates) {
-  const sorted = [...new Map(dates.map((date) => [date.getTime(), date])).values()].sort((a, b) => a.getTime() - b.getTime());
-  if (sorted.length < 2) return { frequency: "irregular", confidence: 40 };
-  const pairs = sorted.slice(1).map((date, index) => ({ a: sorted[index], b: date }));
-  const monthSteps = pairs.map(({ a, b }) => ({
-    months: monthDistance(a, b),
-    aligned: a.getDate() === b.getDate() || isEndOfMonth(a) && isEndOfMonth(b)
-  }));
-  const aligned = monthSteps.filter((step) => step.aligned && step.months > 0);
-  if (aligned.length / pairs.length >= 0.7) {
-    const steps = aligned.map((step) => step.months);
-    const candidates = [["annual", 12], ["semiannual", 6], ["quarterly", 3], ["monthly", 1]];
-    for (const [frequency, base] of candidates) {
-      const matches = steps.filter((step) => step % base === 0 && step <= base * 3).length;
-      if (matches / pairs.length >= 0.7 && !steps.some((step) => step < base)) return { frequency, confidence: Math.round(matches / pairs.length * 100) };
-    }
-  }
-  const daySteps = pairs.map(({ a, b }) => (b.getTime() - a.getTime()) / 864e5);
-  const weekly = daySteps.filter((days2) => days2 >= 5 && days2 <= 10 || days2 % 7 === 0 && days2 <= 21).length;
-  if (weekly / pairs.length >= 0.7) return { frequency: "weekly", confidence: Math.round(weekly / pairs.length * 100) };
-  const daily = daySteps.filter((days2) => days2 >= 1 && days2 <= 4).length;
-  if (daily / pairs.length >= 0.7) return { frequency: "daily", confidence: Math.round(daily / pairs.length * 100) };
-  return { frequency: "irregular", confidence: 60 };
-}
-function inferTimeProfile(rawValues, values) {
-  const notation = rawValues.map(notationFrequency).filter((value) => value != null);
-  if (notation.length) {
-    const counts = notation.reduce((result2, value) => ({ ...result2, [value]: (result2[value] ?? 0) + 1 }), {});
-    const frequency = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
-    const confidence = Math.round(counts[frequency] / notation.length * 100);
-    if (confidence >= 70) return { frequency, label: LABELS[frequency], confidence, source: "notation" };
-  }
-  const dates = values.filter((value) => value instanceof Date && !Number.isNaN(value.getTime()));
-  if (dates.length < 2) return null;
-  const result = intervalFrequency(dates);
-  return { ...result, label: LABELS[result.frequency], source: "intervals" };
-}
-var ruMonths = ["\u044F\u043D\u0432.", "\u0444\u0435\u0432\u0440.", "\u043C\u0430\u0440.", "\u0430\u043F\u0440.", "\u043C\u0430\u0439", "\u0438\u044E\u043D.", "\u0438\u044E\u043B.", "\u0430\u0432\u0433.", "\u0441\u0435\u043D\u0442.", "\u043E\u043A\u0442.", "\u043D\u043E\u044F\u0431.", "\u0434\u0435\u043A."];
-var enMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-var dateFormats = {
-  longMonth: new Intl.DateTimeFormat("ru-RU", { month: "long" }),
-  dayMonth: new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit" }),
-  fullDate: new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" }),
-  longMonthYear: new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }),
-  shortMonthShortYear: new Intl.DateTimeFormat("ru-RU", { month: "short", year: "2-digit" }),
-  shortMonthYear: new Intl.DateTimeFormat("ru-RU", { month: "short", year: "numeric" }),
-  dayShortMonthYear: new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "short", year: "numeric" })
-};
-function formatTimeValue(value, profile, format = "auto", index = 0) {
-  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return String(value ?? "");
-  const year = value.getFullYear();
-  const shortYear = `'${String(year).slice(-2)}`;
-  const month = value.getMonth() + 1;
-  const day = value.getDate();
-  const quarter = Math.floor(value.getMonth() / 3) + 1;
-  const half = value.getMonth() < 6 ? 1 : 2;
-  const isoWeek = isoWeekParts(value);
-  if (format === "year-full") return String(year);
-  if (format === "year-short") return shortYear;
-  if (format === "year-first-full") return index === 0 ? String(year) : shortYear;
-  if (format === "half-only") return `H${half}`;
-  if (format === "half-only-ru") return `\u041F${half}`;
-  if (format === "half-year-en") return `H${half} ${year}`;
-  if (format === "year-half-en") return `${year} H${half}`;
-  if (format === "half-year-ru") return `\u041F${half} ${year}`;
-  if (format === "year-half-ru") return `${year} \xB7 \u041F${half}`;
-  if (format === "quarter-only") return `Q${quarter}`;
-  if (format === "quarter-only-ru") return `\u041A${quarter}`;
-  if (format === "quarter-year-en") return `Q${quarter} ${year}`;
-  if (format === "year-quarter-en") return `${year} Q${quarter}`;
-  if (format === "month-only-ru") return ruMonths[value.getMonth()];
-  if (format === "month-full-ru") return dateFormats.longMonth.format(value);
-  if (format === "month-number") return String(month).padStart(2, "0");
-  if (format === "month-number-year") return `${String(month).padStart(2, "0")}.${year}`;
-  if (format === "month-only-en") return enMonths[value.getMonth()];
-  if (format === "month-en-year") return `${enMonths[value.getMonth()]} ${year}`;
-  if (format === "year-month-en") return `${year} ${enMonths[value.getMonth()]}`;
-  if (format === "year-month-ru") return `${year} ${ruMonths[value.getMonth()]}`;
-  if (format === "iso") return `${year}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
-  if (format === "day-month") return dateFormats.dayMonth.format(value);
-  if (format === "day-month-year") return dateFormats.fullDate.format(value);
-  if (format === "date-dmy-slash") return `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
-  if (format === "date-mdy-slash") return `${String(month).padStart(2, "0")}/${String(day).padStart(2, "0")}/${year}`;
-  if (format === "date-dmy-en") return `${String(day).padStart(2, "0")} ${enMonths[value.getMonth()]} ${year}`;
-  if (format === "date-dmy-ru") return `${String(day).padStart(2, "0")} ${ruMonths[value.getMonth()]} ${year}`;
-  if (format === "date-mdy-en") return `${enMonths[value.getMonth()]} ${String(day).padStart(2, "0")}, ${year}`;
-  if (format === "quarter-year") return `\u041A${Math.floor(value.getMonth() / 3) + 1} ${year}`;
-  if (format === "year-quarter") return `${year} \xB7 \u041A${Math.floor(value.getMonth() / 3) + 1}`;
-  if (format === "year-month") return `${year}-${String(value.getMonth() + 1).padStart(2, "0")}`;
-  if (format === "month-year") return dateFormats.longMonthYear.format(value);
-  if (format === "month-short-year") return dateFormats.shortMonthShortYear.format(value);
-  if (format === "week-only") return `W${String(isoWeek.week).padStart(2, "0")}`;
-  if (format === "week-only-ru") return `\u041D\u0435\u0434. ${isoWeek.week}`;
-  if (format === "week-year") return `\u041D\u0435\u0434. ${isoWeek.week} \xB7 ${isoWeek.year}`;
-  if (format === "week-year-en") return `W${String(isoWeek.week).padStart(2, "0")} ${isoWeek.year}`;
-  if (format === "year-week-en") return `${isoWeek.year}-W${String(isoWeek.week).padStart(2, "0")}`;
-  if (format === "year-week-ru") return `${isoWeek.year} \xB7 \u043D\u0435\u0434. ${isoWeek.week}`;
-  if (profile?.frequency === "annual") return String(year);
-  if (profile?.frequency === "semiannual") return `${year} \xB7 \u041F${value.getMonth() < 6 ? 1 : 2}`;
-  if (profile?.frequency === "quarterly") return `${year} \xB7 \u041A${Math.floor(value.getMonth() / 3) + 1}`;
-  if (profile?.frequency === "monthly") return dateFormats.shortMonthYear.format(value);
-  if (profile?.frequency === "weekly") return dateFormats.dayShortMonthYear.format(value);
-  return dateFormats.fullDate.format(value);
-}
+// src/mcp/chart.ts
+import { z as z5 } from "zod";
 
 // src/features/chart-types/map/data/catalog.json
 var catalog_default = { russia: [{ id: "RU-AL", name: "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0410\u043B\u0442\u0430\u0439", aliases: ["Gorno-Altay", "Altai Republic"], disputed: false }, { id: "RU-PSK", name: "\u041F\u0441\u043A\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Pskov"], disputed: false }, { id: "RU-KDA", name: "\u041A\u0440\u0430\u0441\u043D\u043E\u0434\u0430\u0440\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439", aliases: ["Krasnodar", "Krasnodar Krai"], disputed: false }, { id: "RU-KC", name: "\u041A\u0430\u0440\u0430\u0447\u0430\u0435\u0432\u043E-\u0427\u0435\u0440\u043A\u0435\u0441\u0438\u044F", aliases: ["Karachay-Cherkess", "Karachay-Cherkess Republic"], disputed: false }, { id: "RU-KB", name: "\u041A\u0430\u0431\u0430\u0440\u0434\u0438\u043D\u043E-\u0411\u0430\u043B\u043A\u0430\u0440\u0438\u044F", aliases: ["Kabardin-Balkar", "Kabardino-Balkaria"], disputed: false }, { id: "RU-SE", name: "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0421\u0435\u0432\u0435\u0440\u043D\u0430\u044F \u041E\u0441\u0435\u0442\u0438\u044F-\u0410\u043B\u0430\u043D\u0438\u044F", aliases: ["North Ossetia", "Republic of North Ossetia-Alania"], disputed: false }, { id: "RU-IN", name: "\u0418\u043D\u0433\u0443\u0448\u0435\u0442\u0438\u044F", aliases: ["Ingush", "Republic of Ingushetia"], disputed: false }, { id: "RU-CE", name: "\u0427\u0435\u0447\u043D\u044F", aliases: ["Chechnya", "Chechen Republic"], disputed: false }, { id: "RU-DA", name: "\u0414\u0430\u0433\u0435\u0441\u0442\u0430\u043D", aliases: ["Dagestan", "Republic of Dagestan"], disputed: false }, { id: "RU-MUR", name: "\u041C\u0443\u0440\u043C\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Murmansk"], disputed: false }, { id: "RU-KR", name: "\u041A\u0430\u0440\u0435\u043B\u0438\u044F", aliases: ["Karelia"], disputed: false }, { id: "RU-LEN", name: "\u041B\u0435\u043D\u0438\u043D\u0433\u0440\u0430\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Leningrad"], disputed: false }, { id: "RU-KGD", name: "\u041A\u0430\u043B\u0438\u043D\u0438\u043D\u0433\u0440\u0430\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Kaliningrad"], disputed: false }, { id: "RU-SMO", name: "\u0421\u043C\u043E\u043B\u0435\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Smolensk"], disputed: false }, { id: "RU-BRY", name: "\u0411\u0440\u044F\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Bryansk"], disputed: false }, { id: "RU-KRS", name: "\u041A\u0443\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Kursk"], disputed: false }, { id: "RU-BEL", name: "\u0411\u0435\u043B\u0433\u043E\u0440\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Belgorod"], disputed: false }, { id: "UA-09", name: "\u041B\u0443\u0433\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Luhans'k", "Luhansk", "\u041B\u041D\u0420", "\u041B\u0443\u0433\u0430\u043D\u0441\u043A\u0430\u044F \u041D\u0430\u0440\u043E\u0434\u043D\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430", "Lugansk"], disputed: true }, { id: "RU-VOR", name: "\u0412\u043E\u0440\u043E\u043D\u0435\u0436\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Voronezh"], disputed: false }, { id: "RU-ROS", name: "\u0420\u043E\u0441\u0442\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Rostov"], disputed: false }, { id: "UA-14", name: "\u0414\u043E\u043D\u0435\u0446\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Donets'k", "Donetsk", "\u0414\u041D\u0420", "\u0414\u043E\u043D\u0435\u0446\u043A\u0430\u044F \u041D\u0430\u0440\u043E\u0434\u043D\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430"], disputed: true }, { id: "RU-BU", name: "\u0411\u0443\u0440\u044F\u0442\u0438\u044F", aliases: ["Buryat", "Republic of Buryatia"], disputed: false }, { id: "RU-TY", name: "\u0422\u044B\u0432\u0430", aliases: ["Tuva", "Tuva Republic"], disputed: false }, { id: "RU-ZAB", name: "\u0417\u0430\u0431\u0430\u0439\u043A\u0430\u043B\u044C\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439", aliases: ["Chita", "Zabaykalsky Krai"], disputed: false }, { id: "RU-AMU", name: "\u0410\u043C\u0443\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Amur"], disputed: false }, { id: "RU-YEV", name: "\u0415\u0432\u0440\u0435\u0439\u0441\u043A\u0430\u044F \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Yevrey", "Jewish"], disputed: false }, { id: "RU-KHA", name: "\u0425\u0430\u0431\u0430\u0440\u043E\u0432\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439", aliases: ["Khabarovsk", "Khabarovsk Krai"], disputed: false }, { id: "RU-PRI", name: "\u041F\u0440\u0438\u043C\u043E\u0440\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439", aliases: ["Primor'ye", "Primorsky Krai"], disputed: false }, { id: "RU-TYU", name: "\u0422\u044E\u043C\u0435\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Tyumen'", "Tyumen"], disputed: false }, { id: "RU-KGN", name: "\u041A\u0443\u0440\u0433\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Kurgan"], disputed: false }, { id: "RU-OMS", name: "\u041E\u043C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Omsk"], disputed: false }, { id: "RU-NVS", name: "\u041D\u043E\u0432\u043E\u0441\u0438\u0431\u0438\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Novosibirsk"], disputed: false }, { id: "RU-CHE", name: "\u0427\u0435\u043B\u044F\u0431\u0438\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Chelyabinsk"], disputed: false }, { id: "RU-ALT", name: "\u0410\u043B\u0442\u0430\u0439\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439", aliases: ["Altay"], disputed: false }, { id: "RU-ORE", name: "\u041E\u0440\u0435\u043D\u0431\u0443\u0440\u0433\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Orenburg"], disputed: false }, { id: "RU-SAR", name: "\u0421\u0430\u0440\u0430\u0442\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Saratov"], disputed: false }, { id: "RU-AST", name: "\u0410\u0441\u0442\u0440\u0430\u0445\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Astrakhan'", "Astrakhan"], disputed: false }, { id: "RU-VGG", name: "\u0412\u043E\u043B\u0433\u043E\u0433\u0440\u0430\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Volgograd"], disputed: false }, { id: "UA-43", name: "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u0440\u044B\u043C", aliases: ["Crimea", "\u0410\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u0440\u044B\u043C", "Autonomous Republic of Crimea", "\u041A\u0440\u044B\u043C", "RU-CR"], disputed: true }, { id: "UA-65", name: "\u0425\u0435\u0440\u0441\u043E\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Kherson"], disputed: true }, { id: "RU-MAG", name: "\u041C\u0430\u0433\u0430\u0434\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Maga Buryatdan", "Magadan"], disputed: false }, { id: "RU-SAK", name: "\u0421\u0430\u0445\u0430\u043B\u0438\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Sakhalin"], disputed: false }, { id: "UA-23", name: "\u0417\u0430\u043F\u043E\u0440\u043E\u0436\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Zaporizhzhya", "Zaporizhzhia", "Zaporozhye"], disputed: true }, { id: "UA-40", name: "\u0421\u0435\u0432\u0430\u0441\u0442\u043E\u043F\u043E\u043B\u044C", aliases: ["Sevastopol", "RU-SEV"], disputed: true }, { id: "RU-CHU", name: "\u0427\u0443\u043A\u043E\u0442\u0441\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433", aliases: ["Chukchi Autonomous Okrug", "Chukotka Autonomous Okrug"], disputed: false }, { id: "RU-YAN", name: "\u042F\u043C\u0430\u043B\u043E-\u041D\u0435\u043D\u0435\u0446\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433", aliases: ["Yamal-Nenets", "Yamalo-Nenets Autonomous Okrug"], disputed: false }, { id: "RU-NEN", name: "\u041D\u0435\u043D\u0435\u0446\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433", aliases: ["Nenets", "Nenets Autonomous Okrug"], disputed: false }, { id: "RU-SA", name: "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0421\u0430\u0445\u0430 (\u042F\u043A\u0443\u0442\u0438\u044F)", aliases: ["Sakha (Yakutia)", "\u042F\u043A\u0443\u0442\u0438\u044F", "Sakha Republic", "\u042F\u043A\u0443\u0442\u0438\u044F", "\u0421\u0430\u0445\u0430"], disputed: false }, { id: "RU-SPE", name: "\u0421\u0430\u043D\u043A\u0442-\u041F\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433", aliases: ["City of St. Petersburg", "Saint Petersburg", "78", "\u0421\u041F\u0431", "\u041F\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433"], disputed: false }, { id: "RU-ARK", name: "\u0410\u0440\u0445\u0430\u043D\u0433\u0435\u043B\u044C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Arkhangel'sk", "Arkhangelsk"], disputed: false }, { id: "RU-KYA", name: "\u041A\u0440\u0430\u0441\u043D\u043E\u044F\u0440\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439", aliases: ["Krasnoyarsk", "Krasnoyarsk Krai"], disputed: false }, { id: "RU-KL", name: "\u041A\u0430\u043B\u043C\u044B\u043A\u0438\u044F", aliases: ["Kalmyk", "Republic of Kalmykia"], disputed: false }, { id: "RU-KAM", name: "\u041A\u0430\u043C\u0447\u0430\u0442\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439", aliases: ["Kamchatka", "Kamchatka Krai"], disputed: false }, { id: "RU-BA", name: "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0411\u0430\u0448\u043A\u043E\u0440\u0442\u043E\u0441\u0442\u0430\u043D", aliases: ["Bashkortostan"], disputed: false }, { id: "RU-SVE", name: "\u0421\u0432\u0435\u0440\u0434\u043B\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Sverdlovsk"], disputed: false }, { id: "RU-KHM", name: "\u0425\u0430\u043D\u0442\u044B-\u041C\u0430\u043D\u0441\u0438\u0439\u0441\u043A\u0438\u0439 \u0430\u0432\u0442\u043E\u043D\u043E\u043C\u043D\u044B\u0439 \u043E\u043A\u0440\u0443\u0433 \u2014 \u042E\u0433\u0440\u0430", aliases: ["Khanty-Mansiy", "Khanty-Mansi Autonomous Okrug"], disputed: false }, { id: "RU-LIP", name: "\u041B\u0438\u043F\u0435\u0446\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Lipetsk"], disputed: false }, { id: "RU-TAM", name: "\u0422\u0430\u043C\u0431\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Tambov"], disputed: false }, { id: "RU-TOM", name: "\u0422\u043E\u043C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Tomsk"], disputed: false }, { id: "RU-TA", name: "\u0422\u0430\u0442\u0430\u0440\u0441\u0442\u0430\u043D", aliases: ["Tatarstan", "Republic of Tatarstan"], disputed: false }, { id: "RU-ULY", name: "\u0423\u043B\u044C\u044F\u043D\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Ul'yanovsk", "Ulyanovsk"], disputed: false }, { id: "RU-PNZ", name: "\u041F\u0435\u043D\u0437\u0435\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Penza"], disputed: false }, { id: "RU-KEM", name: "\u041A\u0435\u043C\u0435\u0440\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C \u2014 \u041A\u0443\u0437\u0431\u0430\u0441\u0441", aliases: ["Kemerovo", "\u041A\u0435\u043C\u0435\u0440\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", "\u041A\u0443\u0437\u0431\u0430\u0441\u0441", "\u041A\u0435\u043C\u0435\u0440\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C"], disputed: false }, { id: "RU-ORL", name: "\u041E\u0440\u043B\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Orel", "Oryol"], disputed: false }, { id: "RU-IRK", name: "\u0418\u0440\u043A\u0443\u0442\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Irkutsk"], disputed: false }, { id: "RU-KK", name: "\u0425\u0430\u043A\u0430\u0441\u0438\u044F", aliases: ["Khakass", "Republic of Khakassia"], disputed: false }, { id: "RU-MO", name: "\u041C\u043E\u0440\u0434\u043E\u0432\u0438\u044F", aliases: ["Mordovia", "Republic of Mordovia"], disputed: false }, { id: "RU-KLU", name: "\u041A\u0430\u043B\u0443\u0436\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Kaluga"], disputed: false }, { id: "RU-KOS", name: "\u041A\u043E\u0441\u0442\u0440\u043E\u043C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Kostroma"], disputed: false }, { id: "RU-YAR", name: "\u042F\u0440\u043E\u0441\u043B\u0430\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Yaroslavl'", "Yaroslavl"], disputed: false }, { id: "RU-VLA", name: "\u0412\u043B\u0430\u0434\u0438\u043C\u0438\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Vladimir"], disputed: false }, { id: "RU-RYA", name: "\u0420\u044F\u0437\u0430\u043D\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Ryazan'", "Ryazan"], disputed: false }, { id: "RU-IVA", name: "\u0418\u0432\u0430\u043D\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Ivanovo"], disputed: false }, { id: "RU-NIZ", name: "\u041D\u0438\u0436\u0435\u0433\u043E\u0440\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Nizhegorod", "Nizhny Novgorod"], disputed: false }, { id: "RU-TUL", name: "\u0422\u0443\u043B\u044C\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Tula"], disputed: false }, { id: "RU-CU", name: "\u0427\u0443\u0432\u0430\u0448\u0438\u044F", aliases: ["Chuvash", "Chuvash Republic"], disputed: false }, { id: "RU-VLG", name: "\u0412\u043E\u043B\u043E\u0433\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Vologda"], disputed: false }, { id: "RU-NGR", name: "\u041D\u043E\u0432\u0433\u043E\u0440\u043E\u0434\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Novgorod"], disputed: false }, { id: "RU-TVE", name: "\u0422\u0432\u0435\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Tver'", "Tver"], disputed: false }, { id: "RU-MOS", name: "\u041C\u043E\u0441\u043A\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Moskovskaya", "Moscow Oblast", "Moscow Region"], disputed: false }, { id: "RU-MOW", name: "\u041C\u043E\u0441\u043A\u0432\u0430", aliases: ["Moskva", "Moscow", "77", "\u0433. \u041C\u043E\u0441\u043A\u0432\u0430"], disputed: false }, { id: "RU-ME", name: "\u041C\u0430\u0440\u0438\u0439 \u042D\u043B", aliases: ["Mariy-El", "Mari El Republic"], disputed: false }, { id: "RU-KIR", name: "\u041A\u0438\u0440\u043E\u0432\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Kirov"], disputed: false }, { id: "RU-UD", name: "\u0423\u0434\u043C\u0443\u0440\u0442\u0438\u044F", aliases: ["Udmurt", "Udmurt Republic"], disputed: false }, { id: "RU-KO", name: "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u043E\u043C\u0438", aliases: ["Komi", "Komi Republic"], disputed: false }, { id: "RU-PER", name: "\u041F\u0435\u0440\u043C\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439", aliases: ["Perm'", "Perm Krai"], disputed: false }, { id: "RU-SAM", name: "\u0421\u0430\u043C\u0430\u0440\u0441\u043A\u0430\u044F \u043E\u0431\u043B\u0430\u0441\u0442\u044C", aliases: ["Samara"], disputed: false }, { id: "RU-STA", name: "\u0421\u0442\u0430\u0432\u0440\u043E\u043F\u043E\u043B\u044C\u0441\u043A\u0438\u0439 \u043A\u0440\u0430\u0439", aliases: ["Stavropol'", "Stavropol Krai"], disputed: false }, { id: "RU-AD", name: "\u0410\u0434\u044B\u0433\u0435\u044F", aliases: ["Adygey", "Republic of Adygea"], disputed: false }], usa: [{ id: "US-WA", name: "Washington", aliases: ["\u0412\u0430\u0448\u0438\u043D\u0433\u0442\u043E\u043D", "WA"], disputed: false }, { id: "US-ID", name: "Idaho", aliases: ["\u0410\u0439\u0434\u0430\u0445\u043E", "ID"], disputed: false }, { id: "US-MT", name: "Montana", aliases: ["\u041C\u043E\u043D\u0442\u0430\u043D\u0430", "MT"], disputed: false }, { id: "US-ND", name: "North Dakota", aliases: ["\u0421\u0435\u0432\u0435\u0440\u043D\u0430\u044F \u0414\u0430\u043A\u043E\u0442\u0430", "ND"], disputed: false }, { id: "US-MN", name: "Minnesota", aliases: ["\u041C\u0438\u043D\u043D\u0435\u0441\u043E\u0442\u0430", "MN"], disputed: false }, { id: "US-MI", name: "Michigan", aliases: ["\u041C\u0438\u0447\u0438\u0433\u0430\u043D", "MI"], disputed: false }, { id: "US-OH", name: "Ohio", aliases: ["\u041E\u0433\u0430\u0439\u043E", "OH"], disputed: false }, { id: "US-PA", name: "Pennsylvania", aliases: ["\u041F\u0435\u043D\u0441\u0438\u043B\u044C\u0432\u0430\u043D\u0438\u044F", "PA"], disputed: false }, { id: "US-NY", name: "New York", aliases: ["\u041D\u044C\u044E-\u0419\u043E\u0440\u043A", "NY"], disputed: false }, { id: "US-VT", name: "Vermont", aliases: ["\u0412\u0435\u0440\u043C\u043E\u043D\u0442", "VT"], disputed: false }, { id: "US-NH", name: "New Hampshire", aliases: ["\u041D\u044C\u044E-\u0413\u044D\u043C\u043F\u0448\u0438\u0440", "NH"], disputed: false }, { id: "US-ME", name: "Maine", aliases: ["\u041C\u044D\u043D", "ME"], disputed: false }, { id: "US-AZ", name: "Arizona", aliases: ["\u0410\u0440\u0438\u0437\u043E\u043D\u0430", "AZ"], disputed: false }, { id: "US-CA", name: "California", aliases: ["\u041A\u0430\u043B\u0438\u0444\u043E\u0440\u043D\u0438\u044F", "CA"], disputed: false }, { id: "US-NM", name: "New Mexico", aliases: ["\u041D\u044C\u044E-\u041C\u0435\u043A\u0441\u0438\u043A\u043E", "NM"], disputed: false }, { id: "US-TX", name: "Texas", aliases: ["\u0422\u0435\u0445\u0430\u0441", "TX"], disputed: false }, { id: "US-AK", name: "Alaska", aliases: ["\u0410\u043B\u044F\u0441\u043A\u0430", "AK"], disputed: false }, { id: "US-LA", name: "Louisiana", aliases: ["\u041B\u0443\u0438\u0437\u0438\u0430\u043D\u0430", "LA"], disputed: false }, { id: "US-MS", name: "Mississippi", aliases: ["\u041C\u0438\u0441\u0441\u0438\u0441\u0438\u043F\u0438", "MS"], disputed: false }, { id: "US-AL", name: "Alabama", aliases: ["\u0410\u043B\u0430\u0431\u0430\u043C\u0430", "AL"], disputed: false }, { id: "US-FL", name: "Florida", aliases: ["\u0424\u043B\u043E\u0440\u0438\u0434\u0430", "FL"], disputed: false }, { id: "US-GA", name: "Georgia", aliases: ["\u0414\u0436\u043E\u0440\u0434\u0436\u0438\u044F", "GA"], disputed: false }, { id: "US-SC", name: "South Carolina", aliases: ["\u042E\u0436\u043D\u0430\u044F \u041A\u0430\u0440\u043E\u043B\u0438\u043D\u0430", "SC"], disputed: false }, { id: "US-NC", name: "North Carolina", aliases: ["\u0421\u0435\u0432\u0435\u0440\u043D\u0430\u044F \u041A\u0430\u0440\u043E\u043B\u0438\u043D\u0430", "NC"], disputed: false }, { id: "US-VA", name: "Virginia", aliases: ["\u0412\u0438\u0440\u0433\u0438\u043D\u0438\u044F", "VA"], disputed: false }, { id: "US-DC", name: "District of Columbia", aliases: ["\u0412\u0430\u0448\u0438\u043D\u0433\u0442\u043E\u043D", "DC", "Washington"], disputed: false }, { id: "US-MD", name: "Maryland", aliases: ["\u041C\u044D\u0440\u0438\u043B\u0435\u043D\u0434", "MD"], disputed: false }, { id: "US-DE", name: "Delaware", aliases: ["\u0414\u0435\u043B\u0430\u0432\u044D\u0440", "DE"], disputed: false }, { id: "US-NJ", name: "New Jersey", aliases: ["\u041D\u044C\u044E-\u0414\u0436\u0435\u0440\u0441\u0438", "NJ"], disputed: false }, { id: "US-CT", name: "Connecticut", aliases: ["\u041A\u043E\u043D\u043D\u0435\u043A\u0442\u0438\u043A\u0443\u0442", "CT"], disputed: false }, { id: "US-RI", name: "Rhode Island", aliases: ["\u0420\u043E\u0434-\u0410\u0439\u043B\u0435\u043D\u0434", "RI"], disputed: false }, { id: "US-MA", name: "Massachusetts", aliases: ["\u041C\u0430\u0441\u0441\u0430\u0447\u0443\u0441\u0435\u0442\u0441", "MA"], disputed: false }, { id: "US-OR", name: "Oregon", aliases: ["\u041E\u0440\u0435\u0433\u043E\u043D", "OR"], disputed: false }, { id: "US-HI", name: "Hawaii", aliases: ["\u0413\u0430\u0432\u0430\u0439\u0438", "HI"], disputed: false }, { id: "US-UT", name: "Utah", aliases: ["\u042E\u0442\u0430", "UT"], disputed: false }, { id: "US-WY", name: "Wyoming", aliases: ["\u0412\u0430\u0439\u043E\u043C\u0438\u043D\u0433", "WY"], disputed: false }, { id: "US-NV", name: "Nevada", aliases: ["\u041D\u0435\u0432\u0430\u0434\u0430", "NV"], disputed: false }, { id: "US-CO", name: "Colorado", aliases: ["\u041A\u043E\u043B\u043E\u0440\u0430\u0434\u043E", "CO"], disputed: false }, { id: "US-SD", name: "South Dakota", aliases: ["\u042E\u0436\u043D\u0430\u044F \u0414\u0430\u043A\u043E\u0442\u0430", "SD"], disputed: false }, { id: "US-NE", name: "Nebraska", aliases: ["\u041D\u0435\u0431\u0440\u0430\u0441\u043A\u0430", "NE"], disputed: false }, { id: "US-KS", name: "Kansas", aliases: ["\u041A\u0430\u043D\u0437\u0430\u0441", "KS"], disputed: false }, { id: "US-OK", name: "Oklahoma", aliases: ["\u041E\u043A\u043B\u0430\u0445\u043E\u043C\u0430", "OK"], disputed: false }, { id: "US-IA", name: "Iowa", aliases: ["\u0410\u0439\u043E\u0432\u0430", "IA"], disputed: false }, { id: "US-MO", name: "Missouri", aliases: ["\u041C\u0438\u0441\u0441\u0443\u0440\u0438", "MO"], disputed: false }, { id: "US-WI", name: "Wisconsin", aliases: ["\u0412\u0438\u0441\u043A\u043E\u043D\u0441\u0438\u043D", "WI"], disputed: false }, { id: "US-IL", name: "Illinois", aliases: ["\u0418\u043B\u043B\u0438\u043D\u043E\u0439\u0441", "IL"], disputed: false }, { id: "US-KY", name: "Kentucky", aliases: ["\u041A\u0435\u043D\u0442\u0443\u043A\u043A\u0438", "KY"], disputed: false }, { id: "US-AR", name: "Arkansas", aliases: ["\u0410\u0440\u043A\u0430\u043D\u0437\u0430\u0441", "AR"], disputed: false }, { id: "US-TN", name: "Tennessee", aliases: ["\u0422\u0435\u043D\u043D\u0435\u0441\u0441\u0438", "TN"], disputed: false }, { id: "US-WV", name: "West Virginia", aliases: ["\u0417\u0430\u043F\u0430\u0434\u043D\u0430\u044F \u0412\u0438\u0440\u0433\u0438\u043D\u0438\u044F", "WV"], disputed: false }, { id: "US-IN", name: "Indiana", aliases: ["\u0418\u043D\u0434\u0438\u0430\u043D\u0430", "IN"], disputed: false }], europe: [{ id: "VA", name: "\u0412\u0430\u0442\u0438\u043A\u0430\u043D", aliases: ["Vatican", "Vatican City", "VAT"], disputed: false }, { id: "GB", name: "\u0412\u0435\u043B\u0438\u043A\u043E\u0431\u0440\u0438\u0442\u0430\u043D\u0438\u044F", aliases: ["United Kingdom", "GBR", "UK", "\u0412\u0435\u043B\u0438\u043A\u043E\u0431\u0440\u0438\u0442\u0430\u043D\u0438\u044F", "United Kingdom", "Great Britain", "\u0411\u0440\u0438\u0442\u0430\u043D\u0438\u044F"], disputed: false }, { id: "UA", name: "\u0423\u043A\u0440\u0430\u0438\u043D\u0430", aliases: ["Ukraine", "UKR"], disputed: false }, { id: "TR", name: "\u0422\u0443\u0440\u0446\u0438\u044F", aliases: ["Turkey", "TUR"], disputed: false }, { id: "CH", name: "\u0428\u0432\u0435\u0439\u0446\u0430\u0440\u0438\u044F", aliases: ["Switzerland", "CHE"], disputed: false }, { id: "SE", name: "\u0428\u0432\u0435\u0446\u0438\u044F", aliases: ["Sweden", "SWE"], disputed: false }, { id: "ES", name: "\u0418\u0441\u043F\u0430\u043D\u0438\u044F", aliases: ["Spain", "ESP"], disputed: false }, { id: "SK", name: "\u0421\u043B\u043E\u0432\u0430\u043A\u0438\u044F", aliases: ["Slovakia", "SVK"], disputed: false }, { id: "SI", name: "\u0421\u043B\u043E\u0432\u0435\u043D\u0438\u044F", aliases: ["Slovenia", "SVN"], disputed: false }, { id: "RS", name: "\u0421\u0435\u0440\u0431\u0438\u044F", aliases: ["Serbia", "SRB"], disputed: false }, { id: "SM", name: "\u0421\u0430\u043D-\u041C\u0430\u0440\u0438\u043D\u043E", aliases: ["San Marino", "SMR"], disputed: false }, { id: "RU", name: "\u0420\u043E\u0441\u0441\u0438\u044F", aliases: ["Russia", "Russian Federation", "RUS"], disputed: false }, { id: "RO", name: "\u0420\u0443\u043C\u044B\u043D\u0438\u044F", aliases: ["Romania", "ROU"], disputed: false }, { id: "PT", name: "\u041F\u043E\u0440\u0442\u0443\u0433\u0430\u043B\u0438\u044F", aliases: ["Portugal", "PRT"], disputed: false }, { id: "PL", name: "\u041F\u043E\u043B\u044C\u0448\u0430", aliases: ["Poland", "POL"], disputed: false }, { id: "NO", name: "\u041D\u043E\u0440\u0432\u0435\u0433\u0438\u044F", aliases: ["Norway", "NOR"], disputed: false }, { id: "NL", name: "\u041D\u0438\u0434\u0435\u0440\u043B\u0430\u043D\u0434\u044B", aliases: ["Netherlands", "NLD"], disputed: false }, { id: "ME", name: "\u0427\u0435\u0440\u043D\u043E\u0433\u043E\u0440\u0438\u044F", aliases: ["Montenegro", "MNE"], disputed: false }, { id: "MD", name: "\u041C\u043E\u043B\u0434\u043E\u0432\u0430", aliases: ["Moldova", "\u041C\u043E\u043B\u0434\u0430\u0432\u0438\u044F", "MDA"], disputed: false }, { id: "MC", name: "\u041C\u043E\u043D\u0430\u043A\u043E", aliases: ["Monaco", "MCO"], disputed: false }, { id: "MT", name: "\u041C\u0430\u043B\u044C\u0442\u0430", aliases: ["Malta", "MLT"], disputed: false }, { id: "MK", name: "\u0421\u0435\u0432\u0435\u0440\u043D\u0430\u044F \u041C\u0430\u043A\u0435\u0434\u043E\u043D\u0438\u044F", aliases: ["North Macedonia", "MKD"], disputed: false }, { id: "LU", name: "\u041B\u044E\u043A\u0441\u0435\u043C\u0431\u0443\u0440\u0433", aliases: ["Luxembourg", "LUX"], disputed: false }, { id: "LT", name: "\u041B\u0438\u0442\u0432\u0430", aliases: ["Lithuania", "LTU"], disputed: false }, { id: "LI", name: "\u041B\u0438\u0445\u0442\u0435\u043D\u0448\u0442\u0435\u0439\u043D", aliases: ["Liechtenstein", "LIE"], disputed: false }, { id: "LV", name: "\u041B\u0430\u0442\u0432\u0438\u044F", aliases: ["Latvia", "LVA"], disputed: false }, { id: "XK", name: "\u041A\u043E\u0441\u043E\u0432\u043E", aliases: ["Kosovo", "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u043E\u0441\u043E\u0432\u043E", "KOS"], disputed: true }, { id: "IT", name: "\u0418\u0442\u0430\u043B\u0438\u044F", aliases: ["Italy", "ITA"], disputed: false }, { id: "IE", name: "\u0418\u0440\u043B\u0430\u043D\u0434\u0438\u044F", aliases: ["Ireland", "IRL"], disputed: false }, { id: "IS", name: "\u0418\u0441\u043B\u0430\u043D\u0434\u0438\u044F", aliases: ["Iceland", "ISL"], disputed: false }, { id: "HU", name: "\u0412\u0435\u043D\u0433\u0440\u0438\u044F", aliases: ["Hungary", "HUN"], disputed: false }, { id: "GR", name: "\u0413\u0440\u0435\u0446\u0438\u044F", aliases: ["Greece", "GRC"], disputed: false }, { id: "DE", name: "\u0413\u0435\u0440\u043C\u0430\u043D\u0438\u044F", aliases: ["Germany", "DEU"], disputed: false }, { id: "GE", name: "\u0413\u0440\u0443\u0437\u0438\u044F", aliases: ["Georgia", "GEO"], disputed: false }, { id: "FR", name: "\u0424\u0440\u0430\u043D\u0446\u0438\u044F", aliases: ["France", "FRA"], disputed: false }, { id: "FI", name: "\u0424\u0438\u043D\u043B\u044F\u043D\u0434\u0438\u044F", aliases: ["Finland", "FIN"], disputed: false }, { id: "EE", name: "\u042D\u0441\u0442\u043E\u043D\u0438\u044F", aliases: ["Estonia", "EST"], disputed: false }, { id: "DK", name: "\u0414\u0430\u043D\u0438\u044F", aliases: ["Denmark", "DNK"], disputed: false }, { id: "CZ", name: "\u0427\u0435\u0445\u0438\u044F", aliases: ["Czechia", "Czech Republic", "CZE", "Czech Republic"], disputed: false }, { id: "CY", name: "\u041A\u0438\u043F\u0440", aliases: ["Cyprus", "CYP"], disputed: false }, { id: "HR", name: "\u0425\u043E\u0440\u0432\u0430\u0442\u0438\u044F", aliases: ["Croatia", "HRV"], disputed: false }, { id: "BG", name: "\u0411\u043E\u043B\u0433\u0430\u0440\u0438\u044F", aliases: ["Bulgaria", "BGR"], disputed: false }, { id: "BA", name: "\u0411\u043E\u0441\u043D\u0438\u044F \u0438 \u0413\u0435\u0440\u0446\u0435\u0433\u043E\u0432\u0438\u043D\u0430", aliases: ["Bosnia and Herz.", "Bosnia and Herzegovina", "BIH"], disputed: false }, { id: "BE", name: "\u0411\u0435\u043B\u044C\u0433\u0438\u044F", aliases: ["Belgium", "BEL"], disputed: false }, { id: "BY", name: "\u0411\u0435\u043B\u0430\u0440\u0443\u0441\u044C", aliases: ["Belarus", "\u0411\u0435\u043B\u043E\u0440\u0443\u0441\u0441\u0438\u044F", "BLR"], disputed: false }, { id: "AZ", name: "\u0410\u0437\u0435\u0440\u0431\u0430\u0439\u0434\u0436\u0430\u043D", aliases: ["Azerbaijan", "AZE"], disputed: false }, { id: "AT", name: "\u0410\u0432\u0441\u0442\u0440\u0438\u044F", aliases: ["Austria", "AUT"], disputed: false }, { id: "AM", name: "\u0410\u0440\u043C\u0435\u043D\u0438\u044F", aliases: ["Armenia", "ARM"], disputed: false }, { id: "AD", name: "\u0410\u043D\u0434\u043E\u0440\u0440\u0430", aliases: ["Andorra", "AND"], disputed: false }, { id: "AL", name: "\u0410\u043B\u0431\u0430\u043D\u0438\u044F", aliases: ["Albania", "ALB"], disputed: false }], world: [{ id: "ZW", name: "\u0417\u0438\u043C\u0431\u0430\u0431\u0432\u0435", aliases: ["Zimbabwe", "ZWE"], disputed: false }, { id: "ZM", name: "\u0417\u0430\u043C\u0431\u0438\u044F", aliases: ["Zambia", "ZMB"], disputed: false }, { id: "YE", name: "\u0419\u0435\u043C\u0435\u043D", aliases: ["Yemen", "YEM"], disputed: false }, { id: "VN", name: "\u0412\u044C\u0435\u0442\u043D\u0430\u043C", aliases: ["Vietnam", "VNM"], disputed: false }, { id: "VE", name: "\u0412\u0435\u043D\u0435\u0441\u0443\u044D\u043B\u0430", aliases: ["Venezuela", "VEN"], disputed: false }, { id: "VA", name: "\u0412\u0430\u0442\u0438\u043A\u0430\u043D", aliases: ["Vatican", "Vatican City", "VAT"], disputed: false }, { id: "VU", name: "\u0412\u0430\u043D\u0443\u0430\u0442\u0443", aliases: ["Vanuatu", "VUT"], disputed: false }, { id: "UZ", name: "\u0423\u0437\u0431\u0435\u043A\u0438\u0441\u0442\u0430\u043D", aliases: ["Uzbekistan", "UZB"], disputed: false }, { id: "UY", name: "\u0423\u0440\u0443\u0433\u0432\u0430\u0439", aliases: ["Uruguay", "URY"], disputed: false }, { id: "FM", name: "\u041C\u0438\u043A\u0440\u043E\u043D\u0435\u0437\u0438\u044F", aliases: ["Micronesia", "Federated States of Micronesia", "FSM"], disputed: false }, { id: "MH", name: "\u041C\u0430\u0440\u0448\u0430\u043B\u043B\u043E\u0432\u044B \u041E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["Marshall Is.", "Marshall Islands", "MHL"], disputed: false }, { id: "MP", name: "\u0421\u0435\u0432\u0435\u0440\u043D\u044B\u0435 \u041C\u0430\u0440\u0438\u0430\u043D\u0441\u043A\u0438\u0435 \u043E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["N. Mariana Is.", "Northern Mariana Islands", "MNP"], disputed: false }, { id: "VI", name: "\u0410\u043C\u0435\u0440\u0438\u043A\u0430\u043D\u0441\u043A\u0438\u0435 \u0412\u0438\u0440\u0433\u0438\u043D\u0441\u043A\u0438\u0435 \u043E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["U.S. Virgin Is.", "United States Virgin Islands", "VIR"], disputed: false }, { id: "GU", name: "\u0413\u0443\u0430\u043C", aliases: ["Guam", "GUM"], disputed: false }, { id: "AS", name: "\u0410\u043C\u0435\u0440\u0438\u043A\u0430\u043D\u0441\u043A\u043E\u0435 \u0421\u0430\u043C\u043E\u0430", aliases: ["American Samoa", "ASM"], disputed: false }, { id: "PR", name: "\u041F\u0443\u044D\u0440\u0442\u043E-\u0420\u0438\u043A\u043E", aliases: ["Puerto Rico", "PRI"], disputed: false }, { id: "US", name: "\u0421\u0428\u0410", aliases: ["United States of America", "United States", "USA", "\u0421\u0428\u0410", "\u0421\u043E\u0435\u0434\u0438\u043D\u0451\u043D\u043D\u044B\u0435 \u0428\u0442\u0430\u0442\u044B", "\u0421\u043E\u0435\u0434\u0438\u043D\u0435\u043D\u043D\u044B\u0435 \u0428\u0442\u0430\u0442\u044B \u0410\u043C\u0435\u0440\u0438\u043A\u0438", "United States", "US"], disputed: false }, { id: "GS", name: "\u042E\u0436\u043D\u0430\u044F \u0413\u0435\u043E\u0440\u0433\u0438\u044F \u0438 \u042E\u0436\u043D\u044B\u0435 \u0421\u0430\u043D\u0434\u0432\u0438\u0447\u0435\u0432\u044B \u043E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["S. Geo. and the Is.", "South Georgia and the Islands", "South Georgia and the South Sandwich Islands", "SGS"], disputed: false }, { id: "IO", name: "\u0411\u0440\u0438\u0442\u0430\u043D\u0441\u043A\u0430\u044F \u0442\u0435\u0440\u0440\u0438\u0442\u043E\u0440\u0438\u044F \u0432 \u0418\u043D\u0434\u0438\u0439\u0441\u043A\u043E\u043C \u043E\u043A\u0435\u0430\u043D\u0435", aliases: ["Br. Indian Ocean Ter.", "British Indian Ocean Territory", "IOT"], disputed: false }, { id: "SH", name: "\u041E\u0441\u0442\u0440\u043E\u0432 \u0421\u0432\u044F\u0442\u043E\u0439 \u0415\u043B\u0435\u043D\u044B", aliases: ["Saint Helena", "SHN"], disputed: false }, { id: "PN", name: "\u041E\u0441\u0442\u0440\u043E\u0432\u0430 \u041F\u0438\u0442\u043A\u044D\u0440\u043D", aliases: ["Pitcairn Is.", "Pitcairn Islands", "PCN"], disputed: false }, { id: "AI", name: "\u0410\u043D\u0433\u0438\u043B\u044C\u044F", aliases: ["Anguilla", "AIA"], disputed: false }, { id: "FK", name: "\u0424\u043E\u043B\u043A\u043B\u0435\u043D\u0434\u0441\u043A\u0438\u0435 \u043E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["Falkland Is.", "Falkland Islands / Malvinas", "Falkland Islands", "FLK"], disputed: false }, { id: "KY", name: "\u043E\u0441\u0442\u0440\u043E\u0432\u0430 \u041A\u0430\u0439\u043C\u0430\u043D", aliases: ["Cayman Is.", "Cayman Islands", "CYM"], disputed: false }, { id: "BM", name: "\u0411\u0435\u0440\u043C\u0443\u0434\u0441\u043A\u0438\u0435 \u041E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["Bermuda", "BMU"], disputed: false }, { id: "VG", name: "\u0411\u0440\u0438\u0442\u0430\u043D\u0441\u043A\u0438\u0435 \u0412\u0438\u0440\u0433\u0438\u043D\u0441\u043A\u0438\u0435 \u043E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["British Virgin Is.", "British Virgin Islands", "VGB"], disputed: false }, { id: "TC", name: "\u0422\u0451\u0440\u043A\u0441 \u0438 \u041A\u0430\u0439\u043A\u043E\u0441", aliases: ["Turks and Caicos Is.", "Turks and Caicos Islands", "TCA"], disputed: false }, { id: "MS", name: "\u041C\u043E\u043D\u0442\u0441\u0435\u0440\u0440\u0430\u0442", aliases: ["Montserrat", "MSR"], disputed: false }, { id: "JE", name: "\u0414\u0436\u0435\u0440\u0441\u0438", aliases: ["Jersey", "JEY"], disputed: false }, { id: "GG", name: "\u0413\u0435\u0440\u043D\u0441\u0438", aliases: ["Guernsey", "GGY"], disputed: false }, { id: "IM", name: "\u043E\u0441\u0442\u0440\u043E\u0432 \u041C\u044D\u043D", aliases: ["Isle of Man", "IMN"], disputed: false }, { id: "GB", name: "\u0412\u0435\u043B\u0438\u043A\u043E\u0431\u0440\u0438\u0442\u0430\u043D\u0438\u044F", aliases: ["United Kingdom", "GBR", "UK", "\u0412\u0435\u043B\u0438\u043A\u043E\u0431\u0440\u0438\u0442\u0430\u043D\u0438\u044F", "United Kingdom", "Great Britain", "\u0411\u0440\u0438\u0442\u0430\u043D\u0438\u044F"], disputed: false }, { id: "AE", name: "\u041E\u0431\u044A\u0435\u0434\u0438\u043D\u0451\u043D\u043D\u044B\u0435 \u0410\u0440\u0430\u0431\u0441\u043A\u0438\u0435 \u042D\u043C\u0438\u0440\u0430\u0442\u044B", aliases: ["United Arab Emirates", "ARE"], disputed: false }, { id: "UA", name: "\u0423\u043A\u0440\u0430\u0438\u043D\u0430", aliases: ["Ukraine", "UKR"], disputed: false }, { id: "UG", name: "\u0423\u0433\u0430\u043D\u0434\u0430", aliases: ["Uganda", "UGA"], disputed: false }, { id: "TM", name: "\u0422\u0443\u0440\u043A\u043C\u0435\u043D\u0438\u044F", aliases: ["Turkmenistan", "TKM"], disputed: false }, { id: "TR", name: "\u0422\u0443\u0440\u0446\u0438\u044F", aliases: ["Turkey", "TUR"], disputed: false }, { id: "TN", name: "\u0422\u0443\u043D\u0438\u0441", aliases: ["Tunisia", "TUN"], disputed: false }, { id: "TT", name: "\u0422\u0440\u0438\u043D\u0438\u0434\u0430\u0434 \u0438 \u0422\u043E\u0431\u0430\u0433\u043E", aliases: ["Trinidad and Tobago", "TTO"], disputed: false }, { id: "TO", name: "\u0422\u043E\u043D\u0433\u0430", aliases: ["Tonga", "TON"], disputed: false }, { id: "TG", name: "\u0422\u043E\u0433\u043E", aliases: ["Togo", "TGO"], disputed: false }, { id: "TL", name: "\u0412\u043E\u0441\u0442\u043E\u0447\u043D\u044B\u0439 \u0422\u0438\u043C\u043E\u0440", aliases: ["Timor-Leste", "East Timor", "TLS"], disputed: false }, { id: "TH", name: "\u0422\u0430\u0438\u043B\u0430\u043D\u0434", aliases: ["Thailand", "THA"], disputed: false }, { id: "TZ", name: "\u0422\u0430\u043D\u0437\u0430\u043D\u0438\u044F", aliases: ["Tanzania", "TZA"], disputed: false }, { id: "TJ", name: "\u0422\u0430\u0434\u0436\u0438\u043A\u0438\u0441\u0442\u0430\u043D", aliases: ["Tajikistan", "TJK"], disputed: false }, { id: "CN-TW", name: "\u0422\u0430\u0439\u0432\u0430\u043D\u044C", aliases: ["Taiwan", "TWN"], disputed: false }, { id: "SY", name: "\u0421\u0438\u0440\u0438\u044F", aliases: ["Syria", "SYR"], disputed: false }, { id: "CH", name: "\u0428\u0432\u0435\u0439\u0446\u0430\u0440\u0438\u044F", aliases: ["Switzerland", "CHE"], disputed: false }, { id: "SE", name: "\u0428\u0432\u0435\u0446\u0438\u044F", aliases: ["Sweden", "SWE"], disputed: false }, { id: "SZ", name: "\u042D\u0441\u0432\u0430\u0442\u0438\u043D\u0438", aliases: ["eSwatini", "Kingdom of eSwatini", "Eswatini", "SWZ"], disputed: false }, { id: "SR", name: "\u0421\u0443\u0440\u0438\u043D\u0430\u043C", aliases: ["Suriname", "SUR"], disputed: false }, { id: "SS", name: "\u042E\u0436\u043D\u044B\u0439 \u0421\u0443\u0434\u0430\u043D", aliases: ["S. Sudan", "South Sudan", "SDS", "SSD"], disputed: false }, { id: "SD", name: "\u0421\u0443\u0434\u0430\u043D", aliases: ["Sudan", "SDN"], disputed: false }, { id: "LK", name: "\u0428\u0440\u0438-\u041B\u0430\u043D\u043A\u0430", aliases: ["Sri Lanka", "LKA"], disputed: false }, { id: "ES", name: "\u0418\u0441\u043F\u0430\u043D\u0438\u044F", aliases: ["Spain", "ESP"], disputed: false }, { id: "KR", name: "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u043E\u0440\u0435\u044F", aliases: ["South Korea", "Republic of Korea", "KOR", "\u042E\u0436\u043D\u0430\u044F \u041A\u043E\u0440\u0435\u044F", "South Korea"], disputed: false }, { id: "ZA", name: "\u042E\u0410\u0420", aliases: ["South Africa", "ZAF"], disputed: false }, { id: "SO", name: "\u0421\u043E\u043C\u0430\u043B\u0438", aliases: ["Somalia", "SOM"], disputed: false }, { id: "SOL", name: "\u0421\u043E\u043C\u0430\u043B\u0438\u043B\u0435\u043D\u0434", aliases: ["Somaliland", "SOL"], disputed: true }, { id: "SB", name: "\u0421\u043E\u043B\u043E\u043C\u043E\u043D\u043E\u0432\u044B \u041E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["Solomon Is.", "Solomon Islands", "SLB"], disputed: false }, { id: "SK", name: "\u0421\u043B\u043E\u0432\u0430\u043A\u0438\u044F", aliases: ["Slovakia", "SVK"], disputed: false }, { id: "SI", name: "\u0421\u043B\u043E\u0432\u0435\u043D\u0438\u044F", aliases: ["Slovenia", "SVN"], disputed: false }, { id: "SG", name: "\u0421\u0438\u043D\u0433\u0430\u043F\u0443\u0440", aliases: ["Singapore", "SGP"], disputed: false }, { id: "SL", name: "\u0421\u044C\u0435\u0440\u0440\u0430-\u041B\u0435\u043E\u043D\u0435", aliases: ["Sierra Leone", "SLE"], disputed: false }, { id: "SC", name: "\u0421\u0435\u0439\u0448\u0435\u043B\u044C\u0441\u043A\u0438\u0435 \u041E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["Seychelles", "SYC"], disputed: false }, { id: "RS", name: "\u0421\u0435\u0440\u0431\u0438\u044F", aliases: ["Serbia", "SRB"], disputed: false }, { id: "SN", name: "\u0421\u0435\u043D\u0435\u0433\u0430\u043B", aliases: ["Senegal", "SEN"], disputed: false }, { id: "SA", name: "\u0421\u0430\u0443\u0434\u043E\u0432\u0441\u043A\u0430\u044F \u0410\u0440\u0430\u0432\u0438\u044F", aliases: ["Saudi Arabia", "SAU"], disputed: false }, { id: "ST", name: "\u0421\u0430\u043D-\u0422\u043E\u043C\u0435 \u0438 \u041F\u0440\u0438\u043D\u0441\u0438\u043F\u0438", aliases: ["S\xE3o Tom\xE9 and Principe", "S\xE3o Tom\xE9 and Pr\xEDncipe", "STP"], disputed: false }, { id: "SM", name: "\u0421\u0430\u043D-\u041C\u0430\u0440\u0438\u043D\u043E", aliases: ["San Marino", "SMR"], disputed: false }, { id: "WS", name: "\u0421\u0430\u043C\u043E\u0430", aliases: ["Samoa", "WSM"], disputed: false }, { id: "VC", name: "\u0421\u0435\u043D\u0442-\u0412\u0438\u043D\u0441\u0435\u043D\u0442 \u0438 \u0413\u0440\u0435\u043D\u0430\u0434\u0438\u043D\u044B", aliases: ["St. Vin. and Gren.", "Saint Vincent and the Grenadines", "VCT"], disputed: false }, { id: "LC", name: "\u0421\u0435\u043D\u0442-\u041B\u044E\u0441\u0438\u044F", aliases: ["Saint Lucia", "LCA"], disputed: false }, { id: "KN", name: "\u0421\u0435\u043D\u0442-\u041A\u0438\u0442\u0441 \u0438 \u041D\u0435\u0432\u0438\u0441", aliases: ["St. Kitts and Nevis", "Saint Kitts and Nevis", "KNA"], disputed: false }, { id: "RW", name: "\u0420\u0443\u0430\u043D\u0434\u0430", aliases: ["Rwanda", "RWA"], disputed: false }, { id: "RU", name: "\u0420\u043E\u0441\u0441\u0438\u044F", aliases: ["Russia", "Russian Federation", "RUS"], disputed: false }, { id: "RO", name: "\u0420\u0443\u043C\u044B\u043D\u0438\u044F", aliases: ["Romania", "ROU"], disputed: false }, { id: "QA", name: "\u041A\u0430\u0442\u0430\u0440", aliases: ["Qatar", "QAT"], disputed: false }, { id: "PT", name: "\u041F\u043E\u0440\u0442\u0443\u0433\u0430\u043B\u0438\u044F", aliases: ["Portugal", "PRT"], disputed: false }, { id: "PL", name: "\u041F\u043E\u043B\u044C\u0448\u0430", aliases: ["Poland", "POL"], disputed: false }, { id: "PH", name: "\u0424\u0438\u043B\u0438\u043F\u043F\u0438\u043D\u044B", aliases: ["Philippines", "PHL"], disputed: false }, { id: "PE", name: "\u041F\u0435\u0440\u0443", aliases: ["Peru", "PER"], disputed: false }, { id: "PY", name: "\u041F\u0430\u0440\u0430\u0433\u0432\u0430\u0439", aliases: ["Paraguay", "PRY"], disputed: false }, { id: "PG", name: "\u041F\u0430\u043F\u0443\u0430 \u2014 \u041D\u043E\u0432\u0430\u044F \u0413\u0432\u0438\u043D\u0435\u044F", aliases: ["Papua New Guinea", "PNG"], disputed: false }, { id: "PA", name: "\u041F\u0430\u043D\u0430\u043C\u0430", aliases: ["Panama", "PAN"], disputed: false }, { id: "PW", name: "\u041F\u0430\u043B\u0430\u0443", aliases: ["Palau", "PLW"], disputed: false }, { id: "PK", name: "\u041F\u0430\u043A\u0438\u0441\u0442\u0430\u043D", aliases: ["Pakistan", "PAK"], disputed: false }, { id: "OM", name: "\u041E\u043C\u0430\u043D", aliases: ["Oman", "OMN"], disputed: false }, { id: "NO", name: "\u041D\u043E\u0440\u0432\u0435\u0433\u0438\u044F", aliases: ["Norway", "NOR"], disputed: false }, { id: "KP", name: "\u041A\u041D\u0414\u0420", aliases: ["North Korea", "Dem. Rep. Korea", "PRK", "\u0421\u0435\u0432\u0435\u0440\u043D\u0430\u044F \u041A\u043E\u0440\u0435\u044F", "North Korea"], disputed: false }, { id: "NG", name: "\u041D\u0438\u0433\u0435\u0440\u0438\u044F", aliases: ["Nigeria", "NGA"], disputed: false }, { id: "NE", name: "\u041D\u0438\u0433\u0435\u0440", aliases: ["Niger", "NER"], disputed: false }, { id: "NI", name: "\u041D\u0438\u043A\u0430\u0440\u0430\u0433\u0443\u0430", aliases: ["Nicaragua", "NIC"], disputed: false }, { id: "NZ", name: "\u041D\u043E\u0432\u0430\u044F \u0417\u0435\u043B\u0430\u043D\u0434\u0438\u044F", aliases: ["New Zealand", "NZL"], disputed: false }, { id: "NU", name: "\u041D\u0438\u0443\u044D", aliases: ["Niue", "NIU"], disputed: false }, { id: "CK", name: "\u041E\u0441\u0442\u0440\u043E\u0432\u0430 \u041A\u0443\u043A\u0430", aliases: ["Cook Is.", "Cook Islands", "COK"], disputed: false }, { id: "NL", name: "\u041D\u0438\u0434\u0435\u0440\u043B\u0430\u043D\u0434\u044B", aliases: ["Netherlands", "NLD"], disputed: false }, { id: "AW", name: "\u0410\u0440\u0443\u0431\u0430", aliases: ["Aruba", "ABW"], disputed: false }, { id: "CW", name: "\u041A\u044E\u0440\u0430\u0441\u0430\u043E", aliases: ["Cura\xE7ao", "CUW"], disputed: false }, { id: "NP", name: "\u041D\u0435\u043F\u0430\u043B", aliases: ["Nepal", "NPL"], disputed: false }, { id: "NR", name: "\u041D\u0430\u0443\u0440\u0443", aliases: ["Nauru", "NRU"], disputed: false }, { id: "NA", name: "\u041D\u0430\u043C\u0438\u0431\u0438\u044F", aliases: ["Namibia", "NAM"], disputed: false }, { id: "MZ", name: "\u041C\u043E\u0437\u0430\u043C\u0431\u0438\u043A", aliases: ["Mozambique", "MOZ"], disputed: false }, { id: "MA", name: "\u041C\u0430\u0440\u043E\u043A\u043A\u043E", aliases: ["Morocco", "MAR"], disputed: false }, { id: "EH", name: "\u0417\u0430\u043F\u0430\u0434\u043D\u0430\u044F \u0421\u0430\u0445\u0430\u0440\u0430", aliases: ["W. Sahara", "Western Sahara", "SAH", "ESH"], disputed: false }, { id: "ME", name: "\u0427\u0435\u0440\u043D\u043E\u0433\u043E\u0440\u0438\u044F", aliases: ["Montenegro", "MNE"], disputed: false }, { id: "MN", name: "\u041C\u043E\u043D\u0433\u043E\u043B\u0438\u044F", aliases: ["Mongolia", "MNG"], disputed: false }, { id: "MD", name: "\u041C\u043E\u043B\u0434\u043E\u0432\u0430", aliases: ["Moldova", "\u041C\u043E\u043B\u0434\u0430\u0432\u0438\u044F", "MDA"], disputed: false }, { id: "MC", name: "\u041C\u043E\u043D\u0430\u043A\u043E", aliases: ["Monaco", "MCO"], disputed: false }, { id: "MX", name: "\u041C\u0435\u043A\u0441\u0438\u043A\u0430", aliases: ["Mexico", "MEX"], disputed: false }, { id: "MU", name: "\u041C\u0430\u0432\u0440\u0438\u043A\u0438\u0439", aliases: ["Mauritius", "MUS"], disputed: false }, { id: "MR", name: "\u041C\u0430\u0432\u0440\u0438\u0442\u0430\u043D\u0438\u044F", aliases: ["Mauritania", "MRT"], disputed: false }, { id: "MT", name: "\u041C\u0430\u043B\u044C\u0442\u0430", aliases: ["Malta", "MLT"], disputed: false }, { id: "ML", name: "\u041C\u0430\u043B\u0438", aliases: ["Mali", "MLI"], disputed: false }, { id: "MV", name: "\u041C\u0430\u043B\u044C\u0434\u0438\u0432\u044B", aliases: ["Maldives", "MDV"], disputed: false }, { id: "MY", name: "\u041C\u0430\u043B\u0430\u0439\u0437\u0438\u044F", aliases: ["Malaysia", "MYS"], disputed: false }, { id: "MW", name: "\u041C\u0430\u043B\u0430\u0432\u0438", aliases: ["Malawi", "MWI"], disputed: false }, { id: "MG", name: "\u041C\u0430\u0434\u0430\u0433\u0430\u0441\u043A\u0430\u0440", aliases: ["Madagascar", "MDG"], disputed: false }, { id: "MK", name: "\u0421\u0435\u0432\u0435\u0440\u043D\u0430\u044F \u041C\u0430\u043A\u0435\u0434\u043E\u043D\u0438\u044F", aliases: ["North Macedonia", "MKD"], disputed: false }, { id: "LU", name: "\u041B\u044E\u043A\u0441\u0435\u043C\u0431\u0443\u0440\u0433", aliases: ["Luxembourg", "LUX"], disputed: false }, { id: "LT", name: "\u041B\u0438\u0442\u0432\u0430", aliases: ["Lithuania", "LTU"], disputed: false }, { id: "LI", name: "\u041B\u0438\u0445\u0442\u0435\u043D\u0448\u0442\u0435\u0439\u043D", aliases: ["Liechtenstein", "LIE"], disputed: false }, { id: "LY", name: "\u041B\u0438\u0432\u0438\u044F", aliases: ["Libya", "LBY"], disputed: false }, { id: "LR", name: "\u041B\u0438\u0431\u0435\u0440\u0438\u044F", aliases: ["Liberia", "LBR"], disputed: false }, { id: "LS", name: "\u041B\u0435\u0441\u043E\u0442\u043E", aliases: ["Lesotho", "LSO"], disputed: false }, { id: "LB", name: "\u041B\u0438\u0432\u0430\u043D", aliases: ["Lebanon", "LBN"], disputed: false }, { id: "LV", name: "\u041B\u0430\u0442\u0432\u0438\u044F", aliases: ["Latvia", "LVA"], disputed: false }, { id: "LA", name: "\u041B\u0430\u043E\u0441", aliases: ["Laos", "Lao PDR", "LAO"], disputed: false }, { id: "KG", name: "\u041A\u0438\u0440\u0433\u0438\u0437\u0438\u044F", aliases: ["Kyrgyzstan", "KGZ"], disputed: false }, { id: "KW", name: "\u041A\u0443\u0432\u0435\u0439\u0442", aliases: ["Kuwait", "KWT"], disputed: false }, { id: "XK", name: "\u041A\u043E\u0441\u043E\u0432\u043E", aliases: ["Kosovo", "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u043E\u0441\u043E\u0432\u043E", "KOS"], disputed: true }, { id: "KI", name: "\u041A\u0438\u0440\u0438\u0431\u0430\u0442\u0438", aliases: ["Kiribati", "KIR"], disputed: false }, { id: "KE", name: "\u041A\u0435\u043D\u0438\u044F", aliases: ["Kenya", "KEN"], disputed: false }, { id: "KZ", name: "\u041A\u0430\u0437\u0430\u0445\u0441\u0442\u0430\u043D", aliases: ["Kazakhstan", "KAZ"], disputed: false }, { id: "JO", name: "\u0418\u043E\u0440\u0434\u0430\u043D\u0438\u044F", aliases: ["Jordan", "JOR"], disputed: false }, { id: "JP", name: "\u042F\u043F\u043E\u043D\u0438\u044F", aliases: ["Japan", "JPN"], disputed: false }, { id: "JM", name: "\u042F\u043C\u0430\u0439\u043A\u0430", aliases: ["Jamaica", "JAM"], disputed: false }, { id: "IT", name: "\u0418\u0442\u0430\u043B\u0438\u044F", aliases: ["Italy", "ITA"], disputed: false }, { id: "IL", name: "\u0418\u0437\u0440\u0430\u0438\u043B\u044C", aliases: ["Israel", "ISR"], disputed: false }, { id: "PS", name: "\u041F\u0430\u043B\u0435\u0441\u0442\u0438\u043D\u0430", aliases: ["Palestine", "PSX", "PSE"], disputed: false }, { id: "IE", name: "\u0418\u0440\u043B\u0430\u043D\u0434\u0438\u044F", aliases: ["Ireland", "IRL"], disputed: false }, { id: "IQ", name: "\u0418\u0440\u0430\u043A", aliases: ["Iraq", "IRQ"], disputed: false }, { id: "IR", name: "\u0418\u0440\u0430\u043D", aliases: ["Iran", "IRN"], disputed: false }, { id: "ID", name: "\u0418\u043D\u0434\u043E\u043D\u0435\u0437\u0438\u044F", aliases: ["Indonesia", "IDN"], disputed: false }, { id: "IN", name: "\u0418\u043D\u0434\u0438\u044F", aliases: ["India", "IND"], disputed: false }, { id: "IS", name: "\u0418\u0441\u043B\u0430\u043D\u0434\u0438\u044F", aliases: ["Iceland", "ISL"], disputed: false }, { id: "HU", name: "\u0412\u0435\u043D\u0433\u0440\u0438\u044F", aliases: ["Hungary", "HUN"], disputed: false }, { id: "HN", name: "\u0413\u043E\u043D\u0434\u0443\u0440\u0430\u0441", aliases: ["Honduras", "HND"], disputed: false }, { id: "HT", name: "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0413\u0430\u0438\u0442\u0438", aliases: ["Haiti", "HTI"], disputed: false }, { id: "GY", name: "\u0413\u0430\u0439\u0430\u043D\u0430", aliases: ["Guyana", "GUY"], disputed: false }, { id: "GW", name: "\u0413\u0432\u0438\u043D\u0435\u044F-\u0411\u0438\u0441\u0430\u0443", aliases: ["Guinea-Bissau", "GNB"], disputed: false }, { id: "GN", name: "\u0413\u0432\u0438\u043D\u0435\u044F", aliases: ["Guinea", "GIN"], disputed: false }, { id: "GT", name: "\u0413\u0432\u0430\u0442\u0435\u043C\u0430\u043B\u0430", aliases: ["Guatemala", "GTM"], disputed: false }, { id: "GD", name: "\u0413\u0440\u0435\u043D\u0430\u0434\u0430", aliases: ["Grenada", "GRD"], disputed: false }, { id: "GR", name: "\u0413\u0440\u0435\u0446\u0438\u044F", aliases: ["Greece", "GRC"], disputed: false }, { id: "GH", name: "\u0413\u0430\u043D\u0430", aliases: ["Ghana", "GHA"], disputed: false }, { id: "DE", name: "\u0413\u0435\u0440\u043C\u0430\u043D\u0438\u044F", aliases: ["Germany", "DEU"], disputed: false }, { id: "GE", name: "\u0413\u0440\u0443\u0437\u0438\u044F", aliases: ["Georgia", "GEO"], disputed: false }, { id: "GM", name: "\u0413\u0430\u043C\u0431\u0438\u044F", aliases: ["Gambia", "The Gambia", "GMB"], disputed: false }, { id: "GA", name: "\u0413\u0430\u0431\u043E\u043D", aliases: ["Gabon", "GAB"], disputed: false }, { id: "FR", name: "\u0424\u0440\u0430\u043D\u0446\u0438\u044F", aliases: ["France", "FRA"], disputed: false }, { id: "PM", name: "\u0421\u0435\u043D-\u041F\u044C\u0435\u0440 \u0438 \u041C\u0438\u043A\u0435\u043B\u043E\u043D", aliases: ["St. Pierre and Miquelon", "Saint Pierre and Miquelon", "SPM"], disputed: false }, { id: "WF", name: "\u0423\u043E\u043B\u043B\u0438\u0441 \u0438 \u0424\u0443\u0442\u0443\u043D\u0430", aliases: ["Wallis and Futuna Is.", "Wallis and Futuna Islands", "Wallis and Futuna", "WLF"], disputed: false }, { id: "MF", name: "\u0421\u0435\u043D-\u041C\u0430\u0440\u0442\u0435\u043D", aliases: ["St-Martin", "Saint-Martin", "Saint Martin", "MAF"], disputed: false }, { id: "BL", name: "\u0421\u0435\u043D-\u0411\u0430\u0440\u0442\u0435\u043B\u0435\u043C\u0438", aliases: ["St-Barth\xE9lemy", "Saint-Barth\xE9lemy", "Saint Barth\xE9lemy", "BLM"], disputed: false }, { id: "PF", name: "\u0424\u0440\u0430\u043D\u0446\u0443\u0437\u0441\u043A\u0430\u044F \u041F\u043E\u043B\u0438\u043D\u0435\u0437\u0438\u044F", aliases: ["Fr. Polynesia", "French Polynesia", "PYF"], disputed: false }, { id: "NC", name: "\u041D\u043E\u0432\u0430\u044F \u041A\u0430\u043B\u0435\u0434\u043E\u043D\u0438\u044F", aliases: ["New Caledonia", "NCL"], disputed: false }, { id: "TF", name: "\u0424\u0440\u0430\u043D\u0446\u0443\u0437\u0441\u043A\u0438\u0435 \u042E\u0436\u043D\u044B\u0435 \u0438 \u0410\u043D\u0442\u0430\u0440\u043A\u0442\u0438\u0447\u0435\u0441\u043A\u0438\u0435 \u0442\u0435\u0440\u0440\u0438\u0442\u043E\u0440\u0438\u0438", aliases: ["Fr. S. Antarctic Lands", "French Southern and Antarctic Lands", "ATF"], disputed: false }, { id: "AX", name: "\u0410\u043B\u0430\u043D\u0434\u0441\u043A\u0438\u0435 \u043E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["\xC5land", "\xC5land Islands", "ALD", "ALA"], disputed: false }, { id: "FI", name: "\u0424\u0438\u043D\u043B\u044F\u043D\u0434\u0438\u044F", aliases: ["Finland", "FIN"], disputed: false }, { id: "FJ", name: "\u0424\u0438\u0434\u0436\u0438", aliases: ["Fiji", "FJI"], disputed: false }, { id: "ET", name: "\u042D\u0444\u0438\u043E\u043F\u0438\u044F", aliases: ["Ethiopia", "ETH"], disputed: false }, { id: "EE", name: "\u042D\u0441\u0442\u043E\u043D\u0438\u044F", aliases: ["Estonia", "EST"], disputed: false }, { id: "ER", name: "\u042D\u0440\u0438\u0442\u0440\u0435\u044F", aliases: ["Eritrea", "ERI"], disputed: false }, { id: "GQ", name: "\u042D\u043A\u0432\u0430\u0442\u043E\u0440\u0438\u0430\u043B\u044C\u043D\u0430\u044F \u0413\u0432\u0438\u043D\u0435\u044F", aliases: ["Eq. Guinea", "Equatorial Guinea", "GNQ"], disputed: false }, { id: "SV", name: "\u0421\u0430\u043B\u044C\u0432\u0430\u0434\u043E\u0440", aliases: ["El Salvador", "SLV"], disputed: false }, { id: "EG", name: "\u0415\u0433\u0438\u043F\u0435\u0442", aliases: ["Egypt", "EGY"], disputed: false }, { id: "EC", name: "\u042D\u043A\u0432\u0430\u0434\u043E\u0440", aliases: ["Ecuador", "ECU"], disputed: false }, { id: "DO", name: "\u0414\u043E\u043C\u0438\u043D\u0438\u043A\u0430\u043D\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430", aliases: ["Dominican Rep.", "Dominican Republic", "DOM"], disputed: false }, { id: "DM", name: "\u0414\u043E\u043C\u0438\u043D\u0438\u043A\u0430", aliases: ["Dominica", "DMA"], disputed: false }, { id: "DJ", name: "\u0414\u0436\u0438\u0431\u0443\u0442\u0438", aliases: ["Djibouti", "DJI"], disputed: false }, { id: "GL", name: "\u0413\u0440\u0435\u043D\u043B\u0430\u043D\u0434\u0438\u044F", aliases: ["Greenland", "GRL"], disputed: false }, { id: "FO", name: "\u0424\u0430\u0440\u0435\u0440\u0441\u043A\u0438\u0435 \u043E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["Faeroe Is.", "Faeroe Islands", "Faroe Islands", "FRO"], disputed: false }, { id: "DK", name: "\u0414\u0430\u043D\u0438\u044F", aliases: ["Denmark", "DNK"], disputed: false }, { id: "CZ", name: "\u0427\u0435\u0445\u0438\u044F", aliases: ["Czechia", "Czech Republic", "CZE", "Czech Republic"], disputed: false }, { id: "CYN", name: "\u0422\u0443\u0440\u0435\u0446\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u0421\u0435\u0432\u0435\u0440\u043D\u043E\u0433\u043E \u041A\u0438\u043F\u0440\u0430", aliases: ["N. Cyprus", "Northern Cyprus", "Turkish Republic of Northern Cyprus", "CYN"], disputed: true }, { id: "CY", name: "\u041A\u0438\u043F\u0440", aliases: ["Cyprus", "CYP"], disputed: false }, { id: "CU", name: "\u041A\u0443\u0431\u0430", aliases: ["Cuba", "CUB"], disputed: false }, { id: "HR", name: "\u0425\u043E\u0440\u0432\u0430\u0442\u0438\u044F", aliases: ["Croatia", "HRV"], disputed: false }, { id: "CI", name: "\u041A\u043E\u0442-\u0434\u2019\u0418\u0432\u0443\u0430\u0440", aliases: ["C\xF4te d'Ivoire", "Ivory Coast", "CIV"], disputed: false }, { id: "CR", name: "\u041A\u043E\u0441\u0442\u0430-\u0420\u0438\u043A\u0430", aliases: ["Costa Rica", "CRI"], disputed: false }, { id: "CD", name: "\u0414\u0435\u043C\u043E\u043A\u0440\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u043E\u043D\u0433\u043E", aliases: ["Dem. Rep. Congo", "Democratic Republic of the Congo", "COD", "\u0414\u0420 \u041A\u043E\u043D\u0433\u043E", "\u0414\u0435\u043C\u043E\u043A\u0440\u0430\u0442\u0438\u0447\u0435\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u043E\u043D\u0433\u043E"], disputed: false }, { id: "CG", name: "\u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430 \u041A\u043E\u043D\u0433\u043E", aliases: ["Congo", "Republic of the Congo", "COG"], disputed: false }, { id: "KM", name: "\u041A\u043E\u043C\u043E\u0440\u044B", aliases: ["Comoros", "COM"], disputed: false }, { id: "CO", name: "\u041A\u043E\u043B\u0443\u043C\u0431\u0438\u044F", aliases: ["Colombia", "COL"], disputed: false }, { id: "CN", name: "\u041A\u0438\u0442\u0430\u0439\u0441\u043A\u0430\u044F \u041D\u0430\u0440\u043E\u0434\u043D\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430", aliases: ["China", "People's Republic of China", "CHN"], disputed: false }, { id: "MO", name: "\u041C\u0430\u043A\u0430\u043E", aliases: ["Macao", "Macau", "MAC"], disputed: false }, { id: "HK", name: "\u0413\u043E\u043D\u043A\u043E\u043D\u0433", aliases: ["Hong Kong", "HKG"], disputed: false }, { id: "CL", name: "\u0427\u0438\u043B\u0438", aliases: ["Chile", "CHL"], disputed: false }, { id: "TD", name: "\u0427\u0430\u0434", aliases: ["Chad", "TCD"], disputed: false }, { id: "CF", name: "\u0426\u0435\u043D\u0442\u0440\u0430\u043B\u044C\u043D\u043E\u0430\u0444\u0440\u0438\u043A\u0430\u043D\u0441\u043A\u0430\u044F \u0420\u0435\u0441\u043F\u0443\u0431\u043B\u0438\u043A\u0430", aliases: ["Central African Rep.", "Central African Republic", "CAF"], disputed: false }, { id: "CV", name: "\u041A\u0430\u0431\u043E-\u0412\u0435\u0440\u0434\u0435", aliases: ["Cabo Verde", "Republic of Cabo Verde", "Cape Verde", "CPV"], disputed: false }, { id: "CA", name: "\u041A\u0430\u043D\u0430\u0434\u0430", aliases: ["Canada", "CAN"], disputed: false }, { id: "CM", name: "\u041A\u0430\u043C\u0435\u0440\u0443\u043D", aliases: ["Cameroon", "CMR"], disputed: false }, { id: "KH", name: "\u041A\u0430\u043C\u0431\u043E\u0434\u0436\u0430", aliases: ["Cambodia", "KHM"], disputed: false }, { id: "MM", name: "\u041C\u044C\u044F\u043D\u043C\u0430", aliases: ["Myanmar", "MMR"], disputed: false }, { id: "BI", name: "\u0411\u0443\u0440\u0443\u043D\u0434\u0438", aliases: ["Burundi", "BDI"], disputed: false }, { id: "BF", name: "\u0411\u0443\u0440\u043A\u0438\u043D\u0430-\u0424\u0430\u0441\u043E", aliases: ["Burkina Faso", "BFA"], disputed: false }, { id: "BG", name: "\u0411\u043E\u043B\u0433\u0430\u0440\u0438\u044F", aliases: ["Bulgaria", "BGR"], disputed: false }, { id: "BN", name: "\u0411\u0440\u0443\u043D\u0435\u0439", aliases: ["Brunei", "Brunei Darussalam", "BRN"], disputed: false }, { id: "BR", name: "\u0411\u0440\u0430\u0437\u0438\u043B\u0438\u044F", aliases: ["Brazil", "BRA"], disputed: false }, { id: "BW", name: "\u0411\u043E\u0442\u0441\u0432\u0430\u043D\u0430", aliases: ["Botswana", "BWA"], disputed: false }, { id: "BA", name: "\u0411\u043E\u0441\u043D\u0438\u044F \u0438 \u0413\u0435\u0440\u0446\u0435\u0433\u043E\u0432\u0438\u043D\u0430", aliases: ["Bosnia and Herz.", "Bosnia and Herzegovina", "BIH"], disputed: false }, { id: "BO", name: "\u0411\u043E\u043B\u0438\u0432\u0438\u044F", aliases: ["Bolivia", "BOL"], disputed: false }, { id: "BT", name: "\u0411\u0443\u0442\u0430\u043D", aliases: ["Bhutan", "BTN"], disputed: false }, { id: "BJ", name: "\u0411\u0435\u043D\u0438\u043D", aliases: ["Benin", "BEN"], disputed: false }, { id: "BZ", name: "\u0411\u0435\u043B\u0438\u0437", aliases: ["Belize", "BLZ"], disputed: false }, { id: "BE", name: "\u0411\u0435\u043B\u044C\u0433\u0438\u044F", aliases: ["Belgium", "BEL"], disputed: false }, { id: "BY", name: "\u0411\u0435\u043B\u0430\u0440\u0443\u0441\u044C", aliases: ["Belarus", "\u0411\u0435\u043B\u043E\u0440\u0443\u0441\u0441\u0438\u044F", "BLR"], disputed: false }, { id: "BB", name: "\u0411\u0430\u0440\u0431\u0430\u0434\u043E\u0441", aliases: ["Barbados", "BRB"], disputed: false }, { id: "BD", name: "\u0411\u0430\u043D\u0433\u043B\u0430\u0434\u0435\u0448", aliases: ["Bangladesh", "BGD"], disputed: false }, { id: "BH", name: "\u0411\u0430\u0445\u0440\u0435\u0439\u043D", aliases: ["Bahrain", "BHR"], disputed: false }, { id: "BS", name: "\u0411\u0430\u0433\u0430\u043C\u0441\u043A\u0438\u0435 \u041E\u0441\u0442\u0440\u043E\u0432\u0430", aliases: ["Bahamas", "The Bahamas", "BHS"], disputed: false }, { id: "AZ", name: "\u0410\u0437\u0435\u0440\u0431\u0430\u0439\u0434\u0436\u0430\u043D", aliases: ["Azerbaijan", "AZE"], disputed: false }, { id: "AT", name: "\u0410\u0432\u0441\u0442\u0440\u0438\u044F", aliases: ["Austria", "AUT"], disputed: false }, { id: "AU", name: "\u0410\u0432\u0441\u0442\u0440\u0430\u043B\u0438\u044F", aliases: ["Australia", "AUS"], disputed: false }, { id: "IOA", name: "\u0410\u0432\u0441\u0442\u0440\u0430\u043B\u0438\u0439\u0441\u043A\u0438\u0435 \u0442\u0435\u0440\u0440\u0438\u0442\u043E\u0440\u0438\u0438 \u0432 \u0418\u043D\u0434\u0438\u0439\u0441\u043A\u043E\u043C \u043E\u043A\u0435\u0430\u043D\u0435", aliases: ["Indian Ocean Ter.", "Indian Ocean Territories", "Australian Indian Ocean Territories", "IOA"], disputed: false }, { id: "HM", name: "\u041E\u0441\u0442\u0440\u043E\u0432 \u0425\u0435\u0440\u0434 \u0438 \u043E\u0441\u0442\u0440\u043E\u0432\u0430 \u041C\u0430\u043A\u0434\u043E\u043D\u0430\u043B\u044C\u0434", aliases: ["Heard I. and McDonald Is.", "Heard I. and McDonald Islands", "Heard Island and McDonald Islands", "HMD"], disputed: false }, { id: "NF", name: "\u041D\u043E\u0440\u0444\u043E\u043B\u043A", aliases: ["Norfolk Island", "NFK"], disputed: false }, { id: "ATC", name: "\u041E\u0441\u0442\u0440\u043E\u0432\u0430 \u0410\u0448\u043C\u043E\u0440 \u0438 \u041A\u0430\u0440\u0442\u044C\u0435", aliases: ["Ashmore and Cartier Is.", "Ashmore and Cartier Islands", "ATC"], disputed: false }, { id: "AM", name: "\u0410\u0440\u043C\u0435\u043D\u0438\u044F", aliases: ["Armenia", "ARM"], disputed: false }, { id: "AR", name: "\u0410\u0440\u0433\u0435\u043D\u0442\u0438\u043D\u0430", aliases: ["Argentina", "ARG"], disputed: false }, { id: "AG", name: "\u0410\u043D\u0442\u0438\u0433\u0443\u0430 \u0438 \u0411\u0430\u0440\u0431\u0443\u0434\u0430", aliases: ["Antigua and Barb.", "Antigua and Barbuda", "ATG"], disputed: false }, { id: "AO", name: "\u0410\u043D\u0433\u043E\u043B\u0430", aliases: ["Angola", "AGO"], disputed: false }, { id: "AD", name: "\u0410\u043D\u0434\u043E\u0440\u0440\u0430", aliases: ["Andorra", "AND"], disputed: false }, { id: "DZ", name: "\u0410\u043B\u0436\u0438\u0440", aliases: ["Algeria", "DZA"], disputed: false }, { id: "AL", name: "\u0410\u043B\u0431\u0430\u043D\u0438\u044F", aliases: ["Albania", "ALB"], disputed: false }, { id: "AF", name: "\u0410\u0444\u0433\u0430\u043D\u0438\u0441\u0442\u0430\u043D", aliases: ["Afghanistan", "AFG"], disputed: false }, { id: "KAS", name: "\u0421\u0438\u0430\u0447\u0435\u043D", aliases: ["Siachen Glacier", "KAS"], disputed: true }, { id: "SX", name: "\u0421\u0438\u043D\u0442-\u041C\u0430\u0440\u0442\u0435\u043D", aliases: ["Sint Maarten", "SXM"], disputed: false }, { id: "TV", name: "\u0422\u0443\u0432\u0430\u043B\u0443", aliases: ["Tuvalu", "TUV"], disputed: false }] };
@@ -527,6 +301,152 @@ var isNormalizedStackedChart = (kind) => kind === "marimekko" || kind === "norma
 var chartUsesAggregation = (kind) => !isMapChart(kind) && !isScatterChart(kind) && !isDistributionChart(kind);
 var isPieChart = (kind) => kind === "pie" || kind === "donut";
 var isCompositionChart = (kind) => isPieChart(kind) || kind === "waffle";
+
+// src/core/timeFrequency.ts
+var LABELS = {
+  daily: "\u0414\u043D\u0435\u0432\u043D\u044B\u0435",
+  weekly: "\u041D\u0435\u0434\u0435\u043B\u044C\u043D\u044B\u0435",
+  monthly: "\u041C\u0435\u0441\u044F\u0447\u043D\u044B\u0435",
+  quarterly: "\u041A\u0432\u0430\u0440\u0442\u0430\u043B\u044C\u043D\u044B\u0435",
+  semiannual: "\u041F\u043E\u043B\u0443\u0433\u043E\u0434\u043E\u0432\u044B\u0435",
+  annual: "\u0413\u043E\u0434\u043E\u0432\u044B\u0435",
+  irregular: "\u041D\u0435\u0440\u0435\u0433\u0443\u043B\u044F\u0440\u043D\u044B\u0435"
+};
+function notationFrequency(value) {
+  if (typeof value !== "string") return null;
+  const text4 = value.trim();
+  if (/^(?:YR)?\d{4}$/i.test(text4)) return "annual";
+  if (/^(?:\d{4}[- ]?Q[1-4]|Q[1-4][ -]?\d{4})$/i.test(text4)) return "quarterly";
+  if (/^\d{4}[- ]?(?:S|H)[12]$/i.test(text4)) return "semiannual";
+  if (/^(?:\d{4}[- ]?M(?:0?[1-9]|1[0-2])|\d{4}-(?:0[1-9]|1[0-2]))$/i.test(text4)) return "monthly";
+  if (/^\d{4}-?W\d{2}$/i.test(text4)) return "weekly";
+  if (/^\d{4}[/]\d{2,4}$/.test(text4)) return "annual";
+  return null;
+}
+var isEndOfMonth = (date) => date.getDate() === new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+var monthDistance = (a, b) => (b.getFullYear() - a.getFullYear()) * 12 + b.getMonth() - a.getMonth();
+function isoWeekParts(value) {
+  const timestamp = Date.UTC(value.getFullYear(), value.getMonth(), value.getDate());
+  const date = new Date(timestamp);
+  const isoDay = (date.getUTCDay() + 6) % 7;
+  date.setUTCDate(date.getUTCDate() + 3 - isoDay);
+  const year = date.getUTCFullYear();
+  const januaryFourth = new Date(Date.UTC(year, 0, 4));
+  const firstThursday = new Date(januaryFourth);
+  firstThursday.setUTCDate(januaryFourth.getUTCDate() + 3 - (januaryFourth.getUTCDay() + 6) % 7);
+  return { year, week: 1 + Math.round((date.getTime() - firstThursday.getTime()) / 6048e5) };
+}
+function dateFromIsoWeek(year, week) {
+  if (!Number.isInteger(year) || !Number.isInteger(week) || week < 1 || week > 53) return null;
+  const januaryFourth = new Date(year, 0, 4);
+  const monday = new Date(year, 0, 4 - (januaryFourth.getDay() + 6) % 7 + (week - 1) * 7);
+  const actual = isoWeekParts(monday);
+  return actual.year === year && actual.week === week ? monday : null;
+}
+function intervalFrequency(dates) {
+  const sorted = [...new Map(dates.map((date) => [date.getTime(), date])).values()].sort((a, b) => a.getTime() - b.getTime());
+  if (sorted.length < 2) return { frequency: "irregular", confidence: 40 };
+  const pairs = sorted.slice(1).map((date, index) => ({ a: sorted[index], b: date }));
+  const monthSteps = pairs.map(({ a, b }) => ({
+    months: monthDistance(a, b),
+    aligned: a.getDate() === b.getDate() || isEndOfMonth(a) && isEndOfMonth(b)
+  }));
+  const aligned = monthSteps.filter((step) => step.aligned && step.months > 0);
+  if (aligned.length / pairs.length >= 0.7) {
+    const steps = aligned.map((step) => step.months);
+    const candidates = [["annual", 12], ["semiannual", 6], ["quarterly", 3], ["monthly", 1]];
+    for (const [frequency, base] of candidates) {
+      const matches = steps.filter((step) => step % base === 0 && step <= base * 3).length;
+      if (matches / pairs.length >= 0.7 && !steps.some((step) => step < base)) return { frequency, confidence: Math.round(matches / pairs.length * 100) };
+    }
+  }
+  const daySteps = pairs.map(({ a, b }) => (b.getTime() - a.getTime()) / 864e5);
+  const weekly = daySteps.filter((days2) => days2 >= 5 && days2 <= 10 || days2 % 7 === 0 && days2 <= 21).length;
+  if (weekly / pairs.length >= 0.7) return { frequency: "weekly", confidence: Math.round(weekly / pairs.length * 100) };
+  const daily = daySteps.filter((days2) => days2 >= 1 && days2 <= 4).length;
+  if (daily / pairs.length >= 0.7) return { frequency: "daily", confidence: Math.round(daily / pairs.length * 100) };
+  return { frequency: "irregular", confidence: 60 };
+}
+function inferTimeProfile(rawValues, values) {
+  const notation = rawValues.map(notationFrequency).filter((value) => value != null);
+  if (notation.length) {
+    const counts = notation.reduce((result2, value) => ({ ...result2, [value]: (result2[value] ?? 0) + 1 }), {});
+    const frequency = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
+    const confidence = Math.round(counts[frequency] / notation.length * 100);
+    if (confidence >= 70) return { frequency, label: LABELS[frequency], confidence, source: "notation" };
+  }
+  const dates = values.filter((value) => value instanceof Date && !Number.isNaN(value.getTime()));
+  if (dates.length < 2) return null;
+  const result = intervalFrequency(dates);
+  return { ...result, label: LABELS[result.frequency], source: "intervals" };
+}
+var ruMonths = ["\u044F\u043D\u0432.", "\u0444\u0435\u0432\u0440.", "\u043C\u0430\u0440.", "\u0430\u043F\u0440.", "\u043C\u0430\u0439", "\u0438\u044E\u043D.", "\u0438\u044E\u043B.", "\u0430\u0432\u0433.", "\u0441\u0435\u043D\u0442.", "\u043E\u043A\u0442.", "\u043D\u043E\u044F\u0431.", "\u0434\u0435\u043A."];
+var enMonths = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+var dateFormats = {
+  longMonth: new Intl.DateTimeFormat("ru-RU", { month: "long" }),
+  dayMonth: new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit" }),
+  fullDate: new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "2-digit", year: "numeric" }),
+  longMonthYear: new Intl.DateTimeFormat("ru-RU", { month: "long", year: "numeric" }),
+  shortMonthShortYear: new Intl.DateTimeFormat("ru-RU", { month: "short", year: "2-digit" }),
+  shortMonthYear: new Intl.DateTimeFormat("ru-RU", { month: "short", year: "numeric" }),
+  dayShortMonthYear: new Intl.DateTimeFormat("ru-RU", { day: "2-digit", month: "short", year: "numeric" })
+};
+function formatTimeValue(value, profile, format = "auto", index = 0) {
+  if (!(value instanceof Date) || Number.isNaN(value.getTime())) return String(value ?? "");
+  const year = value.getFullYear();
+  const shortYear = `'${String(year).slice(-2)}`;
+  const month = value.getMonth() + 1;
+  const day = value.getDate();
+  const quarter = Math.floor(value.getMonth() / 3) + 1;
+  const half = value.getMonth() < 6 ? 1 : 2;
+  const isoWeek = isoWeekParts(value);
+  if (format === "year-full") return String(year);
+  if (format === "year-short") return shortYear;
+  if (format === "year-first-full") return index === 0 ? String(year) : shortYear;
+  if (format === "half-only") return `H${half}`;
+  if (format === "half-only-ru") return `\u041F${half}`;
+  if (format === "half-year-en") return `H${half} ${year}`;
+  if (format === "year-half-en") return `${year} H${half}`;
+  if (format === "half-year-ru") return `\u041F${half} ${year}`;
+  if (format === "year-half-ru") return `${year} \xB7 \u041F${half}`;
+  if (format === "quarter-only") return `Q${quarter}`;
+  if (format === "quarter-only-ru") return `\u041A${quarter}`;
+  if (format === "quarter-year-en") return `Q${quarter} ${year}`;
+  if (format === "year-quarter-en") return `${year} Q${quarter}`;
+  if (format === "month-only-ru") return ruMonths[value.getMonth()];
+  if (format === "month-full-ru") return dateFormats.longMonth.format(value);
+  if (format === "month-number") return String(month).padStart(2, "0");
+  if (format === "month-number-year") return `${String(month).padStart(2, "0")}.${year}`;
+  if (format === "month-only-en") return enMonths[value.getMonth()];
+  if (format === "month-en-year") return `${enMonths[value.getMonth()]} ${year}`;
+  if (format === "year-month-en") return `${year} ${enMonths[value.getMonth()]}`;
+  if (format === "year-month-ru") return `${year} ${ruMonths[value.getMonth()]}`;
+  if (format === "iso") return `${year}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+  if (format === "day-month") return dateFormats.dayMonth.format(value);
+  if (format === "day-month-year") return dateFormats.fullDate.format(value);
+  if (format === "date-dmy-slash") return `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
+  if (format === "date-mdy-slash") return `${String(month).padStart(2, "0")}/${String(day).padStart(2, "0")}/${year}`;
+  if (format === "date-dmy-en") return `${String(day).padStart(2, "0")} ${enMonths[value.getMonth()]} ${year}`;
+  if (format === "date-dmy-ru") return `${String(day).padStart(2, "0")} ${ruMonths[value.getMonth()]} ${year}`;
+  if (format === "date-mdy-en") return `${enMonths[value.getMonth()]} ${String(day).padStart(2, "0")}, ${year}`;
+  if (format === "quarter-year") return `\u041A${Math.floor(value.getMonth() / 3) + 1} ${year}`;
+  if (format === "year-quarter") return `${year} \xB7 \u041A${Math.floor(value.getMonth() / 3) + 1}`;
+  if (format === "year-month") return `${year}-${String(value.getMonth() + 1).padStart(2, "0")}`;
+  if (format === "month-year") return dateFormats.longMonthYear.format(value);
+  if (format === "month-short-year") return dateFormats.shortMonthShortYear.format(value);
+  if (format === "week-only") return `W${String(isoWeek.week).padStart(2, "0")}`;
+  if (format === "week-only-ru") return `\u041D\u0435\u0434. ${isoWeek.week}`;
+  if (format === "week-year") return `\u041D\u0435\u0434. ${isoWeek.week} \xB7 ${isoWeek.year}`;
+  if (format === "week-year-en") return `W${String(isoWeek.week).padStart(2, "0")} ${isoWeek.year}`;
+  if (format === "year-week-en") return `${isoWeek.year}-W${String(isoWeek.week).padStart(2, "0")}`;
+  if (format === "year-week-ru") return `${isoWeek.year} \xB7 \u043D\u0435\u0434. ${isoWeek.week}`;
+  if (profile?.frequency === "annual") return String(year);
+  if (profile?.frequency === "semiannual") return `${year} \xB7 \u041F${value.getMonth() < 6 ? 1 : 2}`;
+  if (profile?.frequency === "quarterly") return `${year} \xB7 \u041A${Math.floor(value.getMonth() / 3) + 1}`;
+  if (profile?.frequency === "monthly") return dateFormats.shortMonthYear.format(value);
+  if (profile?.frequency === "weekly") return dateFormats.dayShortMonthYear.format(value);
+  return dateFormats.fullDate.format(value);
+}
 
 // src/core/dataSelection.ts
 function tableForSelection(table, selection) {
@@ -2406,12 +2326,12 @@ function createColorEncoding(table, config, target = "map", domain) {
   const pattern = !line && !scatter && encoding?.missingPattern === "diagonal" ? "diagonal" : void 0;
   const binPalette = intervalPalette(palette, thresholds.length + 1);
   const showMissingInLegend = target !== "map" || encoding?.showMissingInLegend !== false;
-  let missing2 = false, conflict = false;
+  let missing2 = false, conflict2 = false;
   let dataMin = Infinity, dataMax = -Infinity;
   const used = /* @__PURE__ */ new Set();
   const missingResult = (ambiguous = false, track = true) => {
     if (track) {
-      if (ambiguous) conflict = true;
+      if (ambiguous) conflict2 = true;
       else missing2 = true;
     }
     return { color: missingColor, label: ambiguous ? "\u041D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u0439" : missingLabel, pattern, missing: !ambiguous, conflict: ambiguous };
@@ -2518,7 +2438,7 @@ function createColorEncoding(table, config, target = "map", domain) {
         return { id: "color-scale", kind: "color-scale", visible: config.showLegend, position: config.legendPosition ?? "top", coordinateSpace: "content", minimum, maximum, colors: bins.map((bin) => bin.color), segments: smooth ? void 0 : segments, stops, ticks, intervalLabels, style: config.legendText, ...missing2 && showMissingInLegend ? { missing: { label: missingLabel, color: missingColor, pattern: line ? void 0 : pattern } } : {} };
       }
       const items = encoding?.mode === "categories" ? categories.filter((entry) => used.has(entry.value)).map((entry) => ({ id: `color:${entry.value}`, label: entry.label?.trim() || entry.value, color: entry.color })) : bins;
-      const extra = [...missing2 && showMissingInLegend ? [{ id: "color:missing", label: missingLabel, color: missingColor, pattern }] : [], ...conflict ? [{ id: "color:conflict", label: "\u041D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u0439", color: missingColor, pattern }] : []];
+      const extra = [...missing2 && showMissingInLegend ? [{ id: "color:missing", label: missingLabel, color: missingColor, pattern }] : [], ...conflict2 ? [{ id: "color:conflict", label: "\u041D\u0435\u0441\u043A\u043E\u043B\u044C\u043A\u043E \u043A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u0439", color: missingColor, pattern }] : []];
       return { id: "legend", kind: "categorical-legend", visible: config.showLegend && encoding?.mode !== "single", position: config.legendPosition ?? "top", coordinateSpace: "content", items: [...items, ...extra].map((item) => ({ ...item, visible: true, target: { kind: "group", seriesIds: [] } })) };
     }
   };
@@ -5185,14 +5105,14 @@ function zeroLineGutters(...axes) {
   }
   return { left, right };
 }
-function renderExtendedZeroLine(config, domain, gutters, stroke = { color: config.zeroLineColor ?? "#8a8791", width: config.zeroLineWidth ?? 1, type: config.zeroLineType ?? "solid" }, z6 = 26) {
+function renderExtendedZeroLine(config, domain, gutters, stroke = { color: config.zeroLineColor ?? "#8a8791", width: config.zeroLineWidth ?? 1, type: config.zeroLineType ?? "solid" }, z8 = 26) {
   if (!config.showZeroLine || config.yAxisScaleType === "log" || domain.min > 0 || domain.max < 0 || !(gutters.left || gutters.right)) return void 0;
   return {
     id: "__zero-line",
     name: "__zero-line",
     type: "custom",
     coordinateSystem: "cartesian2d",
-    z: z6,
+    z: z8,
     silent: true,
     animation: false,
     clip: false,
@@ -5624,7 +5544,7 @@ ${note}` : ""}` : directText, verticalAlign: "middle", ...textStyle3(directStyle
     const endLabel = showDirect && !area2 && !directLeft && firstIndex === 0 && lastIndex === item.points.findLastIndex((point2) => point2.value != null) && config.kind !== "bump" ? directLabel : void 0;
     const endLabelState = { endLabel: endLabel ?? { show: false } };
     const defaultZ = 30 + (scene.plot.series.length - seriesIndex) * 10;
-    const z6 = item.reference ? 900 : area2 ? 30 + seriesIndex / scene.plot.series.length : item.presentation?.emphasis === "accent" ? 1e3 + (item.presentation.layerPriority ?? seriesIndex) : defaultZ + (item.presentation?.layerPriority ?? 0);
+    const z8 = item.reference ? 900 : area2 ? 30 + seriesIndex / scene.plot.series.length : item.presentation?.emphasis === "accent" ? 1e3 + (item.presentation.layerPriority ?? seriesIndex) : defaultZ + (item.presentation?.layerPriority ?? 0);
     return {
       id: item.id,
       name: item.name,
@@ -5633,7 +5553,7 @@ ${note}` : ""}` : directText, verticalAlign: "middle", ...textStyle3(directStyle
       triggerEvent: true,
       silent: false,
       clip: true,
-      z: z6,
+      z: z8,
       preserveLayerOrder: area2,
       ...interpolationOption(item.interpolation, scene.plot.valueAxisInverse),
       showSymbol: true,
@@ -5845,8 +5765,8 @@ function renderDualAxisScene(scene) {
     const name = String(series2.name ?? "");
     const content = !name.startsWith("__") || series2.segmentOf != null || name.startsWith("__native-bar:");
     const fillZ = kind === "area" && series2.preserveLayerOrder ? series2.z : 10;
-    const z6 = series2.interactionLayer === "hit" ? line ? 100 : 90 : content ? line ? 60 : fillZ : series2.z;
-    return { ...series2, z: z6, yAxisIndex: index, xAxisIndex: 0, ...series2.stack ? { stack: `dual-axis:${index}` } : {}, ...series2.id == null ? { id: `dual-axis:${index}:${name}` } : {} };
+    const z8 = series2.interactionLayer === "hit" ? line ? 100 : 90 : content ? line ? 60 : fillZ : series2.z;
+    return { ...series2, z: z8, yAxisIndex: index, xAxisIndex: 0, ...series2.stack ? { stack: `dual-axis:${index}` } : {}, ...series2.id == null ? { id: `dual-axis:${index}:${name}` } : {} };
   }));
   const category = scene.plot.layers[xIndex].plot.categories;
   return {
@@ -5883,8 +5803,8 @@ function canvasTextStyle(config, target, scope = "item") {
   return {
     style: { ...inherited, ...config.canvasTextOverrides?.[key2]?.style },
     update: (style2) => {
-      const changes = Object.fromEntries(Object.keys(style2).filter((field2) => style2[field2] !== inherited[field2]).map((field2) => [field2, style2[field2]]));
-      return { ...config, canvasTextOverrides: { ...config.canvasTextOverrides, [key2]: { ...config.canvasTextOverrides?.[key2], style: changes } } };
+      const changes2 = Object.fromEntries(Object.keys(style2).filter((field2) => style2[field2] !== inherited[field2]).map((field2) => [field2, style2[field2]]));
+      return { ...config, canvasTextOverrides: { ...config.canvasTextOverrides, [key2]: { ...config.canvasTextOverrides?.[key2], style: changes2 } } };
     }
   };
 }
@@ -5907,12 +5827,12 @@ function canvasTextGroupStyle(config, target, scope) {
         return { style: style3, update: (next) => ({ ...config, seriesStyles: { ...config.seriesStyles, [name]: { ...config.seriesStyles[name], directLabelText: next } } }) };
       }
       return { style: inherited, update: (next) => {
-        const changes = Object.fromEntries(Object.entries(next).filter(([key3, value]) => value !== inherited[key3]));
+        const changes2 = Object.fromEntries(Object.entries(next).filter(([key3, value]) => value !== inherited[key3]));
         const seriesStyles = { ...config.seriesStyles };
         for (const name2 of target.legend?.directSeries ?? []) {
           const series = seriesStyles[name2];
-          if (series?.directLabelText || changes.color != null) {
-            seriesStyles[name2] = { ...series, directLabelText: { ...series?.directLabelText ?? inherited, ...changes } };
+          if (series?.directLabelText || changes2.color != null) {
+            seriesStyles[name2] = { ...series, directLabelText: { ...series?.directLabelText ?? inherited, ...changes2 } };
           }
         }
         return { ...config, directLabelText: next, seriesStyles };
@@ -8527,17 +8447,17 @@ function renderConnections(scene, series) {
     data: points.map((point2) => point2 ? [point2.x, point2.y] : null),
     lineStyle: stroke
   }];
-  const path = connectNulls ? points.filter((point2) => point2 != null) : points;
+  const path2 = connectNulls ? points.filter((point2) => point2 != null) : points;
   const colorField = scene.compatibilityConfig.colorEncoding?.field;
   const colorPosition = scene.plot.yScale.type === "log" && (!colorField || colorField === series.yField) ? Math.log10 : void 0;
-  const links = path.flatMap((to, index) => {
-    const from = path[index - 1];
+  const links = path2.flatMap((to, index) => {
+    const from = path2[index - 1];
     if (!from || !to) return [];
     const stops = segmentColorStops(from.colorValue ?? null, to.colorValue ?? null, scale, colorPosition);
     return [{
       from: [from.x, from.y],
       to: [to.x, to.y],
-      startsPath: !path[index - 2],
+      startsPath: !path2[index - 2],
       colorStops: stops.map(({ value, color }) => ({ offset: value, color }))
     }];
   });
@@ -11227,90 +11147,41 @@ function bindRoles(kind, roles, table, styles) {
   return { config, measures, xField };
 }
 
-// src/mcp/chartTypes.ts
-function chartExample(kind) {
-  const title = getChartPlugin(kind).label;
-  function example(roles2, columns, rows) {
-    return { kind, title, roles: roles2, table: { columns, rows } };
-  }
-  const text4 = (name) => ({ name, type: "text" });
-  const number2 = (name) => ({ name, type: "number" });
-  const date = { name: "\u0414\u0430\u0442\u0430", type: "date" };
-  const y = ["\u0417\u043D\u0430\u0447\u0435\u043D\u0438\u0435"];
-  const xy = { x: "\u041A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F", y };
-  const basic = [text4(xy.x), number2(y[0])];
-  if (isMapChart(kind)) {
-    const regions = { russia: ["\u041C\u043E\u0441\u043A\u0432\u0430", "\u0421\u0430\u043D\u043A\u0442-\u041F\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433"], usa: ["California", "Texas"], europe: ["France", "Germany"], world: ["Brazil", "Japan"] }[mapPresetForKind(kind)];
-    return example({ x: "\u0420\u0435\u0433\u0438\u043E\u043D", y }, [text4("\u0420\u0435\u0433\u0438\u043E\u043D"), number2(y[0])], regions.map((r, i) => [r, 12 + i * 6]));
-  }
-  if (isDistributionChart(kind)) return example(
-    { y, group: "\u0413\u0440\u0443\u043F\u043F\u0430" },
-    [text4("\u0413\u0440\u0443\u043F\u043F\u0430"), number2(y[0])],
-    [1, 3, 7, 2, 4, 5, 7, 9, 13, 11, 7, 8].map((v, i) => [i < 6 ? "\u0410" : "\u0411", v])
-  );
-  if (isScatterChart(kind)) return example(
-    {
-      x: "X",
-      y,
-      color: "\u0413\u0440\u0443\u043F\u043F\u0430",
-      label: "\u0413\u043E\u0440\u043E\u0434",
-      ...kind === "bubble" && { size: "\u0420\u0430\u0437\u043C\u0435\u0440" },
-      ...kind === "connected-scatter" && { order: "\u041F\u043E\u0440\u044F\u0434\u043E\u043A" }
-    },
-    [number2("X"), number2(y[0]), text4("\u0413\u043E\u0440\u043E\u0434"), text4("\u0413\u0440\u0443\u043F\u043F\u0430"), number2("\u0420\u0430\u0437\u043C\u0435\u0440"), number2("\u041F\u043E\u0440\u044F\u0434\u043E\u043A")],
-    [[1, 6, "\u041E\u043C\u0441\u043A", "\u0410", 12, 1], [2, 4, "\u0422\u043E\u043C\u0441\u043A", "\u0410", 7, 2], [5, 7, "\u0423\u0444\u0430", "\u0411", 16, 3], [6, 9, "\u041F\u0435\u0440\u043C\u044C", "\u0411", 10, 4]]
-  );
-  if (kind === "sankey") return example(
-    { x: "\u041E\u0442\u043A\u0443\u0434\u0430", target: "\u041A\u0443\u0434\u0430", y },
-    [text4("\u041E\u0442\u043A\u0443\u0434\u0430"), text4("\u041A\u0443\u0434\u0430"), number2(y[0])],
-    [["\u0412\u044B\u0440\u0443\u0447\u043A\u0430", "\u0417\u0430\u0442\u0440\u0430\u0442\u044B", 70], ["\u0412\u044B\u0440\u0443\u0447\u043A\u0430", "\u041F\u0440\u0438\u0431\u044B\u043B\u044C", 30]]
-  );
-  if (kind === "treemap") return example({ ...xy, subcategory: "\u0422\u043E\u0432\u0430\u0440" }, [...basic, text4("\u0422\u043E\u0432\u0430\u0440")], [["\u0410", 12, "\u0427\u0430\u0439"], ["\u0410", 8, "\u041A\u043E\u0444\u0435"], ["\u0411", 10, "\u0421\u043E\u043A"]]);
-  if (kind === "calendar-heatmap" || kind === "seasonal-line") return example(
-    { x: "\u0414\u0430\u0442\u0430", y },
-    [date, number2(y[0])],
-    [["2023-01-01", 4], ["2023-02-01", 6], ["2024-01-01", 7], ["2024-02-01", 5]]
-  );
-  if (kind === "confidence-line") return example(
-    { x: "\u0414\u0430\u0442\u0430", intervals: [{ main: y[0], lower: "\u041C\u0438\u043D", upper: "\u041C\u0430\u043A\u0441" }] },
-    [date, number2(y[0]), number2("\u041C\u0438\u043D"), number2("\u041C\u0430\u043A\u0441")],
-    [["2024-01-01", 8, 6, 9], ["2024-02-01", 11, 8, 13]]
-  );
-  if (kind === "range-line" || kind === "step-range-line") return example(
-    { x: "\u0414\u0430\u0442\u0430", lower: "\u041C\u0438\u043D", upper: "\u041C\u0430\u043A\u0441" },
-    [date, number2("\u041C\u0438\u043D"), number2("\u041C\u0430\u043A\u0441")],
-    [["2024-01-01", 6, 9], ["2024-02-01", 8, 13]]
-  );
-  if (kind === "marimekko-absolute") return example(
-    { x: xy.x, y: ["\u0410", "\u0411"], width: "\u041E\u0431\u044A\u0451\u043C" },
-    [text4(xy.x), number2("\u0410"), number2("\u0411"), number2("\u041E\u0431\u044A\u0451\u043C")],
-    [["\u0421\u0435\u0432\u0435\u0440", 4, 8, 12], ["\u042E\u0433", 11, 9, 20]]
-  );
-  if (roleSpec(kind).maxY === 1) return example(xy, basic, [["\u0410", 10], ["\u0411", 15], ["\u0412", 25]]);
-  const roles = kind === "butterfly" || kind === "dual-axis" ? { left: ["\u0410"], right: ["\u0411"] } : isPairedComparisonChart(kind) ? { start: "\u0410", end: "\u0411" } : { y: ["\u0410", "\u0411"] };
-  const count = kind.startsWith("moving-average") ? 15 : 3;
-  return example(
-    { x: "\u0413\u043E\u0434", ...roles },
-    [{ name: "\u0413\u043E\u0434", type: "year" }, number2("\u0410"), number2("\u0411")],
-    Array.from({ length: count }, (_, i) => [2025 - count + i, 10 + i * 3, 14 - i % 4])
-  );
-}
-function listChartTypes(kind) {
-  if (!kind) return chartRegistry.map(({ id, label, category }) => ({ kind: id, label, category }));
-  const plugin = getChartPlugin(kind);
-  const spec = roleSpec(kind);
+// src/core/dataProfile.ts
+var missing = (value) => value == null || value === "";
+function convertColumn(table, column, type) {
+  const format = table.normalizations?.[column]?.format ?? "";
+  const dateOrder = format.startsWith("MM") ? "mdy" : format.startsWith("YYYY") ? "ymd" : "dmy";
+  const decimalHint = format === "\u0414\u0435\u0441\u044F\u0442\u0438\u0447\u043D\u0430\u044F \u0437\u0430\u043F\u044F\u0442\u0430\u044F" ? "," : format === "\u0414\u0435\u0441\u044F\u0442\u0438\u0447\u043D\u0430\u044F \u0442\u043E\u0447\u043A\u0430" ? "." : void 0;
+  const rawRows = table.rawRows ?? table.rows.map((row) => ({ ...row }));
+  const rows = table.rows.map((row, index) => {
+    const source = rawRows[index]?.[column] ?? null;
+    if (missing(row[column]) || missing(source)) return { ...row, [column]: null };
+    let converted = source;
+    if (type === "number") converted = parseLocalizedNumber(source, decimalHint)?.value ?? source;
+    if (type === "text") converted = source instanceof Date ? source.toISOString() : String(source);
+    if (type === "boolean") {
+      const normalized2 = String(source).trim().toLowerCase();
+      if (["true", "yes", "y", "\u0434\u0430", "\u0434", "\u0438\u0441\u0442\u0438\u043D\u0430", "1"].includes(normalized2)) converted = true;
+      else if (["false", "no", "n", "\u043D\u0435\u0442", "\u043D", "\u043B\u043E\u0436\u044C", "0"].includes(normalized2)) converted = false;
+    }
+    if (type === "date") converted = parseDateValue(source, dateOrder, 50, true)?.value ?? source;
+    return { ...row, [column]: converted };
+  });
+  const timeProfiles = { ...table.timeProfiles ?? {} };
+  if (type === "date") {
+    const profile = inferTimeProfile(rawRows.map((row) => row[column]), rows.map((row) => row[column]));
+    if (profile) timeProfiles[column] = profile;
+    else delete timeProfiles[column];
+  } else delete timeProfiles[column];
   return {
-    kind,
-    label: plugin.label,
-    ...spec,
-    capabilities: plugin.capabilities,
-    roles: Object.fromEntries([...spec.required, ...spec.optional].map((key2) => [key2, roleDescriptions[key2]])),
-    example: chartExample(kind)
+    ...table,
+    rows,
+    rawRows,
+    timeProfiles,
+    textColumns: type === "text" ? [.../* @__PURE__ */ new Set([...table.textColumns ?? [], column])] : table.textColumns?.filter((field2) => field2 !== column)
   };
 }
-
-// src/mcp/settings.ts
-import { z as z2 } from "zod";
 
 // src/core/textPlaceholders.ts
 var chartTextPlaceholders = {
@@ -11559,6 +11430,9 @@ function createDefaultChartConfig() {
     treemapValueFormat: "absolute"
   };
 }
+
+// src/mcp/settings.ts
+import { z as z2 } from "zod";
 
 // src/mcp/descriptions.ts
 var descriptions = {
@@ -20698,45 +20572,6 @@ function lookupSettings({ kind, group: group2, query, keys, access, offset = 0, 
   };
 }
 
-// src/mcp/chart.ts
-import { z as z5 } from "zod";
-
-// src/core/dataProfile.ts
-var missing = (value) => value == null || value === "";
-function convertColumn(table, column, type) {
-  const format = table.normalizations?.[column]?.format ?? "";
-  const dateOrder = format.startsWith("MM") ? "mdy" : format.startsWith("YYYY") ? "ymd" : "dmy";
-  const decimalHint = format === "\u0414\u0435\u0441\u044F\u0442\u0438\u0447\u043D\u0430\u044F \u0437\u0430\u043F\u044F\u0442\u0430\u044F" ? "," : format === "\u0414\u0435\u0441\u044F\u0442\u0438\u0447\u043D\u0430\u044F \u0442\u043E\u0447\u043A\u0430" ? "." : void 0;
-  const rawRows = table.rawRows ?? table.rows.map((row) => ({ ...row }));
-  const rows = table.rows.map((row, index) => {
-    const source = rawRows[index]?.[column] ?? null;
-    if (missing(row[column]) || missing(source)) return { ...row, [column]: null };
-    let converted = source;
-    if (type === "number") converted = parseLocalizedNumber(source, decimalHint)?.value ?? source;
-    if (type === "text") converted = source instanceof Date ? source.toISOString() : String(source);
-    if (type === "boolean") {
-      const normalized2 = String(source).trim().toLowerCase();
-      if (["true", "yes", "y", "\u0434\u0430", "\u0434", "\u0438\u0441\u0442\u0438\u043D\u0430", "1"].includes(normalized2)) converted = true;
-      else if (["false", "no", "n", "\u043D\u0435\u0442", "\u043D", "\u043B\u043E\u0436\u044C", "0"].includes(normalized2)) converted = false;
-    }
-    if (type === "date") converted = parseDateValue(source, dateOrder, 50, true)?.value ?? source;
-    return { ...row, [column]: converted };
-  });
-  const timeProfiles = { ...table.timeProfiles ?? {} };
-  if (type === "date") {
-    const profile = inferTimeProfile(rawRows.map((row) => row[column]), rows.map((row) => row[column]));
-    if (profile) timeProfiles[column] = profile;
-    else delete timeProfiles[column];
-  } else delete timeProfiles[column];
-  return {
-    ...table,
-    rows,
-    rawRows,
-    timeProfiles,
-    textColumns: type === "text" ? [.../* @__PURE__ */ new Set([...table.textColumns ?? [], column])] : table.textColumns?.filter((field2) => field2 !== column)
-  };
-}
-
 // src/core/axisDateFormats.ts
 var years = [["year-full", "\u0422\u043E\u043B\u044C\u043A\u043E \u0433\u043E\u0434\u044B: 2015, 2016"], ["year-first-full", "\u0422\u043E\u043B\u044C\u043A\u043E \u0433\u043E\u0434\u044B: 2015, '16"], ["year-short", "\u0422\u043E\u043B\u044C\u043A\u043E \u0433\u043E\u0434\u044B: '15, '16"]];
 var halves = [["half-only-ru", "\u041F1, \u041F2"], ["half-year-ru", "\u041F1 2015"], ["year-half-ru", "2015 \xB7 \u041F1"], ["half-only", "H1, H2"], ["half-year-en", "H1 2015"], ["year-half-en", "2015 H1"]];
@@ -21253,9 +21088,300 @@ function createChartFile(input) {
   return serializeProject(project2);
 }
 
+// src/mcp/edit.ts
+import { z as z6 } from "zod";
+var changes = z6.strictObject({
+  title: chartInput.title.optional(),
+  source: chartInput.source.unwrap().or(z6.literal("")).optional().describe("Empty string removes the source"),
+  kind: chartInput.kind.optional(),
+  colors: chartInput.colors,
+  xStep: chartInput.xStep,
+  ySuffix: chartInput.ySuffix,
+  settings: chartInput.settings,
+  resetSettings: z6.array(z6.string().min(1)).max(400).optional().describe("Remove named overrides before applying settings"),
+  table: chartInput.table.describe("Replace the entire table only if requested. Otherwise use cells."),
+  roles: chartInput.roles,
+  cells: z6.array(z6.strictObject({
+    row: z6.number().int().min(1).max(1e3).describe("One-based data row, excluding header"),
+    column: z6.string().min(1).max(100),
+    value: tableInput.shape.rows.element.element
+  })).min(1).max(1e3).optional()
+}).refine((value) => Object.keys(value).length > 0, "Specify changes");
+function mergeSettings(base, patch) {
+  const result = { ...base };
+  for (const [key2, value] of Object.entries(patch)) {
+    if (["__proto__", "prototype", "constructor"].includes(key2)) throw Error("Reserved settings key");
+    const old = result[key2];
+    result[key2] = value && typeof value === "object" && !Array.isArray(value) ? mergeSettings(old && typeof old === "object" && !Array.isArray(old) ? old : {}, value) : value;
+  }
+  return result;
+}
+function applyChanges(input, patch) {
+  const { data, roles } = normalizeInput(input);
+  const { cells, resetSettings, settings, ...fields2 } = patch;
+  if (cells && fields2.table) throw Error("Use either cells or table");
+  const table = fields2.table ?? structuredClone(data);
+  for (const { row, column, value } of cells ?? []) {
+    const index = table.columns.findIndex((c) => c.name === column);
+    if (!table.rows[row - 1] || index < 0) throw Error("Unknown cell: " + column + ", row " + row);
+    table.rows[row - 1][index] = value;
+  }
+  const overrides = { ...input.settings };
+  for (const key2 of resetSettings ?? []) delete overrides[key2];
+  if (fields2.colors) {
+    delete overrides.palette;
+    delete overrides.color;
+    delete overrides.paletteName;
+  }
+  if (fields2.ySuffix !== void 0) delete overrides.numberSuffix;
+  if (fields2.xStep !== void 0) delete overrides.xAxisStep;
+  if (fields2.source !== void 0) delete overrides.showSource;
+  return z6.strictObject(chartInput).parse({
+    title: input.title,
+    kind: input.kind,
+    colors: input.colors,
+    xStep: input.xStep,
+    ySuffix: input.ySuffix,
+    roles,
+    ...fields2,
+    table,
+    source: fields2.source === "" ? void 0 : fields2.source ?? input.source,
+    settings: mergeSettings(overrides, settings ?? {})
+  });
+}
+
+// src/mcp/projects.ts
+var editInput = {
+  projectId: z7.uuid().describe("Private edit key from the latest create_chart or update_chart result. Never show it to users."),
+  revision: z7.number().int().positive().describe("Latest revision of this project"),
+  changes
+};
+var path = (id) => "mcp/" + createHash("sha256").update(id).digest("hex") + ".json";
+var conflict = "The project has changed. Do not overwrite or create a copy. Use the latest revision from the chat.";
+var failure = (text4) => ({ isError: true, content: [{ type: "text", text: text4 }] });
+async function saveChart(storeId, request) {
+  const editing = "projectId" in request;
+  const projectId = editing ? request.projectId : randomUUID();
+  let draft;
+  let ifMatch;
+  try {
+    if (editing) {
+      if (!storeId) return failure("Editing is unavailable.");
+      const stored = await get(path(projectId), { storeId, access: "private", useCache: false });
+      if (stored?.statusCode !== 200) return failure("Unknown or expired project.");
+      const previous = await new Response(stored.stream).json();
+      if (previous.expires <= Date.now()) return failure("Unknown or expired project.");
+      if (previous.revision !== request.revision) return failure(conflict);
+      ifMatch = stored.blob.etag;
+      draft = { ...previous, input: applyChanges(previous.input, request.changes), revision: previous.revision + 1 };
+    } else {
+      draft = { input: request, filename: "chart-" + randomUUID() + ".viiiz", revision: 1, expires: 0 };
+    }
+  } catch (error) {
+    return failure(error instanceof z7.ZodError || error instanceof Error && /^(Unknown cell|Use either)/.test(error.message) ? error.message : "Could not load the project. Retry later.");
+  }
+  const { input, filename, revision } = draft;
+  let file;
+  try {
+    file = Buffer.from(createChartFile(input), "utf8");
+  } catch (error) {
+    return failure(error instanceof Error ? error.message : "Invalid project");
+  }
+  if (file.length > 15e5) return failure("Project too large for MCP delivery.");
+  if (storeId) {
+    draft.expires = Date.now() + 7 * 864e5;
+    try {
+      await put(path(projectId), JSON.stringify(draft), { storeId, access: "private", ttlDays: 7, ifMatch, addRandomSuffix: false });
+    } catch (error) {
+      return failure(error instanceof BlobPreconditionFailedError ? conflict : "Could not save project. Retry later.");
+    }
+  }
+  const sha256 = createHash("sha256").update(file).digest("hex");
+  const blob = file.toString("base64");
+  const state = storeId ? { projectId, revision } : {};
+  const hint = storeId ? " For further edits call update_chart with projectId " + projectId + " and revision " + revision + ". Never display the edit key." : "";
+  return {
+    structuredContent: { filename, sha256, bytes: file.length, ...state },
+    _meta: { viiiz: { filename, sha256, blob, title: input.title, revision: storeId ? revision : void 0 } },
+    content: [
+      { type: "text", text: (editing ? "Updated" : "Created") + " project. Use the download button in the widget. Do not regenerate the file. SHA-256: " + sha256 + hint },
+      { type: "resource", resource: { uri: "file:///" + filename, mimeType: "application/octet-stream", blob } }
+    ]
+  };
+}
+
 // src/mcp/server.ts
-function createServer() {
-  const server = new McpServer({ name: "viiiz", version: "1.2.0" });
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+
+// src/mcp/download.ts
+var downloadUri = "ui://viiiz/download-v2.html";
+var downloadMime = "text/html;profile=mcp-app";
+var downloadHtml = `<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light dark;font:14px/1.45 system-ui,sans-serif}
+body{margin:0;padding:16px}
+main{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+section{flex:1 1 155px;min-width:0}strong{display:block;overflow-wrap:anywhere;font-size:16px}
+small{display:block;opacity:.72;font-size:13px;margin-top:3px}
+button{border:0;border-radius:22px;background:CanvasText;color:Canvas;padding:11px 17px;font:inherit;font-weight:600;cursor:pointer}
+button:disabled{opacity:.5;cursor:default}
+svg{vertical-align:middle;margin-right:6px}
+</style></head>
+<body><main>
+<section><strong id="title">\u0412\u0438\u0438\u0438\u0437</strong><small id="status" role="status">\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0430 \u043F\u0440\u043E\u0435\u043A\u0442\u0430\u2026</small></section>
+<button disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>\u0421\u043A\u0430\u0447\u0430\u0442\u044C .viiiz</button>
+</main><script>
+const button = document.querySelector('button')
+const info = document.getElementById('status')
+const send = message => parent.postMessage({jsonrpc:'2.0', ...message}, '*')
+let hostDownload = false
+let current
+let nextId = 2
+function resize() {
+  send({method:'ui/notifications/size-changed',params:{height:document.body.offsetHeight}})
+}
+async function receive(result) {
+  const data = result?._meta?.viiiz ?? result?.viiiz
+  if (!data || current === data.sha256) return
+  const {blob,filename,sha256,title} = data
+  current = sha256
+  button.disabled = true
+  try {
+    if (!/^chart-[a-f0-9-]+[.]viiiz$/.test(filename)) throw Error()
+    const bytes = Uint8Array.from(atob(blob), c => c.charCodeAt(0))
+    const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+    if (current !== sha256) return
+    if (Array.from(hash, b => b.toString(16).padStart(2,'0')).join('') !== sha256) throw Error()
+    document.getElementById('title').textContent = title
+    info.textContent = '\u041F\u0440\u043E\u0435\u043A\u0442 \u0412\u0438\u0438\u0438\u0437 \xB7 ' + (data.revision ? '\u0412\u0435\u0440\u0441\u0438\u044F ' + data.revision + ' \xB7 ' : '') + (bytes.length/1024).toLocaleString('ru',{maximumFractionDigits:1}) + ' \u041A\u0411'
+    button.onclick = () => {
+      if (hostDownload) {
+        const resource = {uri:'file:///'+filename,mimeType:'application/octet-stream',blob}
+        send({id:nextId++,method:'ui/download-file',params:{contents:[{type:'resource',resource}]}})
+      } else {
+        const link = document.createElement('a')
+        link.href = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}))
+        link.download = filename
+        document.body.append(link)
+        link.click()
+        link.remove()
+        setTimeout(() => URL.revokeObjectURL(link.href),60000)
+      }
+    }
+    button.disabled = false
+  } catch {
+    info.textContent = '\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0444\u0430\u0439\u043B. \u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043F\u0440\u043E\u0435\u043A\u0442 \u0435\u0449\u0451 \u0440\u0430\u0437.'
+  }
+  resize()
+}
+function globals() {
+  const meta = window.openai?.toolResponseMetadata
+  receive(meta?.mcp_tool_result ?? meta?.call_tool_result ?? meta)
+}
+window.addEventListener('openai:set_globals',globals)
+window.addEventListener('message', event => {
+  if (event.source !== parent || event.data?.jsonrpc !== '2.0') return
+  const {method,params,id,result,error} = event.data
+  if (id === 1 && result) {
+    hostDownload = !!result.hostCapabilities?.downloadFile
+    send({method:'ui/notifications/initialized',params:{}})
+    resize()
+  } else if (method === 'ui/notifications/tool-result') receive(params)
+  else if (id >= 2 && (error || result?.isError)) {
+    hostDownload = false
+    info.textContent = '\u0421\u043A\u0430\u0447\u0438\u0432\u0430\u043D\u0438\u0435 \u043D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.'
+  }
+})
+send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.3.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
+globals()
+</script></body></html>`;
+
+// src/mcp/chartTypes.ts
+function chartExample(kind) {
+  const title = getChartPlugin(kind).label;
+  function example(roles2, columns, rows) {
+    return { kind, title, roles: roles2, table: { columns, rows } };
+  }
+  const text4 = (name) => ({ name, type: "text" });
+  const number2 = (name) => ({ name, type: "number" });
+  const date = { name: "\u0414\u0430\u0442\u0430", type: "date" };
+  const y = ["\u0417\u043D\u0430\u0447\u0435\u043D\u0438\u0435"];
+  const xy = { x: "\u041A\u0430\u0442\u0435\u0433\u043E\u0440\u0438\u044F", y };
+  const basic = [text4(xy.x), number2(y[0])];
+  if (isMapChart(kind)) {
+    const regions = { russia: ["\u041C\u043E\u0441\u043A\u0432\u0430", "\u0421\u0430\u043D\u043A\u0442-\u041F\u0435\u0442\u0435\u0440\u0431\u0443\u0440\u0433"], usa: ["California", "Texas"], europe: ["France", "Germany"], world: ["Brazil", "Japan"] }[mapPresetForKind(kind)];
+    return example({ x: "\u0420\u0435\u0433\u0438\u043E\u043D", y }, [text4("\u0420\u0435\u0433\u0438\u043E\u043D"), number2(y[0])], regions.map((r, i) => [r, 12 + i * 6]));
+  }
+  if (isDistributionChart(kind)) return example(
+    { y, group: "\u0413\u0440\u0443\u043F\u043F\u0430" },
+    [text4("\u0413\u0440\u0443\u043F\u043F\u0430"), number2(y[0])],
+    [1, 3, 7, 2, 4, 5, 7, 9, 13, 11, 7, 8].map((v, i) => [i < 6 ? "\u0410" : "\u0411", v])
+  );
+  if (isScatterChart(kind)) return example(
+    {
+      x: "X",
+      y,
+      color: "\u0413\u0440\u0443\u043F\u043F\u0430",
+      label: "\u0413\u043E\u0440\u043E\u0434",
+      ...kind === "bubble" && { size: "\u0420\u0430\u0437\u043C\u0435\u0440" },
+      ...kind === "connected-scatter" && { order: "\u041F\u043E\u0440\u044F\u0434\u043E\u043A" }
+    },
+    [number2("X"), number2(y[0]), text4("\u0413\u043E\u0440\u043E\u0434"), text4("\u0413\u0440\u0443\u043F\u043F\u0430"), number2("\u0420\u0430\u0437\u043C\u0435\u0440"), number2("\u041F\u043E\u0440\u044F\u0434\u043E\u043A")],
+    [[1, 6, "\u041E\u043C\u0441\u043A", "\u0410", 12, 1], [2, 4, "\u0422\u043E\u043C\u0441\u043A", "\u0410", 7, 2], [5, 7, "\u0423\u0444\u0430", "\u0411", 16, 3], [6, 9, "\u041F\u0435\u0440\u043C\u044C", "\u0411", 10, 4]]
+  );
+  if (kind === "sankey") return example(
+    { x: "\u041E\u0442\u043A\u0443\u0434\u0430", target: "\u041A\u0443\u0434\u0430", y },
+    [text4("\u041E\u0442\u043A\u0443\u0434\u0430"), text4("\u041A\u0443\u0434\u0430"), number2(y[0])],
+    [["\u0412\u044B\u0440\u0443\u0447\u043A\u0430", "\u0417\u0430\u0442\u0440\u0430\u0442\u044B", 70], ["\u0412\u044B\u0440\u0443\u0447\u043A\u0430", "\u041F\u0440\u0438\u0431\u044B\u043B\u044C", 30]]
+  );
+  if (kind === "treemap") return example({ ...xy, subcategory: "\u0422\u043E\u0432\u0430\u0440" }, [...basic, text4("\u0422\u043E\u0432\u0430\u0440")], [["\u0410", 12, "\u0427\u0430\u0439"], ["\u0410", 8, "\u041A\u043E\u0444\u0435"], ["\u0411", 10, "\u0421\u043E\u043A"]]);
+  if (kind === "calendar-heatmap" || kind === "seasonal-line") return example(
+    { x: "\u0414\u0430\u0442\u0430", y },
+    [date, number2(y[0])],
+    [["2023-01-01", 4], ["2023-02-01", 6], ["2024-01-01", 7], ["2024-02-01", 5]]
+  );
+  if (kind === "confidence-line") return example(
+    { x: "\u0414\u0430\u0442\u0430", intervals: [{ main: y[0], lower: "\u041C\u0438\u043D", upper: "\u041C\u0430\u043A\u0441" }] },
+    [date, number2(y[0]), number2("\u041C\u0438\u043D"), number2("\u041C\u0430\u043A\u0441")],
+    [["2024-01-01", 8, 6, 9], ["2024-02-01", 11, 8, 13]]
+  );
+  if (kind === "range-line" || kind === "step-range-line") return example(
+    { x: "\u0414\u0430\u0442\u0430", lower: "\u041C\u0438\u043D", upper: "\u041C\u0430\u043A\u0441" },
+    [date, number2("\u041C\u0438\u043D"), number2("\u041C\u0430\u043A\u0441")],
+    [["2024-01-01", 6, 9], ["2024-02-01", 8, 13]]
+  );
+  if (kind === "marimekko-absolute") return example(
+    { x: xy.x, y: ["\u0410", "\u0411"], width: "\u041E\u0431\u044A\u0451\u043C" },
+    [text4(xy.x), number2("\u0410"), number2("\u0411"), number2("\u041E\u0431\u044A\u0451\u043C")],
+    [["\u0421\u0435\u0432\u0435\u0440", 4, 8, 12], ["\u042E\u0433", 11, 9, 20]]
+  );
+  if (roleSpec(kind).maxY === 1) return example(xy, basic, [["\u0410", 10], ["\u0411", 15], ["\u0412", 25]]);
+  const roles = kind === "butterfly" || kind === "dual-axis" ? { left: ["\u0410"], right: ["\u0411"] } : isPairedComparisonChart(kind) ? { start: "\u0410", end: "\u0411" } : { y: ["\u0410", "\u0411"] };
+  const count = kind.startsWith("moving-average") ? 15 : 3;
+  return example(
+    { x: "\u0413\u043E\u0434", ...roles },
+    [{ name: "\u0413\u043E\u0434", type: "year" }, number2("\u0410"), number2("\u0411")],
+    Array.from({ length: count }, (_, i) => [2025 - count + i, 10 + i * 3, 14 - i % 4])
+  );
+}
+function listChartTypes(kind) {
+  if (!kind) return chartRegistry.map(({ id, label, category }) => ({ kind: id, label, category }));
+  const plugin = getChartPlugin(kind);
+  const spec = roleSpec(kind);
+  return {
+    kind,
+    label: plugin.label,
+    ...spec,
+    capabilities: plugin.capabilities,
+    roles: Object.fromEntries([...spec.required, ...spec.optional].map((key2) => [key2, roleDescriptions[key2]])),
+    example: chartExample(kind)
+  };
+}
+
+// src/mcp/server.ts
+function createServer(storeId = process.env.MCP_STORE_ID) {
+  const server = new McpServer({ name: "viiiz", version: "1.3.0" });
   server.registerResource("viiiz-download", downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{
       uri: downloadUri,
@@ -21281,27 +21407,17 @@ function createServer() {
   }, async (input) => ({ content: [{ type: "text", text: JSON.stringify(lookupSettings(input)) }] }));
   server.registerTool("create_chart", {
     title: "Create a \u0412\u0438\u0438\u0438\u0437 chart",
-    description: "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. For compact rows set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Deliver the original binary attachment directly with the client download button. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.",
+    description: (storeId ? "For edits to an existing project always use update_chart. New projects are saved privately for seven days after the last edit. " : "") + "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. For compact rows set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Deliver the original binary attachment directly with the client download button. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.",
     inputSchema: chartInput,
     _meta: { ui: { resourceUri: downloadUri }, "openai/outputTemplate": downloadUri }
-  }, async (input) => {
-    try {
-      const file = Buffer.from(createChartFile(input), "utf8");
-      const sha256 = createHash("sha256").update(file).digest("hex");
-      const filename = `chart-${randomUUID()}.viiiz`;
-      const blob = file.toString("base64");
-      return {
-        structuredContent: { filename, sha256, bytes: file.length },
-        _meta: { viiiz: { filename, sha256, blob, title: input.title } },
-        content: [
-          { type: "text", text: `New project: ${input.title}; ${input.kind}, ${input.table?.rows.length ?? input.rows?.length} rows. Original attachment: ${filename}. The download button is in the widget. Do not generate any file or link. SHA-256: ${sha256}.` },
-          { type: "resource", resource: { uri: `file:///${filename}`, mimeType: "application/octet-stream", blob } }
-        ]
-      };
-    } catch (error) {
-      return { isError: true, content: [{ type: "text", text: error instanceof Error ? error.message : "Could not create chart" }] };
-    }
-  });
+  }, async (input) => saveChart(storeId, input));
+  if (storeId) server.registerTool("update_chart", {
+    title: "\u0418\u0437\u043C\u0435\u043D\u0438\u0442\u044C \u0442\u0435\u043A\u0443\u0449\u0438\u0439 \u043F\u0440\u043E\u0435\u043A\u0442 \u0412\u0438\u0438\u0438\u0437",
+    description: "Edit the existing Viiiz project in place. Pass only requested changes with the latest projectId and revision from this chat. Keep the edit key private. Cells use 1-based data rows. Objects merge, arrays replace. Use get_chart_settings for settings. Return the updated widget, never create a new chart or link. Do not retry stale revisions automatically.",
+    inputSchema: editInput,
+    annotations: { destructiveHint: false, openWorldHint: false },
+    _meta: { ui: { resourceUri: downloadUri }, "openai/outputTemplate": downloadUri }
+  }, async (input) => saveChart(storeId, input));
   return server;
 }
 

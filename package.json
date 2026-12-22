@@ -17,6 +17,7 @@
   "dependencies": {
     "@heroui/react": "^3.2.2",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "@vercel/blob": "^2.9.0",
     "echarts": "^6.1.0",
     "framer-motion": "^12.42.2",
     "hyparquet": "^1.26.1",
