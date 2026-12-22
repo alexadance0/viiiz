@@ -2224,14 +2224,14 @@ function defaultLineColorThresholds(table, config, field2, count) {
   if (field2) return defaultColorThresholds(table, field2, count);
   return thresholdsForValues(prepareChartData(table, config).series.flatMap(({ data }) => data.filter((value) => value != null && Number.isFinite(value))), count);
 }
-function defaultNumericColorThresholds(domain, count = 4) {
-  const bounds = thresholdsForValues([domain.transform(domain.min), domain.transform(domain.max)], count);
-  const values = bounds.map(domain.inverse);
+function defaultNumericColorThresholds(domain2, count = 4) {
+  const bounds = thresholdsForValues([domain2.transform(domain2.min), domain2.transform(domain2.max)], count);
+  const values = bounds.map(domain2.inverse);
   const rounded = values.map((value, index) => {
-    const left = values[index - 1] ?? domain.min, right = values[index + 1] ?? domain.max;
-    return domain.mode === "linear" ? Number(value.toPrecision(12)) : roundedColorBoundary(value, Math.min(value - left, right - value));
+    const left = values[index - 1] ?? domain2.min, right = values[index + 1] ?? domain2.max;
+    return domain2.mode === "linear" ? Number(value.toPrecision(12)) : roundedColorBoundary(value, Math.min(value - left, right - value));
   });
-  return rounded.every((value, index) => value > (rounded[index - 1] ?? domain.min) && value < domain.max) ? rounded : values;
+  return rounded.every((value, index) => value > (rounded[index - 1] ?? domain2.min) && value < domain2.max) ? rounded : values;
 }
 function thresholdsForValues(values, count) {
   const min = values.reduce((a, b) => Math.min(a, b), values.length ? Infinity : 0);
@@ -2313,14 +2313,14 @@ function segmentColorStops(from, to, { anchors, hard, missingColor, mode }, posi
   return [{ value: 0, color: start }, ...crossings, { value: 1, color: end }];
 }
 var intervalTransitionField = { line: "lineTransition", bar: "barTransition", map: "mapTransition", scatter: "scatterTransition" };
-function createColorEncoding(table, config, target = "map", domain) {
+function createColorEncoding(table, config, target = "map", domain2) {
   const encoding = config.colorEncoding, categories = encoding?.mode === "categories" ? colorCategories(table, config) : [], byValue = new Map(categories.map((entry) => [entry.value, entry]));
   const line = target === "line", scatter = target === "scatter";
   const transition = encoding?.[intervalTransitionField[target]] ?? (line ? "smooth" : "hard");
   const hard = (line || scatter) && transition === "hard";
   const smooth = transition === "smooth";
-  const formatBoundary = (value) => domain || scatter && encoding?.field ? formatColorMetric(value) : formatYAxisNumber(value, config);
-  const thresholds = encoding?.thresholds?.length ? encoding.thresholds : encoding?.mode === "bins" ? domain ? defaultNumericColorThresholds(domain, numericColorSettings(config)?.count) : line ? defaultLineColorThresholds(table, config, encoding.field) : defaultColorThresholds(table, encoding.field ?? config.yField) : [0];
+  const formatBoundary = (value) => domain2 || scatter && encoding?.field ? formatColorMetric(value) : formatYAxisNumber(value, config);
+  const thresholds = encoding?.thresholds?.length ? encoding.thresholds : encoding?.mode === "bins" ? domain2 ? defaultNumericColorThresholds(domain2, numericColorSettings(config)?.count) : line ? defaultLineColorThresholds(table, config, encoding.field) : defaultColorThresholds(table, encoding.field ?? config.yField) : [0];
   const palette = config.palette?.length ? config.palette : DEFAULT_CHART_PALETTE;
   const missingColor = encoding?.missingColor ?? config.heatmapMissingColor ?? "#e8e7eb", missingLabel = encoding?.missingLabel?.trim() || "\u041D\u0435\u0442 \u0434\u0430\u043D\u043D\u044B\u0445";
   const pattern = !line && !scatter && encoding?.missingPattern === "diagonal" ? "diagonal" : void 0;
@@ -2344,26 +2344,26 @@ function createColorEncoding(table, config, target = "map", domain) {
   const start = first - lowerStep, end = last + upperStep;
   const fixedBounds = [start, ...thresholds, end];
   const anchors = smooth ? bins.map((bin, index) => ({ value: fixedBounds[index] / 2 + fixedBounds[index + 1] / 2, color: bin.color })) : hard ? thresholds.flatMap((value, index) => [{ value, color: bins[index].color }, { value, color: bins[index + 1].color }]) : void 0;
-  const activeBins = domain && bins.flatMap((bin, index) => {
-    const from = domain.clamp(thresholds[index - 1] ?? domain.min), to = domain.clamp(thresholds[index] ?? domain.max);
+  const activeBins = domain2 && bins.flatMap((bin, index) => {
+    const from = domain2.clamp(thresholds[index - 1] ?? domain2.min), to = domain2.clamp(thresholds[index] ?? domain2.max);
     return to > from ? [{ ...bin, index, from, to }] : [];
   });
-  const scaleAnchors = domain && smooth && (() => {
-    const min = domain.transform(domain.min), max = domain.transform(domain.max);
+  const scaleAnchors = domain2 && smooth && (() => {
+    const min = domain2.transform(domain2.min), max = domain2.transform(domain2.max);
     const legacy = target === "map" ? numericColorSettings(config)?.legacy : void 0;
     if (legacy) return [{ value: min, color: bins[0].color }, ...bins.length === 3 ? [{
-      value: legacy === "diverging" ? domain.transform(domain.midpoint ?? 0) : min / 2 + max / 2,
+      value: legacy === "diverging" ? domain2.transform(domain2.midpoint ?? 0) : min / 2 + max / 2,
       color: bins[1].color
     }] : [], { value: max, color: bins.at(-1).color }];
-    return activeBins.map(({ from, to, color }) => ({ value: domain.transform(from) / 2 + domain.transform(to) / 2, color }));
+    return activeBins.map(({ from, to, color }) => ({ value: domain2.transform(from) / 2 + domain2.transform(to) / 2, color }));
   })();
-  const gradientAnchors = domain && activeBins ? hard ? activeBins.slice(1).flatMap(({ from, color }, index) => [{ value: from, color: activeBins[index].color }, { value: from, color }]) : scaleAnchors && scaleAnchors.map(({ value, color }) => ({ value: domain.inverse(value), color })) : anchors;
+  const gradientAnchors = domain2 && activeBins ? hard ? activeBins.slice(1).flatMap(({ from, color }, index) => [{ value: from, color: activeBins[index].color }, { value: from, color }]) : scaleAnchors && scaleAnchors.map(({ value, color }) => ({ value: domain2.inverse(value), color })) : anchors;
   const constant = activeBins && activeBins[0];
   const gradient = (line || scatter) && gradientAnchors ? {
-    anchors: gradientAnchors.length ? gradientAnchors : [{ value: domain.min, color: constant?.color ?? bins[0].color }],
+    anchors: gradientAnchors.length ? gradientAnchors : [{ value: domain2.min, color: constant?.color ?? bins[0].color }],
     hard,
     missingColor,
-    mode: !hard ? domain?.mode : void 0
+    mode: !hard ? domain2?.mode : void 0
   } : void 0;
   return {
     categories,
@@ -2390,16 +2390,16 @@ function createColorEncoding(table, config, target = "map", domain) {
         dataMin = Math.min(dataMin, value);
         dataMax = Math.max(dataMax, value);
       }
-      const limit = domain?.clamp(value) ?? value;
+      const limit = domain2?.clamp(value) ?? value;
       const index = thresholds.findIndex((threshold) => limit < threshold), bin = index < 0 ? thresholds.length : index;
       const activeBin = activeBins?.find(({ to }) => limit < to) ?? activeBins?.at(-1);
-      const color = scaleAnchors && scaleAnchors.length ? gradientColor(scaleAnchors, domain.transform(limit)) : smooth && anchors ? gradientColor(anchors, value) : activeBin?.color ?? bins[bin].color;
+      const color = scaleAnchors && scaleAnchors.length ? gradientColor(scaleAnchors, domain2.transform(limit)) : smooth && anchors ? gradientColor(anchors, value) : activeBin?.color ?? bins[bin].color;
       return { color, label: activeBin?.label ?? bins[bin].label, missing: false, conflict: false };
     },
     legend() {
       if (encoding?.mode === "bins") {
-        if (domain && activeBins) {
-          const { min, max, transform, inverse } = domain;
+        if (domain2 && activeBins) {
+          const { min, max, transform, inverse } = domain2;
           const lower = transform(min), width = transform(max) - lower;
           const offset2 = (value) => (transform(value) - lower) / width;
           const intervalLabels2 = activeBins.some(({ index }) => encoding.binLabels?.[index]?.trim());
@@ -2479,8 +2479,8 @@ function compileNativeBarScene(table, sourceConfig, preparedData) {
   const colorRows = config.colorEncoding ? colorRowGroups(table, config) : void 0;
   const rowsForBar = (name, index) => colorRows?.get(colorRowGroupKey(prepared.categories[index], config.seriesField ? name : "")) ?? [];
   const numericScale = numericColorSettings(config), colorField = config.colorEncoding?.field;
-  const domain = numericScale && numericColorDomain(numericScale, prepared.series.flatMap((source) => source.data.flatMap((value, index) => value == null ? [] : [colorField ? aggregateColorValue(rowsForBar(source.name, index), colorField, config.aggregation) : value])));
-  const encoding = config.colorEncoding ? createColorEncoding(table, config, "bar", domain) : null;
+  const domain2 = numericScale && numericColorDomain(numericScale, prepared.series.flatMap((source) => source.data.flatMap((value, index) => value == null ? [] : [colorField ? aggregateColorValue(rowsForBar(source.name, index), colorField, config.aggregation) : value])));
+  const encoding = config.colorEncoding ? createColorEncoding(table, config, "bar", domain2) : null;
   const stack = stacking(config.kind);
   const sourceRow = config.aggregation === "none" ? firstSourceRowIndex(table, config.xField, config.seriesField) : void 0;
   const plannedLabels = planCategoryDateLabels(prepared.categories, table, config);
@@ -2694,11 +2694,11 @@ function compilePreparedPointScene(table, config, kind, prepared, policy = {}) {
   };
   const pointColorValue = (source, index, channel) => channel === "y" ? source.data[index] : channel === "x" && colorField ? seasonalColors ? seasonalColors.get(source.name)?.[index] ?? null : aggregateColorValue(colorGroups?.get(colorRowGroupKey(prepared.categories[index], config.seriesField ? source.name : "")) ?? [], colorField, config.aggregation) : void 0;
   const numericScale = colorTable && numericColorSettings(config);
-  const domain = numericScale && numericColorDomain(numericScale, prepared.series.flatMap((source) => {
+  const domain2 = numericScale && numericColorDomain(numericScale, prepared.series.flatMap((source) => {
     const channel = colorChannelFor(source.name);
     return channel ? source.data.flatMap((value, index) => value != null && !source.absent?.[index] && visibleCategory(index) ? [pointColorValue(source, index, channel)] : []) : [];
   }));
-  const colorScale = colorTable && createColorEncoding(colorTable, config, "line", domain);
+  const colorScale = colorTable && createColorEncoding(colorTable, config, "line", domain2);
   const colors = !colorScale && activeLineColorDistribution(config) ? distributeLineColors(config, prepared.series.filter((item) => !references.some((reference) => reference.name === item.name) && (!policy.colorSeriesNames || policy.colorSeriesNames.has(item.name))), visibleCategory) : void 0;
   const categories = prepared.categories.map((value, index) => {
     const key2 = coordinate2(value, index);
@@ -2962,8 +2962,8 @@ function compileDualAxisScene(table, config) {
   if (settings.tickAlignment === "aligned" && layers.every((layer) => layer.compatibilityConfig.yAxisScaleType !== "log")) {
     const count = Math.min(12, Math.max(2, ...layers.map((layer) => Math.ceil((layer.plot.valueDomain.max - layer.plot.valueDomain.min) / layer.plot.valueDomain.step))));
     layers.forEach((layer) => {
-      const domain = layer.plot.valueDomain;
-      domain.step = (domain.max - domain.min) / count;
+      const domain2 = layer.plot.valueDomain;
+      domain2.step = (domain2.max - domain2.min) / count;
     });
   }
   const legend = layers[0].guides.find((guide) => guide.kind === "categorical-legend");
@@ -3266,24 +3266,24 @@ function normalizedDomain(dataMin, dataMax, config) {
   return { min, max, midpoint: colorMidpoint, midpointRatio: (colorMidpoint - min) / (max - min), diverging };
 }
 function heatmapColorScale(config, range) {
-  const domain = normalizedDomain(Number.isFinite(range.min) ? range.min : 0, Number.isFinite(range.max) ? range.max : 1, config);
+  const domain2 = normalizedDomain(Number.isFinite(range.min) ? range.min : 0, Number.isFinite(range.max) ? range.max : 1, config);
   const logarithmic = config.heatmapScaleMode === "logarithmic";
   const transform = (value) => logarithmic ? Math.sign(value) * Math.log1p(Math.abs(value)) : value;
-  const lower = transform(domain.min), span = transform(domain.max) - lower;
+  const lower = transform(domain2.min), span = transform(domain2.max) - lower;
   const fraction = (value) => (transform(value) - lower) / Math.max(Number.EPSILON, span);
   const low = config.heatmapLowColor ?? "#2c6aa8", middle = config.heatmapMidColor ?? "#f5f5f2", high = config.heatmapHighColor ?? "#c83e4d";
-  const hasMiddle = logarithmic || domain.diverging;
-  const middleOffset = logarithmic ? 0.5 : domain.midpointRatio;
+  const hasMiddle = logarithmic || domain2.diverging;
+  const middleOffset = logarithmic ? 0.5 : domain2.midpointRatio;
   const stops = [{ offset: 0, color: low }, ...hasMiddle ? [{ offset: middleOffset, color: middle }] : [], { offset: 1, color: high }];
-  let values = [domain.min, domain.diverging ? domain.midpoint : (domain.min + domain.max) / 2, domain.max];
+  let values = [domain2.min, domain2.diverging ? domain2.midpoint : (domain2.min + domain2.max) / 2, domain2.max];
   if (logarithmic) {
-    const magnitude = Math.max(Math.abs(domain.min), Math.abs(domain.max));
+    const magnitude = Math.max(Math.abs(domain2.min), Math.abs(domain2.max));
     const decades = Array.from({ length: Math.max(0, Math.floor(Math.log10(magnitude)) + 1) }, (_, exponent) => [10 ** exponent, 3 * 10 ** exponent]).flat();
-    values = [domain.min];
+    values = [domain2.min];
     for (const value of [...decades.map((tick) => -tick).reverse(), 0, ...decades]) {
       if (fraction(value) - fraction(values.at(-1)) >= 0.065 && fraction(value) <= 0.935) values.push(value);
     }
-    values.push(domain.max);
+    values.push(domain2.max);
   }
   const position = config.heatmapScalePosition ?? "right";
   const reverse = logarithmic && (position === "left" || position === "right");
@@ -3294,8 +3294,8 @@ function heatmapColorScale(config, range) {
     visible: config.heatmapShowScale ?? true,
     coordinateSpace: "content",
     position,
-    minimum: domain.min,
-    maximum: domain.max,
+    minimum: domain2.min,
+    maximum: domain2.max,
     colors: stops.map(({ color: color2 }) => color2),
     stops: reverse ? stops.map((stop) => ({ ...stop, offset: offset(stop.offset) })).reverse() : stops,
     ticks: values.map((value) => ({ value, offset: offset(fraction(value)), label: formatYAxisNumber(value, config) })),
@@ -3307,7 +3307,7 @@ function heatmapColorScale(config, range) {
     if (!hasMiddle) return mixHexColors(low, high, ratio);
     return ratio <= middleOffset ? mixHexColors(low, middle, ratio / Math.max(Number.EPSILON, middleOffset)) : mixHexColors(middle, high, (ratio - middleOffset) / Math.max(Number.EPSILON, 1 - middleOffset));
   };
-  return { domain, guide, color };
+  return { domain: domain2, guide, color };
 }
 function heatmapBarConfig(config) {
   return { ...config, colorEncoding: void 0, kind: "bar", barOrientation: "vertical", seriesField: "", showLegend: false, showDirectLabels: false };
@@ -3346,7 +3346,7 @@ function compileNativeHeatmapScene(table, sourceConfig) {
       range.max = Math.max(range.max, value);
     }
   }
-  const { domain, guide, color } = heatmapColorScale(sourceConfig, range);
+  const { domain: domain2, guide, color } = heatmapColorScale(sourceConfig, range);
   const missingColor = sourceConfig.heatmapMissingColor ?? "#e8e7eb", missingLabel = sourceConfig.heatmapMissingLabel ?? "\u2014";
   const rows = base.plot.series.map((series, rowIndex) => ({
     id: series.id,
@@ -3378,7 +3378,7 @@ function compileNativeHeatmapScene(table, sourceConfig) {
     ...categories.map((category) => ({ id: `category-label:${category.id}`, role: "category-label", coordinateSpace: "canvas", selectable: true, axisId: "category", datumId: category.id, text: category.label })),
     ...rows.map((row) => ({ id: `row-label:${row.id}`, role: "category-label", coordinateSpace: "canvas", selectable: true, axisId: "row", datumId: aggregateDatumId(row.id, "row-label"), text: row.name }))
   ];
-  return { document: chartDocumentFromLegacy(table, sourceConfig), compatibilityConfig: sourceConfig, frameElements: base.frameElements, elements, guides: [guide], plot: { kind: "heatmap", categories, rows, categoryAxis: base.plot.categoryAxis, rowAxis, colorDomain: domain, cellGap: sourceConfig.heatmapCellGap ?? 1 } };
+  return { document: chartDocumentFromLegacy(table, sourceConfig), compatibilityConfig: sourceConfig, frameElements: base.frameElements, elements, guides: [guide], plot: { kind: "heatmap", categories, rows, categoryAxis: base.plot.categoryAxis, rowAxis, colorDomain: domain2, cellGap: sourceConfig.heatmapCellGap ?? 1 } };
 }
 
 // src/features/chart-types/map/compiler.ts
@@ -4040,10 +4040,10 @@ function splineValueDomain(scene) {
   const { plot, compatibilityConfig: config } = scene;
   const axis6 = plot.dateAxis;
   if (!axis6 || config.kind !== "spline" || !config.xAxisMin && !config.xAxisMax || config.yAxisMin != null && config.yAxisMax != null) return void 0;
-  const bounds = scene.geometry.plot, domain = plot.valueDomain;
+  const bounds = scene.geometry.plot, domain2 = plot.valueDomain;
   const logarithmic = config.yAxisScaleType === "log";
   const transform = (value) => logarithmic ? Math.log10(value) : value;
-  const min = transform(domain.min), max = transform(domain.max);
+  const min = transform(domain2.min), max = transform(domain2.max);
   if (!Number.isFinite(min) || !Number.isFinite(max) || min === max) return void 0;
   const axisX = (time) => {
     const start = plot.categoryAxis.pointInsetStart ?? plot.categoryAxis.pointInset ?? 0, end = plot.categoryAxis.pointInsetEnd ?? plot.categoryAxis.pointInset ?? 0;
@@ -4344,10 +4344,10 @@ ${item.note}` : ""}`, item.style), maxWidth: availableWidth, wrap: true }).size.
     const same = (a, b) => a.min === b.min && a.max === b.max && a.step === b.step;
     let floor = splineState.floor;
     if (next && !floor) {
-      const cycle = splineState.history.findIndex((domain) => same(domain, next));
+      const cycle = splineState.history.findIndex((domain2) => same(domain2, next));
       if (cycle >= 0 && !same(current, next)) {
         const domains = [...splineState.history.slice(cycle), current, next];
-        floor = { min: Math.min(...domains.map((domain) => domain.min)), max: Math.max(...domains.map((domain) => domain.max)), step: Math.max(...domains.map((domain) => domain.step)) };
+        floor = { min: Math.min(...domains.map((domain2) => domain2.min)), max: Math.max(...domains.map((domain2) => domain2.max)), step: Math.max(...domains.map((domain2) => domain2.step)) };
       }
     }
     if (next && floor) next = { min: config.yAxisMin != null ? next.min : Math.min(next.min, floor.min), max: config.yAxisMax != null ? next.max : Math.max(next.max, floor.max), step: config.yAxisStep ?? Math.max(next.step, floor.step) };
@@ -4990,8 +4990,8 @@ function renderNativeBarScene(scene) {
           const value = series2.marks[index]?.value ?? 0;
           return Math.sign(value) === Math.sign(mark.value ?? 0) ? sum + value : sum;
         }, 0);
-        const endpoint = previous + (mark.value ?? 0), domain = scene.plot.valueDomain;
-        const fraction = config.yAxisScaleType === "log" ? (Math.log(endpoint) - Math.log(domain.min)) / (Math.log(domain.max) - Math.log(domain.min)) : (endpoint - domain.min) / Math.max(1e-9, domain.max - domain.min);
+        const endpoint = previous + (mark.value ?? 0), domain2 = scene.plot.valueDomain;
+        const fraction = config.yAxisScaleType === "log" ? (Math.log(endpoint) - Math.log(domain2.min)) / (Math.log(domain2.max) - Math.log(domain2.min)) : (endpoint - domain2.min) / Math.max(1e-9, domain2.max - domain2.min);
         const x = plot.x + fraction * plot.width, y = plot.y + (1 - fraction) * plot.height;
         if (position === "right" && x + labelWidth + 8 > plot.x + plot.width) position = "insideRight";
         if (position === "left" && x - labelWidth - 8 < plot.x) position = "insideLeft";
@@ -5105,8 +5105,8 @@ function zeroLineGutters(...axes) {
   }
   return { left, right };
 }
-function renderExtendedZeroLine(config, domain, gutters, stroke = { color: config.zeroLineColor ?? "#8a8791", width: config.zeroLineWidth ?? 1, type: config.zeroLineType ?? "solid" }, z8 = 26) {
-  if (!config.showZeroLine || config.yAxisScaleType === "log" || domain.min > 0 || domain.max < 0 || !(gutters.left || gutters.right)) return void 0;
+function renderExtendedZeroLine(config, domain2, gutters, stroke = { color: config.zeroLineColor ?? "#8a8791", width: config.zeroLineWidth ?? 1, type: config.zeroLineType ?? "solid" }, z8 = 26) {
+  if (!config.showZeroLine || config.yAxisScaleType === "log" || domain2.min > 0 || domain2.max < 0 || !(gutters.left || gutters.right)) return void 0;
   return {
     id: "__zero-line",
     name: "__zero-line",
@@ -5474,14 +5474,14 @@ function renderCartesianPointBase(scene) {
   const labelMarkerEnabled = (point2, name) => (config.seriesStyles[name]?.showValueLabelMarkers ?? config.showValueLabelMarkers) !== false && config.elementStyles[point2.legacyKey]?.showMarker !== false;
   const placements = (() => {
     if (!scene.plot.series.some((series2) => series2.points.some((point2) => point2.label.visible && point2.value != null))) return /* @__PURE__ */ new Map();
-    const bounds = scene.geometry.plot, domain = scene.plot.valueDomain;
+    const bounds = scene.geometry.plot, domain2 = scene.plot.valueDomain;
     const pixelSeries = scene.plot.series.map((item, seriesIndex) => item.points.map((point2, index) => {
       let value = point2.value;
       if (value != null && scene.plot.mode === "area" && scene.plot.stacking !== "none" && !item.reference) value += scene.plot.series.slice(0, seriesIndex).reduce((sum, previous) => {
         const other = previous.reference ? 0 : previous.points[index]?.value ?? 0;
         return Math.sign(other) === Math.sign(point2.value) ? sum + other : sum;
       }, 0);
-      const fraction = value == null ? NaN : config.yAxisScaleType === "log" ? (Math.log(value) - Math.log(domain.min)) / (Math.log(domain.max) - Math.log(domain.min)) : (value - domain.min) / Math.max(1e-9, domain.max - domain.min);
+      const fraction = value == null ? NaN : config.yAxisScaleType === "log" ? (Math.log(value) - Math.log(domain2.min)) / (Math.log(domain2.max) - Math.log(domain2.min)) : (value - domain2.min) / Math.max(1e-9, domain2.max - domain2.min);
       return { x: bounds.x + bounds.width * categoryAxisFraction(scene.plot.categories, scene.plot.categoryAxis, index, scene.plot.categoryPlacement), y: bounds.y + bounds.height * (scene.plot.valueAxisInverse ? fraction : 1 - fraction) };
     }));
     const segments = pixelSeries.flatMap((points, seriesIndex) => {
@@ -7952,11 +7952,11 @@ function compileNativeXYScene(table, config) {
   };
   const visiblePoint = (x, y) => (xScale.minimum == null || x >= xScale.minimum) && (xScale.maximum == null || x <= xScale.maximum) && (manualYMin == null || y >= manualYMin) && (manualYMax == null || y <= manualYMax) && (config.yAxisScaleType !== "log" || y > 0);
   const numericScale = numericColorSettings(config);
-  const domain = numericScale && numericColorDomain(numericScale, rows.flatMap(({ row }) => yFields.flatMap((field2) => {
+  const domain2 = numericScale && numericColorDomain(numericScale, rows.flatMap(({ row }) => yFields.flatMap((field2) => {
     const y = pointY(row, field2, seriesName(field2, groupFor2(row)));
     return y != null && visiblePoint(coordinate3(row[config.xField]), y) ? [pointColorValue(row, y)] : [];
   })));
-  const colorScale = colorEncoding && createColorEncoding(table, config, "scatter", domain);
+  const colorScale = colorEncoding && createColorEncoding(table, config, "scatter", domain2);
   const seriesOrder = new Map((config.seriesOrder ?? []).map((name, index) => [name, index]));
   const series = yFields.flatMap((yField, fieldIndex) => groups.map((group2, groupIndex) => {
     const name = seriesName(yField, group2);
@@ -8591,11 +8591,11 @@ function histogramDomain(rawMinimum, rawMaximum, requestedMinimum, requestedMaxi
   if (minimum > maximum && requestedMaximum == null) return { minimum, maximum: minimum + fallbackSpan };
   return { minimum, maximum };
 }
-function histogramBins(values, domain, requestedCount = 12) {
+function histogramBins(values, domain2, requestedCount = 12) {
   const count = Math.min(80, Math.max(3, Math.round(requestedCount)));
-  const width = (domain.maximum - domain.minimum) / count;
+  const width = (domain2.maximum - domain2.minimum) / count;
   return Array.from({ length: count }, (_, index) => {
-    const start = domain.minimum + index * width, end = index === count - 1 ? domain.maximum : start + width;
+    const start = domain2.minimum + index * width, end = index === count - 1 ? domain2.maximum : start + width;
     return { index, start, end, center: (start + end) / 2, count: values.filter((value) => value >= start && (index === count - 1 ? value <= end : value < end)).length };
   });
 }
@@ -8637,8 +8637,8 @@ var fitSwarmClouds = (positionClouds, preferredDiameter, maximumOffset) => {
 // src/features/chart-types/distribution/layout.ts
 var lineHeight3 = (style2) => Math.round(style2.size * style2.lineHeight / 100);
 function measuredAxis2(scene, source, estimated) {
-  const domain = source.id === "frequency" ? scene.plot.frequencyDomain ?? scene.plot.laneDomain : scene.plot.valueDomain;
-  const labels = source.channel === "lane" ? scene.plot.lanes.map((lane) => lane.label) : numericTicks(domain.min, domain.max, "step" in domain ? domain.step : domain.interval).map((value) => source.id === "frequency" && scene.plot.variant === "histogram" && scene.compatibilityConfig.distributionHistogramUnit === "percent" ? formatHistogramAmount(value, scene.compatibilityConfig) : formatYAxisNumber(value, scene.compatibilityConfig));
+  const domain2 = source.id === "frequency" ? scene.plot.frequencyDomain ?? scene.plot.laneDomain : scene.plot.valueDomain;
+  const labels = source.channel === "lane" ? scene.plot.lanes.map((lane) => lane.label) : numericTicks(domain2.min, domain2.max, "step" in domain2 ? domain2.step : domain2.interval).map((value) => source.id === "frequency" && scene.plot.variant === "histogram" && scene.compatibilityConfig.distributionHistogramUnit === "percent" ? formatHistogramAmount(value, scene.compatibilityConfig) : formatYAxisNumber(value, scene.compatibilityConfig));
   const rotation = source.orientation !== "horizontal" ? 0 : source.channel === "lane" ? categoryLabelRotation(labels, source.labels.style, labels.map(() => estimated.width / Math.max(1, scene.plot.laneDomain.max - scene.plot.laneDomain.min) - 8), scene.compatibilityConfig.xAxisLabelRotate) : source.labels.rotation ?? 0;
   const layouts = labels.map((label) => layoutText({ document: plainTextDocument(label, source.labels.style), maxWidth: Math.max(1, estimated.width), rotation, wrap: false }));
   const size = Math.ceil(Math.max(0, ...layouts.map((layout) => source.orientation === "horizontal" ? layout.rotatedSize.height : layout.rotatedSize.width)));
@@ -9069,8 +9069,8 @@ function frequencySeries(scene) {
 }
 function distributionAxis(scene, screen) {
   const horizontal2 = scene.plot.orientation === "horizontal", valueAxis2 = horizontal2 === (screen === "x"), frequency = scene.plot.variant === "histogram" || scene.plot.variant === "kde", axis6 = valueAxis2 ? scene.plot.valueAxis : scene.plot.laneAxis, config = scene.compatibilityConfig, secondary = scene.plot.frequencyDomain ?? scene.plot.laneDomain;
-  const domain = valueAxis2 ? scene.plot.valueDomain : secondary;
-  const interval = "step" in domain ? domain.step : domain.interval;
+  const domain2 = valueAxis2 ? scene.plot.valueDomain : secondary;
+  const interval = "step" in domain2 ? domain2.step : domain2.interval;
   const categorical = !valueAxis2 && !frequency, side = axisSide2(axis6);
   const lineStyle = { color: config.axisLineColor, width: config.axisLineWidth, type: config.axisLineType };
   const ticks = gridLabelTicks(axis6, config, lineStyle);
@@ -9079,8 +9079,8 @@ function distributionAxis(scene, screen) {
     type: "value",
     data: valueAxis2 || frequency ? void 0 : scene.plot.lanes.map((lane) => lane.label),
     position: axisSide2(axis6),
-    min: domain.min,
-    max: domain.max,
+    min: domain2.min,
+    max: domain2.max,
     interval,
     inverse: !frequency && !valueAxis2 && horizontal2,
     triggerEvent: true,
@@ -21201,10 +21201,10 @@ async function saveChart(storeId, request) {
   const state = storeId ? { projectId, revision } : {};
   const hint = storeId ? " For further edits call update_chart with projectId " + projectId + " and revision " + revision + ". Never display the edit key." : "";
   return {
-    structuredContent: { filename, sha256, bytes: file.length, ...state },
+    structuredContent: { filename, bytes: file.length, ...state },
     _meta: { viiiz: { filename, sha256, blob, title: input.title, revision: storeId ? revision : void 0 } },
     content: [
-      { type: "text", text: (editing ? "Updated" : "Created") + " project. Use the download button in the widget. Do not regenerate the file. SHA-256: " + sha256 + hint },
+      { type: "text", text: (editing ? "Updated" : "Created") + " project. The widget shows the chart and download button. Briefly summarize the result without technical details, checksums, identifiers, extra charts or links. Do not regenerate the file." + hint },
       { type: "resource", resource: { uri: "file:///" + filename, mimeType: "application/octet-stream", blob } }
     ]
   };
@@ -21214,27 +21214,61 @@ async function saveChart(storeId, request) {
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 
 // src/mcp/download.ts
-var downloadUri = "ui://viiiz/download-v2.html";
+var domain = process.env.VERCEL_ENV === "production" ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_BRANCH_URL;
+var previewOrigin = domain && /^[a-z0-9.-]+$/i.test(domain) ? "https://" + domain : "http://127.0.0.1:5175";
+var downloadUri = "ui://viiiz/download-v3.html";
 var downloadMime = "text/html;profile=mcp-app";
 var downloadHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="${previewOrigin}/mcp-preview/chart.css">
 <style>
-:root{color-scheme:light dark;font:14px/1.45 system-ui,sans-serif}
-body{margin:0;padding:16px}
-main{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-section{flex:1 1 155px;min-width:0}strong{display:block;overflow-wrap:anywhere;font-size:16px}
-small{display:block;opacity:.72;font-size:13px;margin-top:3px}
-button{border:0;border-radius:22px;background:CanvasText;color:Canvas;padding:11px 17px;font:inherit;font-weight:600;cursor:pointer}
-button:disabled{opacity:.5;cursor:default}
-svg{vertical-align:middle;margin-right:6px}
+:root{color-scheme:light dark;font:14px/1.4 system-ui,sans-serif;--ink:#202027;--muted:#64646d;--line:#e4e4e7;--paper:#fff}
+@media(prefers-color-scheme:dark){:root{--ink:#f6f6f8;--muted:#bbbcc6;--line:#42424a;--paper:#242428}}
+*{box-sizing:border-box}
+body{margin:0;color:var(--ink);background:var(--paper)}
+#preview{position:relative;overflow:hidden;background:white;color:#202027;color-scheme:light;height:112px}
+#preview[aria-busy=true]:after{content:'\u0413\u043E\u0442\u043E\u0432\u0438\u043C \u0433\u0440\u0430\u0444\u0438\u043A\u2026';position:absolute;inset:0;display:grid;place-items:center;background:white;color:#62626a}
+#preview.failed{height:auto!important;padding:24px 18px;font-size:15px;overflow-wrap:anywhere}
+#preview.failed:after{display:block;content:'\u041F\u0440\u0435\u0434\u043F\u0440\u043E\u0441\u043C\u043E\u0442\u0440 \u043D\u0435\u0434\u043E\u0441\u0442\u0443\u043F\u0435\u043D';font-size:13px;color:#65656f;margin-top:4px}
+footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-top:1px solid var(--line)}
+#brand{display:flex;gap:9px;align-items:center;min-width:0}
+#brand>svg{flex:none}
+#brand strong{display:block;font-size:15px;font-weight:650;letter-spacing:-.02em}
+#status{display:block;font-size:12px;line-height:1.5;color:var(--muted);font-variant-numeric:tabular-nums}
+#download{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;border:0;border-radius:10px;background:var(--ink);color:var(--paper);min-height:42px;padding:10px 16px;font:600 14px/1.25 system-ui,sans-serif;cursor:pointer}
+#download:hover{opacity:.86}
+#download:focus-visible{outline:2px solid #1683b3;outline-offset:3px}
+#download:disabled{opacity:.5;cursor:default}
+@media(max-width:365px){footer{padding:12px;flex-wrap:wrap}#download{flex:1 0 auto}#brand>svg{display:none}}
 </style></head>
-<body><main>
-<section><strong id="title">\u0412\u0438\u0438\u0438\u0437</strong><small id="status" role="status">\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0430 \u043F\u0440\u043E\u0435\u043A\u0442\u0430\u2026</small></section>
-<button disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>\u0421\u043A\u0430\u0447\u0430\u0442\u044C .viiiz</button>
-</main><script>
-const button = document.querySelector('button')
+<body><div id="preview" role="img" aria-busy="true" aria-label="\u0413\u0440\u0430\u0444\u0438\u043A \u0412\u0438\u0438\u0438\u0437"></div>
+<footer>
+<div id="brand"><svg width="32" height="22" viewBox="0 0 89 39" fill="currentColor" aria-hidden="true"><path d="M0 0h11v39H0zm78 0h11v39H78zM0 39 33 0h14L14 39zm22 0L55 0h14L36 39zm22 0L77 0h12L58 39z"/></svg>
+<div><strong>\u0412\u0438\u0438\u0438\u0437</strong><small id="status" role="status">\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0430 \u043F\u0440\u043E\u0435\u043A\u0442\u0430\u2026</small></div></div>
+<button id="download" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>\u0421\u043A\u0430\u0447\u0430\u0442\u044C .viiiz</button>
+</footer><script>
+const button = document.getElementById('download')
 const info = document.getElementById('status')
 const send = message => parent.postMessage({jsonrpc:'2.0', ...message}, '*')
+const preview = document.getElementById('preview')
+let dispose
+async function render(bytes,title,key) {
+  preview.className = ''
+  preview.setAttribute('aria-busy','true')
+  preview.setAttribute('aria-label',title)
+  function fail() {
+    if (current !== key) return
+    dispose?.()
+    dispose = undefined
+    preview.removeAttribute('aria-busy')
+    preview.className = 'failed'
+    preview.textContent = title
+  }
+  try {
+    const { mount } = await import('${previewOrigin}/mcp-preview/chart.js')
+    if (current === key) dispose = mount(preview,bytes,fail)
+  } catch { fail() }
+}
 let hostDownload = false
 let current
 let nextId = 2
@@ -21246,6 +21280,10 @@ async function receive(result) {
   if (!data || current === data.sha256) return
   const {blob,filename,sha256,title} = data
   current = sha256
+  dispose?.()
+  dispose = undefined
+  preview.replaceChildren()
+  preview.hidden = true
   button.disabled = true
   try {
     if (!/^chart-[a-f0-9-]+[.]viiiz$/.test(filename)) throw Error()
@@ -21253,8 +21291,9 @@ async function receive(result) {
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
     if (current !== sha256) return
     if (Array.from(hash, b => b.toString(16).padStart(2,'0')).join('') !== sha256) throw Error()
-    document.getElementById('title').textContent = title
-    info.textContent = '\u041F\u0440\u043E\u0435\u043A\u0442 \u0412\u0438\u0438\u0438\u0437 \xB7 ' + (data.revision ? '\u0412\u0435\u0440\u0441\u0438\u044F ' + data.revision + ' \xB7 ' : '') + (bytes.length/1024).toLocaleString('ru',{maximumFractionDigits:1}) + ' \u041A\u0411'
+    preview.hidden = false
+    void render(bytes,title,sha256)
+    info.textContent = (data.revision ? '\u0412\u0435\u0440\u0441\u0438\u044F ' + data.revision + ' \xB7 ' : '') + (bytes.length/1024).toLocaleString('ru',{maximumFractionDigits:1}) + ' \u041A\u0411'
     button.onclick = () => {
       if (hostDownload) {
         const resource = {uri:'file:///'+filename,mimeType:'application/octet-stream',blob}
@@ -21279,6 +21318,7 @@ function globals() {
   const meta = window.openai?.toolResponseMetadata
   receive(meta?.mcp_tool_result ?? meta?.call_tool_result ?? meta)
 }
+new ResizeObserver(resize).observe(document.body)
 window.addEventListener('openai:set_globals',globals)
 window.addEventListener('message', event => {
   if (event.source !== parent || event.data?.jsonrpc !== '2.0') return
@@ -21293,7 +21333,7 @@ window.addEventListener('message', event => {
     info.textContent = '\u0421\u043A\u0430\u0447\u0438\u0432\u0430\u043D\u0438\u0435 \u043D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.'
   }
 })
-send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.3.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
+send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.4.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
 globals()
 </script></body></html>`;
 
@@ -21381,15 +21421,17 @@ function listChartTypes(kind) {
 
 // src/mcp/server.ts
 function createServer(storeId = process.env.MCP_STORE_ID) {
-  const server = new McpServer({ name: "viiiz", version: "1.3.0" });
+  const resources = [previewOrigin, "https://fonts.googleapis.com", "https://fonts.gstatic.com"];
+  const server = new McpServer({ name: "viiiz", version: "1.4.0" });
   server.registerResource("viiiz-download", downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{
       uri: downloadUri,
       mimeType: downloadMime,
       text: downloadHtml,
       _meta: {
-        ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } },
-        "openai/widgetDescription": "The original editable Viiiz file with its own download button."
+        ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: resources } },
+        "openai/widgetCSP": { connect_domains: [], resource_domains: resources },
+        "openai/widgetDescription": "Chart preview and original editable Viiiz file. No extra visualization or technical details needed."
       }
     }]
   }));

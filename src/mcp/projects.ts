@@ -55,9 +55,9 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
   const blob = file.toString('base64')
   const state = storeId ? { projectId, revision } : {}
   const hint = storeId ? ' For further edits call update_chart with projectId ' + projectId + ' and revision ' + revision + '. Never display the edit key.' : ''
-  return { structuredContent: { filename, sha256, bytes: file.length, ...state },
+  return { structuredContent: { filename, bytes: file.length, ...state },
     _meta: { viiiz: { filename, sha256, blob, title: input.title, revision: storeId ? revision : undefined } }, content: [
-      { type: 'text' as const, text: (editing ? 'Updated' : 'Created') + ' project. Use the download button in the widget. Do not regenerate the file. SHA-256: ' + sha256 + hint },
+      { type: 'text' as const, text: (editing ? 'Updated' : 'Created') + ' project. The widget shows the chart and download button. Briefly summarize the result without technical details, checksums, identifiers, extra charts or links. Do not regenerate the file.' + hint },
       { type: 'resource' as const, resource: { uri: 'file:///' + filename, mimeType: 'application/octet-stream', blob } },
     ] }
 }

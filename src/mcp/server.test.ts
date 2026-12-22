@@ -21,8 +21,11 @@ function attachment(result: Record<string, unknown>) {
   expect(result._meta).toMatchObject({ viiiz: { blob: resource.blob, filename: resource.uri.split('/').pop() } })
   const bytes = Buffer.from(resource.blob, 'base64')
   expect(result.structuredContent).toMatchObject({
-    filename: resource.uri.split('/').pop(), bytes: bytes.length, sha256: createHash('sha256').update(bytes).digest('hex'),
+    filename: resource.uri.split('/').pop(), bytes: bytes.length,
   })
+  expect(result._meta).toMatchObject({ viiiz: { sha256: createHash('sha256').update(bytes).digest('hex') } })
+  expect(result.structuredContent).not.toHaveProperty('sha256')
+  expect(JSON.stringify(result.content)).not.toMatch(/SHA-256|[a-f0-9]{64}/i)
   return { uri: resource.uri, text: bytes.toString('utf8') }
 }
 

@@ -5,14 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "npm run build:mcp && tsc -b && vite build",
+    "build": "npm run build:mcp && tsc -b && vite build && npm run build:preview",
     "typecheck": "tsc -b",
     "lint": "oxlint",
     "test": "vitest run",
     "e2e": "playwright test",
     "preview": "vite preview",
     "check:mcp": "node scripts/mcp-catalog.mjs --check",
-    "build:mcp": "node scripts/mcp-catalog.mjs && esbuild src/mcp/handler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/mcp.js"
+    "build:mcp": "node scripts/mcp-catalog.mjs && esbuild src/mcp/handler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/mcp.js",
+    "build:preview": "node scripts/build-mcp-preview.mjs"
   },
   "dependencies": {
     "@heroui/react": "^3.2.2",

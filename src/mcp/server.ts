@@ -1,16 +1,18 @@
 import { editInput, saveChart } from './projects'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { downloadHtml, downloadMime, downloadUri } from './download'
+import { downloadHtml, downloadMime, downloadUri, previewOrigin } from './download'
 import { listChartTypes } from './chartTypes'
 import { createKinds, lookupSettings, settingsInput } from './settings'
 import { chartInput } from './chart'
 
 export function createServer(storeId = process.env.MCP_STORE_ID) {
-  const server = new McpServer({ name: 'viiiz', version: '1.3.0' })
+  const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
+  const server = new McpServer({ name: 'viiiz', version: '1.4.0' })
   server.registerResource('viiiz-download', downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{ uri: downloadUri, mimeType: downloadMime, text: downloadHtml,
-      _meta: { ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: [] } },
-        'openai/widgetDescription': 'The original editable Viiiz file with its own download button.' } }],
+      _meta: { ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: resources } },
+        'openai/widgetCSP': { connect_domains: [], resource_domains: resources },
+        'openai/widgetDescription': 'Chart preview and original editable Viiiz file. No extra visualization or technical details needed.' } }],
   }))
   server.registerTool('list_chart_types', {
     title: 'Типы графиков и роли столбцов',
