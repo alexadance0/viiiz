@@ -2,8 +2,16 @@
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 
 // src/mcp/projects.ts
-import { createHash, randomUUID } from "node:crypto";
+import { createHash as createHash2, randomBytes as randomBytes2, randomUUID } from "node:crypto";
+import { get as get2, put as put2, BlobPreconditionFailedError as BlobPreconditionFailedError2 } from "@vercel/blob";
+
+// src/mcp/snapshot.ts
+import { createHash, randomBytes } from "node:crypto";
 import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
+var digest = (key2) => createHash("sha256").update(key2).digest("hex");
+var snapshotPath = (key2) => "snapshots/" + digest(key2) + ".viiiz";
+
+// src/mcp/projects.ts
 import { z as z7 } from "zod";
 
 // src/mcp/chart.ts
@@ -21156,7 +21164,7 @@ var editInput = {
   revision: z7.number().int().positive().describe("Latest revision of this project"),
   changes
 };
-var path = (id) => "mcp/" + createHash("sha256").update(id).digest("hex") + ".json";
+var path = (id) => "mcp/" + createHash2("sha256").update(id).digest("hex") + ".json";
 var conflict = "The project has changed. Do not overwrite or create a copy. Use the latest revision from the chat.";
 var failure = (text4) => ({ isError: true, content: [{ type: "text", text: text4 }] });
 async function saveChart(storeId, request) {
@@ -21167,7 +21175,7 @@ async function saveChart(storeId, request) {
   try {
     if (editing) {
       if (!storeId) return failure("Editing is unavailable.");
-      const stored = await get(path(projectId), { storeId, access: "private", useCache: false });
+      const stored = await get2(path(projectId), { storeId, access: "private", useCache: false });
       if (stored?.statusCode !== 200) return failure("Unknown or expired project.");
       const previous = await new Response(stored.stream).json();
       if (previous.expires <= Date.now()) return failure("Unknown or expired project.");
@@ -21188,23 +21196,26 @@ async function saveChart(storeId, request) {
     return failure(error instanceof Error ? error.message : "Invalid project");
   }
   if (file.length > 15e5) return failure("Project too large for MCP delivery.");
+  let openKey;
   if (storeId) {
     draft.expires = Date.now() + 7 * 864e5;
     try {
-      await put(path(projectId), JSON.stringify(draft), { storeId, access: "private", ttlDays: 7, ifMatch, addRandomSuffix: false });
+      openKey = randomBytes2(32).toString("hex");
+      await put2(snapshotPath(openKey), file, { storeId, access: "private", ttlDays: 7, addRandomSuffix: false });
+      await put2(path(projectId), JSON.stringify(draft), { storeId, access: "private", ttlDays: 7, ifMatch, addRandomSuffix: false });
     } catch (error) {
-      return failure(error instanceof BlobPreconditionFailedError ? conflict : "Could not save project. Retry later.");
+      return failure(error instanceof BlobPreconditionFailedError2 ? conflict : "Could not save project. Retry later.");
     }
   }
-  const sha256 = createHash("sha256").update(file).digest("hex");
+  const sha256 = createHash2("sha256").update(file).digest("hex");
   const blob = file.toString("base64");
   const state = storeId ? { projectId, revision } : {};
   const hint = storeId ? " For further edits call update_chart with projectId " + projectId + " and revision " + revision + ". Never display the edit key." : "";
   return {
     structuredContent: { filename, bytes: file.length, ...state },
-    _meta: { viiiz: { filename, sha256, blob, title: input.title, revision: storeId ? revision : void 0 } },
+    _meta: { viiiz: { openKey, filename, sha256, blob, title: input.title, revision: storeId ? revision : void 0 } },
     content: [
-      { type: "text", text: (editing ? "Updated" : "Created") + " project. The widget shows the chart and download button. Briefly summarize the result without technical details, checksums, identifiers, extra charts or links. Do not regenerate the file." + hint },
+      { type: "text", text: (editing ? "Updated" : "Created") + " project. The widget shows the chart, editor and download buttons. Briefly summarize the result without technical details, checksums, identifiers, extra charts or links. Do not regenerate the file." + hint },
       { type: "resource", resource: { uri: "file:///" + filename, mimeType: "application/octet-stream", blob } }
     ]
   };
@@ -21216,7 +21227,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 // src/mcp/download.ts
 var domain = process.env.VERCEL_ENV === "production" ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_BRANCH_URL;
 var previewOrigin = domain && /^[a-z0-9.-]+$/i.test(domain) ? "https://" + domain : "http://127.0.0.1:5175";
-var downloadUri = "ui://viiiz/download-v3.html";
+var downloadUri = "ui://viiiz/download-v4.html";
 var downloadMime = "text/html;profile=mcp-app";
 var downloadHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -21235,19 +21246,34 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 #brand>svg{flex:none}
 #brand strong{display:block;font-size:15px;font-weight:650;letter-spacing:-.02em}
 #status{display:block;font-size:12px;line-height:1.5;color:var(--muted);font-variant-numeric:tabular-nums}
-#download{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;border:0;border-radius:10px;background:var(--ink);color:var(--paper);min-height:42px;padding:10px 16px;font:600 14px/1.25 system-ui,sans-serif;cursor:pointer}
-#download:hover{opacity:.86}
-#download:focus-visible{outline:2px solid #1683b3;outline-offset:3px}
-#download:disabled{opacity:.5;cursor:default}
-@media(max-width:365px){footer{padding:12px;flex-wrap:wrap}#download{flex:1 0 auto}#brand>svg{display:none}}
+#actions{display:flex;align-items:center;gap:8px}
+#actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;border:0;border-radius:10px;background:var(--ink);color:var(--paper);min-height:42px;padding:10px 16px;font:600 14px/1.25 system-ui,sans-serif;cursor:pointer}
+#actions button:hover{opacity:.86}
+#actions button:focus-visible{outline:2px solid #1683b3;outline-offset:3px}
+#actions button:disabled{opacity:.5;cursor:default}
+#actions [hidden]{display:none}
+#actions:has(#open:not([hidden])) #download{background:transparent;color:var(--ink);border:1px solid var(--line)}
+@media(max-width:530px){
+  #actions:has(#open:not([hidden])) #download{width:42px;padding:0}
+  #actions:has(#open:not([hidden])) #download span{display:none}
+  footer{padding:12px;flex-wrap:wrap}
+}
+@media(max-width:385px){
+  #actions{width:100%}#actions #open,#actions:has(#open[hidden]) #download{flex:1}
+  #brand>svg{width:26px}#brand>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+}
 </style></head>
 <body><div id="preview" role="img" aria-busy="true" aria-label="\u0413\u0440\u0430\u0444\u0438\u043A \u0412\u0438\u0438\u0438\u0437"></div>
 <footer>
 <div id="brand"><svg width="32" height="22" viewBox="0 0 89 39" fill="currentColor" aria-hidden="true"><path d="M0 0h11v39H0zm78 0h11v39H78zM0 39 33 0h14L14 39zm22 0L55 0h14L36 39zm22 0L77 0h12L58 39z"/></svg>
 <div><strong>\u0412\u0438\u0438\u0438\u0437</strong><small id="status" role="status">\u041F\u043E\u0434\u0433\u043E\u0442\u043E\u0432\u043A\u0430 \u043F\u0440\u043E\u0435\u043A\u0442\u0430\u2026</small></div></div>
-<button id="download" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg>\u0421\u043A\u0430\u0447\u0430\u0442\u044C .viiiz</button>
+<div id="actions">
+<button id="download" aria-label="\u0421\u043A\u0430\u0447\u0430\u0442\u044C .viiiz" title="\u0421\u043A\u0430\u0447\u0430\u0442\u044C .viiiz" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>\u0421\u043A\u0430\u0447\u0430\u0442\u044C .viiiz</span></button>
+<button id="open" hidden>\u041E\u0442\u043A\u0440\u044B\u0442\u044C \u0432 \u0412\u0438\u0438\u0438\u0437<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
+</div>
 </footer><script>
 const button = document.getElementById('download')
+const editor = document.getElementById('open')
 const info = document.getElementById('status')
 const send = message => parent.postMessage({jsonrpc:'2.0', ...message}, '*')
 const preview = document.getElementById('preview')
@@ -21272,6 +21298,7 @@ async function render(bytes,title,key) {
 let hostDownload = false
 let current
 let nextId = 2
+let openId
 function resize() {
   send({method:'ui/notifications/size-changed',params:{height:document.body.offsetHeight}})
 }
@@ -21284,6 +21311,7 @@ async function receive(result) {
   dispose = undefined
   preview.replaceChildren()
   preview.hidden = true
+  editor.hidden = true
   button.disabled = true
   try {
     if (!/^chart-[a-f0-9-]+[.]viiiz$/.test(filename)) throw Error()
@@ -21308,6 +21336,33 @@ async function receive(result) {
         setTimeout(() => URL.revokeObjectURL(link.href),60000)
       }
     }
+    if (/^[a-f0-9]{64}$/.test(data.openKey)) {
+      editor.hidden = false
+      editor.disabled = false
+      editor.onclick = async () => {
+        try {
+          editor.disabled = true
+          const response = await fetch('${previewOrigin}/api/snapshot?issue', {
+            method:'POST', headers:{Authorization:'Bearer ' + data.openKey}, credentials:'omit',
+            redirect:'error', signal:AbortSignal.timeout(20000)
+          })
+          if (current !== sha256) return
+          if (response.status === 404) {
+            info.textContent = '\u0421\u0440\u043E\u043A \u043E\u0442\u043A\u0440\u044B\u0442\u0438\u044F \u0438\u0441\u0442\u0451\u043A. \u0421\u043A\u0430\u0447\u0430\u0439\u0442\u0435 \u043F\u0440\u043E\u0435\u043A\u0442.'
+            return
+          }
+          const ticket = await response.text()
+          if (!response.ok || !/^[a-f0-9]{64}$/.test(ticket)) throw Error()
+          const href = '${previewOrigin}/editor#viiiz=' + ticket
+          if (window.openai?.openExternal) await window.openai.openExternal({href, redirectUrl:false})
+          else if (parent !== window) {
+            openId = nextId++
+            send({id:openId,method:'ui/open-link',params:{url:href}})
+          } else window.open(href,'_blank','noopener,noreferrer')
+        } catch { info.textContent = '\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0440\u0435\u0434\u0430\u043A\u0442\u043E\u0440. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.' }
+        finally { editor.disabled = false }
+      }
+    }
     button.disabled = false
   } catch {
     info.textContent = '\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043F\u0440\u043E\u0432\u0435\u0440\u0438\u0442\u044C \u0444\u0430\u0439\u043B. \u0421\u043E\u0437\u0434\u0430\u0439\u0442\u0435 \u043F\u0440\u043E\u0435\u043A\u0442 \u0435\u0449\u0451 \u0440\u0430\u0437.'
@@ -21329,11 +21384,15 @@ window.addEventListener('message', event => {
     resize()
   } else if (method === 'ui/notifications/tool-result') receive(params)
   else if (id >= 2 && (error || result?.isError)) {
+    if (id === openId) {
+      info.textContent = '\u041D\u0435 \u0443\u0434\u0430\u043B\u043E\u0441\u044C \u043E\u0442\u043A\u0440\u044B\u0442\u044C \u0440\u0435\u0434\u0430\u043A\u0442\u043E\u0440. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.'
+      return
+    }
     hostDownload = false
     info.textContent = '\u0421\u043A\u0430\u0447\u0438\u0432\u0430\u043D\u0438\u0435 \u043D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.'
   }
 })
-send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.4.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
+send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.5.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
 globals()
 </script></body></html>`;
 
@@ -21422,16 +21481,16 @@ function listChartTypes(kind) {
 // src/mcp/server.ts
 function createServer(storeId = process.env.MCP_STORE_ID) {
   const resources = [previewOrigin, "https://fonts.googleapis.com", "https://fonts.gstatic.com"];
-  const server = new McpServer({ name: "viiiz", version: "1.4.0" });
+  const server = new McpServer({ name: "viiiz", version: "1.5.0" });
   server.registerResource("viiiz-download", downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{
       uri: downloadUri,
       mimeType: downloadMime,
       text: downloadHtml,
       _meta: {
-        ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: resources } },
-        "openai/widgetCSP": { connect_domains: [], resource_domains: resources },
-        "openai/widgetDescription": "Chart preview and original editable Viiiz file. No extra visualization or technical details needed."
+        ui: { prefersBorder: true, csp: { connectDomains: [previewOrigin], resourceDomains: resources } },
+        "openai/widgetCSP": { connect_domains: [previewOrigin], resource_domains: resources, redirect_domains: [previewOrigin] },
+        "openai/widgetDescription": "Chart preview, open in editor and original editable Viiiz file. No extra visualization or technical details needed."
       }
     }]
   }));

@@ -1,5 +1,6 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob'
+import { snapshotPath } from './snapshot'
 import { z } from 'zod'
 import { createChartFile, type ChartInput } from './chart'
 import { applyChanges, changes } from './edit'
@@ -43,9 +44,12 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
     return failure(error instanceof Error ? error.message : 'Invalid project')
   }
   if (file.length > 1500000) return failure('Project too large for MCP delivery.')
+  let openKey: string | undefined
   if (storeId) {
     draft.expires = Date.now() + 7 * 86400000
     try {
+      openKey = randomBytes(32).toString('hex')
+      await put(snapshotPath(openKey), file, { storeId, access: 'private', ttlDays: 7, addRandomSuffix: false })
       await put(path(projectId), JSON.stringify(draft), { storeId, access: 'private', ttlDays: 7, ifMatch, addRandomSuffix: false })
     } catch (error) {
       return failure(error instanceof BlobPreconditionFailedError ? conflict : 'Could not save project. Retry later.')
@@ -56,8 +60,8 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
   const state = storeId ? { projectId, revision } : {}
   const hint = storeId ? ' For further edits call update_chart with projectId ' + projectId + ' and revision ' + revision + '. Never display the edit key.' : ''
   return { structuredContent: { filename, bytes: file.length, ...state },
-    _meta: { viiiz: { filename, sha256, blob, title: input.title, revision: storeId ? revision : undefined } }, content: [
-      { type: 'text' as const, text: (editing ? 'Updated' : 'Created') + ' project. The widget shows the chart and download button. Briefly summarize the result without technical details, checksums, identifiers, extra charts or links. Do not regenerate the file.' + hint },
+    _meta: { viiiz: { openKey, filename, sha256, blob, title: input.title, revision: storeId ? revision : undefined } }, content: [
+      { type: 'text' as const, text: (editing ? 'Updated' : 'Created') + ' project. The widget shows the chart, editor and download buttons. Briefly summarize the result without technical details, checksums, identifiers, extra charts or links. Do not regenerate the file.' + hint },
       { type: 'resource' as const, resource: { uri: 'file:///' + filename, mimeType: 'application/octet-stream', blob } },
     ] }
 }

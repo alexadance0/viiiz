@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import type { EditorProject } from './project'
+import { parseProject, type EditorProject } from './project'
 import { clearActiveProject, loadSession, projectInfo, projectName, saveProject, saveProjectPreview, type SavedProject, type SavedProjectInfo } from './storage'
 
 export function useProjectAutosave(project: EditorProject | null, restore: (project: EditorProject) => void, reset: () => void, thumbnail: () => Promise<string | undefined>) {
+  const [snapshotKey] = useState(() => window.location.hash.startsWith('#viiiz=') ? window.location.hash.slice(7) : null)
   const [ready, setReady] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
@@ -41,6 +42,28 @@ export function useProjectAutosave(project: EditorProject | null, restore: (proj
   useEffect(() => {
     mounted.current = true
     let alive = true
+    if (snapshotKey !== null) {
+      window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
+      const controller = new AbortController()
+      const timeout = window.setTimeout(() => controller.abort(), 30000)
+      const openSnapshot = async () => {
+        if (!/^[a-f0-9]{64}$/.test(snapshotKey)) throw Error()
+        // Let StrictMode dispose the first mount before consuming a one-time ticket.
+        await Promise.resolve()
+        if (!alive) return
+        const response = await fetch('/api/snapshot', {
+          method: 'POST', headers: { Authorization: 'Bearer ' + snapshotKey }, signal: controller.signal,
+          redirect: 'error', cache: 'no-store',
+        })
+        if (!response.ok) throw Error()
+        const snapshot = parseProject(await response.text())
+        if (alive) await openProject(snapshot)
+      }
+      void openSnapshot().catch(() => {
+        if (alive) setError('Не удалось открыть график из чата. Ссылка одноразовая и действует 10 минут. Снова нажмите «Открыть в Виииз» в карточке.')
+      }).finally(() => { clearTimeout(timeout); if (alive) setReady(true) })
+      return () => { alive = false; mounted.current = false; clearTimeout(timeout); controller.abort(); requestSave() }
+    }
     void loadSession().then((session) => {
       if (!alive || !session || current.current) return
       info.current = session.info; setActive(session.info)

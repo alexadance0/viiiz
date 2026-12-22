@@ -11,7 +11,7 @@ test.beforeAll(() => { execFileSync(process.execPath, ['scripts/build-mcp-previe
 test('widget verifies and downloads the original project without reserializing', async ({ page }) => {
   const title = 'Май <июнь> & «июль»'
   const original = Buffer.from(createChartFile({ ...chartExample('bubble'), title }))
-  const file = { filename: 'chart-abc.viiiz', title, blob: original.toString('base64'), sha256: createHash('sha256').update(original).digest('hex') }
+  const file = { openKey: 'b'.repeat(64), revision: 1, filename: 'chart-abc.viiiz', title, blob: original.toString('base64'), sha256: createHash('sha256').update(original).digest('hex') }
   await page.setViewportSize({ width: 650, height: 660 })
   await page.route('**/mcp-preview/*', route => route.fulfill({ path: 'dist/mcp-preview/' + route.request().url().split('/').pop() }))
   await page.route('**/widget', route => route.fulfill({ contentType: 'text/html', body: downloadHtml }))
@@ -31,6 +31,23 @@ test('widget verifies and downloads the original project without reserializing',
   await page.setViewportSize({ width: 320, height: 640 })
   await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(320)
   await page.locator('body').screenshot({ path: 'test-results/mobile.png' })
+  const ticket = 'c'.repeat(64)
+  await page.route('**/api/snapshot?issue', async route => {
+    expect(route.request().headers().authorization).toBe('Bearer ' + file.openKey)
+    await route.fulfill({ contentType: 'text/plain', body: ticket })
+  })
+  await page.context().route('**/api/snapshot', async route => {
+    expect(route.request().method()).toBe('POST')
+    expect(route.request().headers().authorization).toBe('Bearer ' + ticket)
+    await route.fulfill({ contentType: 'application/json', body: original })
+  })
+  const [editor] = await Promise.all([page.context().waitForEvent('page'), page.getByRole('button', { name: 'Открыть в Виииз' }).click()])
+  await expect(editor.locator('.chart-canvas-shell')).toHaveAttribute('data-render-status', 'settled', { timeout: 15000 })
+  await expect(editor.locator('.chart-canvas-shell')).toContainText(title)
+  await expect(editor).toHaveURL(/\/editor$/)
+  await editor.reload()
+  await expect(editor.locator('.chart-canvas-shell')).toContainText(title)
+  await editor.close()
   const [download] = await Promise.all([page.waitForEvent('download'), button.click()])
   expect(download.suggestedFilename()).toBe(file.filename)
   expect((await readFile(await download.path())).equals(original)).toBe(true)
@@ -53,4 +70,11 @@ test('card renders every editor type', async ({ page }) => {
     await expect(page.locator('#preview'), id).toHaveAttribute('aria-busy', 'false')
     await expect(page.getByRole('status')).toContainText('Версия 2')
   }
+})
+
+test('expired card links report a recovery path and clear the fragment', async ({ page }) => {
+  await page.route('**/api/snapshot', route => route.fulfill({ status: 404 }))
+  await page.goto('/editor#viiiz=' + 'a'.repeat(64))
+  await expect(page.getByRole('alert')).toContainText('Ссылка одноразовая', { timeout: 15000 })
+  await expect(page).toHaveURL(/\/editor$/)
 })

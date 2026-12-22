@@ -16,7 +16,11 @@ it('edits the same currency project across requests without losing data or neste
   const created = await saveChart('store', input)
   if (!('structuredContent' in created)) throw Error(JSON.stringify(created))
   const { projectId, filename } = created.structuredContent
-  const [path, body, options] = vi.mocked(put).mock.calls[0]
+  const [path, body, options] = vi.mocked(put).mock.calls[1]
+  const key = created._meta.viiiz.openKey!
+  expect(key).toMatch(/^[a-f0-9]{64}$/)
+  expect(JSON.stringify([created.content, created.structuredContent])).not.toContain(key)
+  expect(vi.mocked(put).mock.calls[0][1]).toEqual(Buffer.from(created._meta.viiiz.blob, 'base64'))
   expect(options).toMatchObject({ access: 'private', ttlDays: 7 })
   expect(path).not.toContain(projectId)
   vi.mocked(get).mockImplementation(async () => ({
@@ -27,8 +31,8 @@ it('edits the same currency project across requests without losing data or neste
     settings: { seriesStyles: { Евро: { color: '#cc3311' } } } } })
   if (!('_meta' in updated)) throw Error(JSON.stringify(updated))
   expect(updated.structuredContent).toMatchObject({ projectId, filename, revision: 2 })
-  expect(vi.mocked(put).mock.calls[1][0]).toBe(path)
-  expect(vi.mocked(put).mock.calls[1][2]).toMatchObject({ ifMatch: 'original', ttlDays: 7 })
+  expect(vi.mocked(put).mock.calls[3][0]).toBe(path)
+  expect(vi.mocked(put).mock.calls[3][2]).toMatchObject({ ifMatch: 'original', ttlDays: 7 })
   const project = parseProject(Buffer.from(updated._meta.viiiz.blob, 'base64').toString())
   expect(project.config).toMatchObject({ title: 'Изменено', numberSuffix: '%', seriesStyles: { Евро: { color: '#cc3311', lineWidth: 3 } } })
   expect(project.table.rows).toHaveLength(26)
@@ -39,5 +43,7 @@ it('edits the same currency project across requests without losing data or neste
   vi.spyOn(Date, 'now').mockReturnValueOnce(Date.now() + 8 * 86400000)
   expect(await saveChart('store', { ...base, changes: { title: 'expired' } })).toMatchObject({ isError: true })
   vi.restoreAllMocks()
-  expect(put).toHaveBeenCalledTimes(2)
+  expect(updated._meta.viiiz.openKey).not.toEqual(key)
+  expect(vi.mocked(put).mock.calls[2][1]).toEqual(Buffer.from(updated._meta.viiiz.blob, 'base64'))
+  expect(put).toHaveBeenCalledTimes(4)
 })

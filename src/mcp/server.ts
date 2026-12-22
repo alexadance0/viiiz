@@ -7,12 +7,12 @@ import { chartInput } from './chart'
 
 export function createServer(storeId = process.env.MCP_STORE_ID) {
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
-  const server = new McpServer({ name: 'viiiz', version: '1.4.0' })
+  const server = new McpServer({ name: 'viiiz', version: '1.5.0' })
   server.registerResource('viiiz-download', downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{ uri: downloadUri, mimeType: downloadMime, text: downloadHtml,
-      _meta: { ui: { prefersBorder: true, csp: { connectDomains: [], resourceDomains: resources } },
-        'openai/widgetCSP': { connect_domains: [], resource_domains: resources },
-        'openai/widgetDescription': 'Chart preview and original editable Viiiz file. No extra visualization or technical details needed.' } }],
+      _meta: { ui: { prefersBorder: true, csp: { connectDomains: [previewOrigin], resourceDomains: resources } },
+        'openai/widgetCSP': { connect_domains: [previewOrigin], resource_domains: resources, redirect_domains: [previewOrigin] },
+        'openai/widgetDescription': 'Chart preview, open in editor and original editable Viiiz file. No extra visualization or technical details needed.' } }],
   }))
   server.registerTool('list_chart_types', {
     title: 'Типы графиков и роли столбцов',

@@ -12,7 +12,7 @@
     "e2e": "playwright test",
     "preview": "vite preview",
     "check:mcp": "node scripts/mcp-catalog.mjs --check",
-    "build:mcp": "node scripts/mcp-catalog.mjs && esbuild src/mcp/handler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/mcp.js",
+    "build:mcp": "node scripts/mcp-catalog.mjs && esbuild src/mcp/handler.ts --bundle --platform=node --format=esm --packages=external --outfile=api/mcp.js && esbuild src/mcp/snapshot.ts --bundle --platform=node --format=esm --packages=external --outfile=api/snapshot.js",
     "build:preview": "node scripts/build-mcp-preview.mjs"
   },
   "dependencies": {
