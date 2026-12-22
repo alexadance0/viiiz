@@ -1,5 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
-import { get, put, BlobPreconditionFailedError } from '@vercel/blob'
+import { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } from '@vercel/blob'
 import { snapshotPath } from './snapshot'
 import { z } from 'zod'
 import { createChartFile, type ChartInput } from './chart'
@@ -25,17 +25,22 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
   try {
     if (editing) {
       if (!storeId) return failure('Editing is unavailable.')
+      // Read the canonical storage ETag before fetching the body. GET may expose
+      // an HTTP representation tag (e.g. compressed JSON). A race after HEAD
+      // still fails the conditional write, even if GET sees the newer document.
+      ifMatch = (await head(path(projectId), { storeId })).etag
+      if (!ifMatch) return failure('Cannot safely verify project version. Retry later.')
       const stored = await get(path(projectId), { storeId, access: 'private', useCache: false })
       if (stored?.statusCode !== 200) return failure(expired)
       const previous: Draft = await new Response(stored.stream).json()
       if (previous.expires <= Date.now()) return failure(expired)
       if (previous.revision !== request.revision) return failure('Current revision: ' + previous.revision + '. ' + conflict)
-      ifMatch = stored.blob.etag
       draft = { ...previous, input: applyChanges(previous.input, request.changes), revision: previous.revision + 1 }
     } else {
       draft = { input: request, filename: 'chart-' + randomUUID() + '.viiiz', revision: 1, expires: 0 }
     }
   } catch (error) {
+    if (error instanceof BlobNotFoundError) return failure(expired)
     return failure(error instanceof z.ZodError || (error instanceof Error && /^(Unknown cell|Use either)/.test(error.message)) ? error.message : 'Could not load the project. Retry later.')
   }
   const { input, filename, revision } = draft

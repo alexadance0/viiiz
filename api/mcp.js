@@ -3,7 +3,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 
 // src/mcp/projects.ts
 import { createHash as createHash2, randomBytes as randomBytes2, randomUUID } from "node:crypto";
-import { get as get2, put as put2, BlobPreconditionFailedError as BlobPreconditionFailedError2 } from "@vercel/blob";
+import { get as get2, head, put as put2, BlobNotFoundError, BlobPreconditionFailedError as BlobPreconditionFailedError2 } from "@vercel/blob";
 
 // src/mcp/snapshot.ts
 import { createHash, randomBytes } from "node:crypto";
@@ -9275,9 +9275,9 @@ function renderComparisonStemScene(scene) {
         const connector = arrow ? scene.plot.connectors[point2.categoryIndex] : void 0;
         const connectorGeometry = connector && scene.comparisonGeometry.connectors[connector.id];
         const dx = connectorGeometry ? connectorGeometry.x2 - connectorGeometry.x1 : 0, dy = connectorGeometry ? connectorGeometry.y2 - connectorGeometry.y1 : 0;
-        const length = Math.hypot(dx, dy), head = Math.min(point2.marker.size, length);
+        const length = Math.hypot(dx, dy), head2 = Math.min(point2.marker.size, length);
         const ux = length ? dx / length : 0, uy = length ? dy / length : 0;
-        const shape2 = arrow && source.role === "end" && length > 0 ? { type: "polyline", shape: { points: [[resolved.x - ux * head - uy * head / 2, resolved.y - uy * head + ux * head / 2], [resolved.x, resolved.y], [resolved.x - ux * head + uy * head / 2, resolved.y - uy * head - ux * head / 2]] } } : markerGraphic(point2.marker.shape, resolved.x, resolved.y, point2.marker.size, Math.min(4, point2.marker.size / 2));
+        const shape2 = arrow && source.role === "end" && length > 0 ? { type: "polyline", shape: { points: [[resolved.x - ux * head2 - uy * head2 / 2, resolved.y - uy * head2 + ux * head2 / 2], [resolved.x, resolved.y], [resolved.x - ux * head2 + uy * head2 / 2, resolved.y - uy * head2 - ux * head2 / 2]] } } : markerGraphic(point2.marker.shape, resolved.x, resolved.y, point2.marker.size, Math.min(4, point2.marker.size / 2));
         const info = pointInfo(point2, source.name, point2.marker.fill);
         const interactiveStyle = data[params.dataIndex]?.itemStyle ?? {};
         const arrowColor = interactiveStyle.fill ?? interactiveStyle.color ?? point2.marker.fill;
@@ -21537,17 +21537,19 @@ async function saveChart(storeId, request) {
   try {
     if (editing) {
       if (!storeId) return failure("Editing is unavailable.");
+      ifMatch = (await head(path(projectId), { storeId })).etag;
+      if (!ifMatch) return failure("Cannot safely verify project version. Retry later.");
       const stored = await get2(path(projectId), { storeId, access: "private", useCache: false });
       if (stored?.statusCode !== 200) return failure(expired);
       const previous = await new Response(stored.stream).json();
       if (previous.expires <= Date.now()) return failure(expired);
       if (previous.revision !== request.revision) return failure("Current revision: " + previous.revision + ". " + conflict);
-      ifMatch = stored.blob.etag;
       draft = { ...previous, input: applyChanges(previous.input, request.changes), revision: previous.revision + 1 };
     } else {
       draft = { input: request, filename: "chart-" + randomUUID() + ".viiiz", revision: 1, expires: 0 };
     }
   } catch (error) {
+    if (error instanceof BlobNotFoundError) return failure(expired);
     return failure(error instanceof z8.ZodError || error instanceof Error && /^(Unknown cell|Use either)/.test(error.message) ? error.message : "Could not load the project. Retry later.");
   }
   const { input, filename, revision } = draft;
@@ -21869,7 +21871,7 @@ function listChartTypes(kind) {
 // src/mcp/server.ts
 function createServer(storeId = process.env.MCP_STORE_ID) {
   const resources = [previewOrigin, "https://fonts.googleapis.com", "https://fonts.gstatic.com"];
-  const server = new McpServer({ name: "viiiz", version: "1.7.0" });
+  const server = new McpServer({ name: "viiiz", version: "1.7.1" });
   server.registerResource("viiiz-download", downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{
       uri: downloadUri,

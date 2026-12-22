@@ -5,7 +5,7 @@ import { parseProject } from '../features/projects/project'
 import { currencyData } from './currencyData.fixture'
 
 vi.mock('@vercel/blob', () => ({
-  put: vi.fn(), get: vi.fn(), BlobPreconditionFailedError: class extends Error {},
+  put: vi.fn(), head: vi.fn(async () => ({ etag: "original" })), get: vi.fn(), BlobNotFoundError: class extends Error {}, BlobPreconditionFailedError: class extends Error {},
 }))
 
 it('edits the same currency project across requests without losing data or nested styles', async () => {
@@ -24,7 +24,7 @@ it('edits the same currency project across requests without losing data or neste
   expect(options).toMatchObject({ access: 'private', ttlDays: 7 })
   expect(path).not.toContain(projectId)
   vi.mocked(get).mockImplementation(async () => ({
-    statusCode: 200, stream: new Response(String(body)).body!, blob: { etag: 'original' },
+    statusCode: 200, stream: new Response(String(body)).body!, blob: { etag: 'W/"representation"' },
   } as unknown as NonNullable<Awaited<ReturnType<typeof get>>>))
   const base = { projectId: projectId!, revision: 1 }
   const updated = await saveChart('store', { ...base, changes: { title: 'Изменено', cells: [{ row: 26, column: 'Евро', value: 17 }],

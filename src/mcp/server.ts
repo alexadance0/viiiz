@@ -8,7 +8,7 @@ import { chartInput } from './chart'
 
 export function createServer(storeId = process.env.MCP_STORE_ID) {
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
-  const server = new McpServer({ name: 'viiiz', version: '1.7.0' })
+  const server = new McpServer({ name: 'viiiz', version: '1.7.1' })
   server.registerResource('viiiz-download', downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{ uri: downloadUri, mimeType: downloadMime, text: downloadHtml,
       _meta: { ui: { prefersBorder: true, csp: { connectDomains: [previewOrigin], resourceDomains: resources } },

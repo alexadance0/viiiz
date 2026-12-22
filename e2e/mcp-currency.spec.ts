@@ -9,7 +9,8 @@ test('MCP currency project renders readable years and percent labels', async ({ 
   await page.getByLabel('Открыть файл проекта', { exact: true }).setInputFiles({ name: 'currency.viiiz', mimeType: 'application/json', buffer: Buffer.from(file) })
   const chart = page.locator('.chart-canvas-shell').first()
   await expect(chart).toHaveAttribute('data-render-status', 'settled')
-  await expect(chart).toContainText('1999')
+  // Five-year calendar ticks align to multiples of five, including when data starts in 1999.
+  for (const year of [2000, 2005, 2010, 2015, 2020]) await expect(chart).toContainText(String(year))
   await expect(chart).not.toContainText('2 000')
   await expect(chart).toContainText('20%')
   await expect(chart).toContainText(source)
