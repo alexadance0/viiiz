@@ -3,7 +3,7 @@ import { parseProject, type EditorProject } from './project'
 import { clearActiveProject, loadSession, projectInfo, projectName, saveProject, saveProjectPreview, type SavedProject, type SavedProjectInfo } from './storage'
 
 export function useProjectAutosave(project: EditorProject | null, restore: (project: EditorProject) => void, reset: () => void, thumbnail: () => Promise<string | undefined>) {
-  const [snapshotKey] = useState(() => window.location.hash.startsWith('#viiiz=') ? window.location.hash.slice(7) : null)
+  const [snapshotKey] = useState(() => typeof window !== 'undefined' && window.location.hash.startsWith('#viiiz=') ? window.location.hash.slice(7) : null)
   const [ready, setReady] = useState(false)
   const [status, setStatus] = useState('')
   const [error, setError] = useState('')
