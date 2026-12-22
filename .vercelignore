@@ -11,4 +11,5 @@ playwright-report
 e2e
 scripts/*
 !scripts/mcp-catalog.mjs
+!scripts/build-mcp-preview.mjs
 .env*

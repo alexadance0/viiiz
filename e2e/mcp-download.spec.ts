@@ -35,3 +35,22 @@ test('widget verifies and downloads the original project without reserializing',
   expect(download.suggestedFilename()).toBe(file.filename)
   expect((await readFile(await download.path())).equals(original)).toBe(true)
 })
+
+test('card renders every editor type', async ({ page }) => {
+  test.setTimeout(90000)
+  await page.setViewportSize({ width: 640, height: 700 })
+  await page.route('**/mcp-preview/*', route => route.fulfill({ path: 'dist/mcp-preview/' + route.request().url().split('/').pop() }))
+  await page.route('**/widget', route => route.fulfill({ contentType: 'text/html', body: downloadHtml }))
+  await page.goto('/widget')
+  const { chartRegistry } = await import('../src/core/chartRegistry')
+  for (const { id } of chartRegistry) {
+    const input = chartExample(id)
+    const bytes = Buffer.from(createChartFile(input))
+    const data = { filename: 'chart-abc.viiiz', title: input.title, revision: 2, blob: bytes.toString('base64'), sha256: createHash('sha256').update(bytes).digest('hex') }
+    await page.evaluate(viiiz => window.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { _meta: { viiiz } } }, '*'), data)
+    await expect(page.locator('#preview'), id).toHaveAttribute('aria-label', input.title)
+    await expect(page.locator('.chart-canvas-shell'), id).toHaveAttribute('data-chart-kind', id)
+    await expect(page.locator('#preview'), id).toHaveAttribute('aria-busy', 'false')
+    await expect(page.getByRole('status')).toContainText('Версия 2')
+  }
+})
