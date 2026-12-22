@@ -7,7 +7,7 @@ import { chartInput } from './chart'
 
 export function createServer(storeId = process.env.MCP_STORE_ID) {
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
-  const server = new McpServer({ name: 'viiiz', version: '1.5.0' })
+  const server = new McpServer({ name: 'viiiz', version: '1.6.0' })
   server.registerResource('viiiz-download', downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{ uri: downloadUri, mimeType: downloadMime, text: downloadHtml,
       _meta: { ui: { prefersBorder: true, csp: { connectDomains: [previewOrigin], resourceDomains: resources } },
@@ -28,7 +28,7 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   }, async input => ({ content: [{ type: 'text', text: JSON.stringify(lookupSettings(input)) }] }))
   server.registerTool('create_chart', {
     title: 'Create a Виииз chart',
-    description: (storeId ? 'For edits to an existing project always use update_chart. New projects are saved privately for seven days after the last edit. ' : '') + 'Create a new editable Виииз project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. For compact rows set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Deliver the original binary attachment directly with the client download button. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.',
+    description: (storeId ? 'For edits to an existing project always use update_chart. New projects are saved privately for seven days after the last edit. ' : '') + 'Create a new editable Виииз project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. For time series including web data use a line chart with actual dates, never text or row indices. Use year for years, YYYY-MM or YYYY-Qn for periods, YYYY-MM-DD for dates. Keep gaps, verify source units, use ySuffix % for percentage points. For unordered categories with long labels prefer horizontal-bar. Use a concise informative title and short verified attribution. Automatic styling adapts colors, markers, labels, legend and ticks. Omit styling overrides unless requested or needed for a specific emphasis. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Deliver the original binary attachment directly with the client download button. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.',
     inputSchema: chartInput,
     _meta: { ui: { resourceUri: downloadUri }, 'openai/outputTemplate': downloadUri },
   }, async input => saveChart(storeId, input))

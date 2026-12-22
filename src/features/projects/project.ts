@@ -271,11 +271,17 @@ export function validateProject(value: unknown): EditorProject {
     : undefined
   return recoverAnnualPeriods({ ...project, dataSelection, config: withDefaults(project.config) })
 }
-export function serializeProject(project: EditorProject): string {
+export function serializeProject(project: EditorProject, localCalendar = false): string {
   validateTree(project)
   const text = JSON.stringify(project, function (this: Record<string, unknown>, key, value) {
     const original = this[key]
-    return original instanceof Date ? { $viiizDate: original.toISOString() } : value
+    if (!(original instanceof Date)) return value
+    // Calendar boundaries from a remote MCP server must stay on the same day in the reader's timezone.
+    if (localCalendar && !original.getHours() && !original.getMinutes() && !original.getSeconds() && !original.getMilliseconds()) {
+      const day = [original.getFullYear(), original.getMonth() + 1, original.getDate()].map(n => String(n).padStart(2, '0')).join('-')
+      return { $viiizDate: day + 'T00:00:00' }
+    }
+    return { $viiizDate: original.toISOString() }
   })
   if (new TextEncoder().encode(text).byteLength > MAX_PROJECT_BYTES) throw new Error('Проект больше 64 МБ. Уменьшите объём данных перед сохранением.')
   return text

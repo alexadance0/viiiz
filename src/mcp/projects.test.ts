@@ -36,7 +36,7 @@ it('edits the same currency project across requests without losing data or neste
   const project = parseProject(Buffer.from(updated._meta.viiiz.blob, 'base64').toString())
   expect(project.config).toMatchObject({ title: 'Изменено', numberSuffix: '%', seriesStyles: { Евро: { color: '#cc3311', lineWidth: 3 } } })
   expect(project.table.rows).toHaveLength(26)
-  expect(project.table.rows[25]).toMatchObject({ Год: '2024', Евро: 17, Доллар: 63.2 })
+  expect(project.table.rows[25]).toMatchObject({ Год: new Date(2024, 0, 1), Евро: 17, Доллар: 63.2 })
   for (const change of [{ revision: 2, changes: { title: 'stale' } }, { changes: { cells: [{ row: 1, column: 'Евро', value: 'bad' }] } }]) {
     expect(await saveChart('store', { ...base, ...change })).toMatchObject({ isError: true })
   }

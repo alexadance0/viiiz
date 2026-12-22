@@ -78,3 +78,25 @@ test('expired card links report a recovery path and clear the fragment', async (
   await expect(page.getByRole('alert')).toContainText('Ссылка одноразовая', { timeout: 15000 })
   await expect(page).toHaveURL(/\/editor$/)
 })
+
+test('automatic currency timeline and sparse annual observations in the editor canvas', async ({ page }) => {
+  const { currencyData } = await import('../src/mcp/currencyData.fixture')
+  await page.setViewportSize({ width: 730, height: 750 })
+  await page.route('**/mcp-preview/*', route => route.fulfill({ path: 'dist/mcp-preview/' + route.request().url().split('/').pop() }))
+  await page.route('**/widget', route => route.fulfill({ contentType: 'text/html', body: downloadHtml }))
+  await page.goto('/widget')
+  for (const sparse of [false, true]) {
+    const title = sparse ? 'Доллар США и евро' : 'Валютная структура международных банковских обязательств, 1999–2024'
+    const bytes = Buffer.from(createChartFile({ title, kind: 'line', xLabel: 'Год', source: 'БМР, расчёты ФРС США', ySuffix: '%',
+      yLabels: ['Доллар США', 'Евро', 'Фунт стерлингов', 'Японская иена', 'Другие валюты'].slice(0, sparse ? 2 : 5),
+      rows: currencyData.filter(([year]) => !sparse || [1999,2000,2001,2010,2024].includes(year))
+        .map(([x,...values]) => ({ x, values: values.slice(0, sparse ? 2 : 5) })) }))
+    const data = { filename: 'chart-abc.viiiz', title, revision: 1, blob: bytes.toString('base64'), sha256: createHash('sha256').update(bytes).digest('hex') }
+    await page.evaluate(viiiz => window.postMessage({ jsonrpc: '2.0', method: 'ui/notifications/tool-result', params: { _meta: { viiiz } } }, '*'), data)
+    const preview = page.getByRole('img', { name: title })
+    await expect(preview).toHaveAttribute('aria-busy', 'false')
+    await expect(preview).toContainText('Доллар США')
+    await expect(preview).toContainText('%')
+    await preview.screenshot({ path: 'test-results/' + (sparse ? 'sparse' : 'currency') + '.png' })
+  }
+})

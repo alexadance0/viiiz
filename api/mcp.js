@@ -376,11 +376,11 @@ function intervalFrequency(dates) {
   return { frequency: "irregular", confidence: 60 };
 }
 function inferTimeProfile(rawValues, values) {
-  const notation = rawValues.map(notationFrequency).filter((value) => value != null);
-  if (notation.length) {
-    const counts = notation.reduce((result2, value) => ({ ...result2, [value]: (result2[value] ?? 0) + 1 }), {});
+  const notation2 = rawValues.map(notationFrequency).filter((value) => value != null);
+  if (notation2.length) {
+    const counts = notation2.reduce((result2, value) => ({ ...result2, [value]: (result2[value] ?? 0) + 1 }), {});
     const frequency = Object.entries(counts).sort((a, b) => b[1] - a[1])[0][0];
-    const confidence = Math.round(counts[frequency] / notation.length * 100);
+    const confidence = Math.round(counts[frequency] / notation2.length * 100);
     if (confidence >= 70) return { frequency, label: LABELS[frequency], confidence, source: "notation" };
   }
   const dates = values.filter((value) => value instanceof Date && !Number.isNaN(value.getTime()));
@@ -1233,8 +1233,8 @@ function seriesColorOverride(config, name) {
   return style2?.color ?? (style2?.paletteColorIndex == null ? void 0 : seriesPalette(config)[style2.paletteColorIndex]);
 }
 function getSeriesColor(config, name, index) {
-  const palette = seriesPalette(config);
-  return seriesColorOverride(config, name) ?? (config.kind === "seasonal-line" ? config.seasonalAccentYears?.includes(name) ? config.color : config.seasonalMutedColor ?? "#d9d7df" : void 0) ?? (isBarChart(config.kind) || config.kind === "dual-axis" && dualAxisSettings(config)[config.seriesStyles[name]?.dualAxisSide ?? (index === 0 ? "left" : "right")].type === "bar" ? config.barFillColor : void 0) ?? palette[(config.seriesStyles[name]?.automaticColorIndex ?? index) % palette.length];
+  const palette2 = seriesPalette(config);
+  return seriesColorOverride(config, name) ?? (config.kind === "seasonal-line" ? config.seasonalAccentYears?.includes(name) ? config.color : config.seasonalMutedColor ?? "#d9d7df" : void 0) ?? (isBarChart(config.kind) || config.kind === "dual-axis" && dualAxisSettings(config)[config.seriesStyles[name]?.dualAxisSide ?? (index === 0 ? "left" : "right")].type === "bar" ? config.barFillColor : void 0) ?? palette2[(config.seriesStyles[name]?.automaticColorIndex ?? index) % palette2.length];
 }
 
 // src/core/chartLabels.ts
@@ -1326,7 +1326,7 @@ var DEFAULT_COMPOSITION_SPACING = {
   directLabelPlot: 16,
   tickLength: 6
 };
-var DEFAULT_CHART_PALETTE = chartPalettes.find((palette) => palette.id === "spectral-11").colors;
+var DEFAULT_CHART_PALETTE = chartPalettes.find((palette2) => palette2.id === "spectral-11").colors;
 var defaultChartTextStyle = (size, weight = 400, color = "#2b2b2b") => ({
   fontFamily: "Onest, sans-serif",
   size,
@@ -1446,13 +1446,13 @@ var formatNumber = (value, config, prefix, suffix) => {
   const factor = numberScaleFactor(config);
   const scaled = config.numberOperation === "divide" ? numeric2 / factor : config.numberOperation === "multiply" ? numeric2 * factor : numeric2;
   const decimals = config.numberDecimals;
-  const notation = decimals == null && scaled !== 0 && Math.abs(scaled) < 0.01 ? "scientific" : "standard";
+  const notation2 = decimals == null && scaled !== 0 && Math.abs(scaled) < 0.01 ? "scientific" : "standard";
   const useGrouping = config.numberGrouping ?? true;
   const locale = config.numberLocale ?? "ru-RU";
-  const key2 = JSON.stringify([locale, decimals ?? null, notation, useGrouping]);
+  const key2 = JSON.stringify([locale, decimals ?? null, notation2, useGrouping]);
   let formatter = numberFormats.get(key2);
   if (!formatter) {
-    formatter = new Intl.NumberFormat(locale, { notation, useGrouping, maximumFractionDigits: decimals ?? 2, minimumFractionDigits: decimals ?? 0 });
+    formatter = new Intl.NumberFormat(locale, { notation: notation2, useGrouping, maximumFractionDigits: decimals ?? 2, minimumFractionDigits: decimals ?? 0 });
     if (numberFormats.size >= 32) numberFormats.delete(numberFormats.keys().next().value);
     numberFormats.set(key2, formatter);
   }
@@ -1521,13 +1521,13 @@ function canvasTextMetrics(text4, style2) {
 var sharedContext;
 var canvasMeasure = (text4, style2) => canvasTextMetrics(text4, style2)?.width ?? fallbackMeasure(text4, style2);
 var cache2 = /* @__PURE__ */ new Map();
-var runWidth = (runs, measure) => runs.reduce((sum, run) => sum + measure(run.text, run.style), 0);
+var runWidth = (runs, measure2) => runs.reduce((sum, run) => sum + measure2(run.text, run.style), 0);
 var mergeRun = (runs, run) => {
   const previous = runs.at(-1);
   if (previous && JSON.stringify(previous.style) === JSON.stringify(run.style)) previous.text += run.text;
   else runs.push({ ...run });
 };
-function wrapRuns(runs, width, measure, wrap, breakWords) {
+function wrapRuns(runs, width, measure2, wrap, breakWords) {
   if (!wrap) return [runs];
   const tokens = runs.flatMap((run) => run.text.split(/(\s+)/).filter(Boolean).map((text4) => ({ text: text4, style: run.style })));
   const lines = [];
@@ -1546,19 +1546,19 @@ function wrapRuns(runs, width, measure, wrap, breakWords) {
     if (!line.length && !token.text.trim()) continue;
     const candidate = line.map((run) => ({ ...run }));
     mergeRun(candidate, token);
-    if (runWidth(candidate, measure) <= width) {
+    if (runWidth(candidate, measure2) <= width) {
       line = candidate;
       continue;
     }
     if (line.length) flush();
     if (!token.text.trim()) continue;
-    if (!breakWords || measure(token.text, token.style) <= width) {
+    if (!breakWords || measure2(token.text, token.style) <= width) {
       line = [{ ...token }];
       continue;
     }
     let fragment = "";
     for (const character of token.text) {
-      if (fragment && measure(fragment + character, token.style) > width) {
+      if (fragment && measure2(fragment + character, token.style) > width) {
         lines.push([{ text: fragment, style: token.style }]);
         fragment = character;
       } else fragment += character;
@@ -1568,11 +1568,11 @@ function wrapRuns(runs, width, measure, wrap, breakWords) {
   if (line.length || !lines.length) flush();
   return lines;
 }
-function layoutText(input, measure = canvasMeasure) {
+function layoutText(input, measure2 = canvasMeasure) {
   const style2 = input.document.baseStyle;
   const sourceText = input.document.blocks.map((block) => block.runs.map((run) => run.text).join("")).join("\n");
   const maxWidth = Math.max(1, input.maxWidth);
-  const key2 = measure === canvasMeasure ? JSON.stringify([input.document, maxWidth, input.rotation ?? 0, input.wrap !== false, input.breakWords !== false]) : "";
+  const key2 = measure2 === canvasMeasure ? JSON.stringify([input.document, maxWidth, input.rotation ?? 0, input.wrap !== false, input.breakWords !== false]) : "";
   const cached = key2 && cache2.get(key2);
   if (cached) return cached;
   const paragraphs = [[]];
@@ -1583,11 +1583,11 @@ function layoutText(input, measure = canvasMeasure) {
       if (part) mergeRun(paragraphs.at(-1), { text: part, style: { ...style2, ...run.style } });
     }));
   });
-  const lineRuns = paragraphs.flatMap((paragraph) => wrapRuns(paragraph, maxWidth, measure, input.wrap !== false, input.breakWords !== false));
+  const lineRuns = paragraphs.flatMap((paragraph) => wrapRuns(paragraph, maxWidth, measure2, input.wrap !== false, input.breakWords !== false));
   const lines = lineRuns.map((runs) => runs.map((run) => run.text).join(""));
   const lineHeights = lineRuns.map((runs) => Math.max(Math.round(style2.size * style2.lineHeight / 100), ...runs.map((run) => Math.round(run.style.size * run.style.lineHeight / 100))));
   const lineHeight4 = Math.max(...lineHeights);
-  const size = { width: Math.min(input.breakWords === false ? Infinity : maxWidth, Math.max(0, ...lineRuns.map((runs) => runWidth(runs, measure)))), height: lineHeights.reduce((sum, height) => sum + height, 0) };
+  const size = { width: Math.min(input.breakWords === false ? Infinity : maxWidth, Math.max(0, ...lineRuns.map((runs) => runWidth(runs, measure2)))), height: lineHeights.reduce((sum, height) => sum + height, 0) };
   const result = { lines, lineRuns, sourceText, size, rotatedSize: rotatedSize(size, input.rotation ?? 0), lineHeight: lineHeight4 };
   if (key2) cache2.set(key2, result);
   return result;
@@ -2147,7 +2147,7 @@ var seriesLegendItemId = (seriesId2) => `legend:series:${seriesId2}`;
 var typedValue = (value) => value instanceof Date ? `date:${value.toISOString()}` : `${typeof value}:${String(value)}`;
 var segment = (value) => encodeURIComponent(typedValue(value));
 var seriesId = (field2, value) => `series:${segment(field2)}:${segment(value)}`;
-var rawDatumId = (rowIndex, measure) => `raw:${rowIndex}:${segment(measure)}`;
+var rawDatumId = (rowIndex, measure2) => `raw:${rowIndex}:${segment(measure2)}`;
 var aggregateDatumId = (group2, measureOrSeries) => `aggregate:${segment(group2)}:${segment(measureOrSeries)}`;
 var syntheticDatumId = (family, key2) => `synthetic:${encodeURIComponent(family)}:${segment(key2)}`;
 var markElementId = (series, datum) => `mark:${encodeURIComponent(series)}:${encodeURIComponent(datum)}`;
@@ -2209,9 +2209,9 @@ function contrastText(color, minimumContrast = 3, opacity2 = 1, background = "#f
 var categoryColorValue = (value) => value == null || typeof value === "number" && !Number.isFinite(value) || String(value).trim() === "" ? null : value instanceof Date ? value.toISOString() : String(value).trim();
 function colorCategories(table, config) {
   const values = [...new Set(table.rows.map((row) => categoryColorValue(row[config.colorEncoding?.field ?? ""])).filter((value) => value != null))].sort((a, b) => a.localeCompare(b, "ru", { numeric: true }));
-  const stored = config.colorEncoding?.categories ?? [], palette = config.palette?.length ? config.palette : DEFAULT_CHART_PALETTE;
+  const stored = config.colorEncoding?.categories ?? [], palette2 = config.palette?.length ? config.palette : DEFAULT_CHART_PALETTE;
   const present = new Set(values), known = new Set(stored.map((entry) => entry.value));
-  return [...stored.filter((entry) => present.has(entry.value)), ...values.flatMap((value, index) => known.has(value) ? [] : [{ value, color: palette[index % palette.length], customColor: false }])];
+  return [...stored.filter((entry) => present.has(entry.value)), ...values.flatMap((value, index) => known.has(value) ? [] : [{ value, color: palette2[index % palette2.length], customColor: false }])];
 }
 function aggregateColorValue(rows, field2, operation) {
   const values = rows.flatMap((row) => typeof row[field2] === "number" && Number.isFinite(row[field2]) ? [row[field2]] : []);
@@ -2271,10 +2271,10 @@ function roundedColorBoundary(value, spacing) {
   return Number((Math.round(value / step) * step).toPrecision(15));
 }
 function intervalPalette(colors, count) {
-  const palette = colors.length ? colors : DEFAULT_CHART_PALETTE;
+  const palette2 = colors.length ? colors : DEFAULT_CHART_PALETTE;
   return Array.from({ length: count }, (_, i) => {
-    const position = i * (palette.length - 1) / Math.max(1, count - 1), lower = Math.floor(position);
-    return mixHexColors(palette[lower], palette[Math.min(palette.length - 1, lower + 1)], position - lower);
+    const position = i * (palette2.length - 1) / Math.max(1, count - 1), lower = Math.floor(position);
+    return mixHexColors(palette2[lower], palette2[Math.min(palette2.length - 1, lower + 1)], position - lower);
   });
 }
 var colorMetricNumber = new Intl.NumberFormat("ru-RU", { maximumSignificantDigits: 12 });
@@ -2329,10 +2329,10 @@ function createColorEncoding(table, config, target = "map", domain2) {
   const smooth = transition === "smooth";
   const formatBoundary = (value) => domain2 || scatter && encoding?.field ? formatColorMetric(value) : formatYAxisNumber(value, config);
   const thresholds = encoding?.thresholds?.length ? encoding.thresholds : encoding?.mode === "bins" ? domain2 ? defaultNumericColorThresholds(domain2, numericColorSettings(config)?.count) : line ? defaultLineColorThresholds(table, config, encoding.field) : defaultColorThresholds(table, encoding.field ?? config.yField) : [0];
-  const palette = config.palette?.length ? config.palette : DEFAULT_CHART_PALETTE;
+  const palette2 = config.palette?.length ? config.palette : DEFAULT_CHART_PALETTE;
   const missingColor = encoding?.missingColor ?? config.heatmapMissingColor ?? "#e8e7eb", missingLabel = encoding?.missingLabel?.trim() || "\u041D\u0435\u0442 \u0434\u0430\u043D\u043D\u044B\u0445";
   const pattern = !line && !scatter && encoding?.missingPattern === "diagonal" ? "diagonal" : void 0;
-  const binPalette = intervalPalette(palette, thresholds.length + 1);
+  const binPalette = intervalPalette(palette2, thresholds.length + 1);
   const showMissingInLegend = target !== "map" || encoding?.showMissingInLegend !== false;
   let missing2 = false, conflict2 = false;
   let dataMin = Infinity, dataMax = -Infinity;
@@ -2390,7 +2390,7 @@ function createColorEncoding(table, config, target = "map", domain2) {
         if (value2 == null) return missingResult();
         used.add(value2);
         const entry = byValue.get(value2);
-        return { color: entry?.color ?? palette[0], label: entry?.label?.trim() || value2, missing: false, conflict: false };
+        return { color: entry?.color ?? palette2[0], label: entry?.label?.trim() || value2, missing: false, conflict: false };
       }
       const value = !line && !scatter && encoding?.field ? aggregateColorValue(rows, encoding.field, config.aggregation) : fallback;
       if (value == null || !Number.isFinite(value)) return missingResult(false, track);
@@ -2610,9 +2610,9 @@ function compileNativeBarScene(table, sourceConfig, preparedData) {
 var supportsLineColorDistribution = (kind) => isLineLikeChart(kind) && !isAreaChart(kind);
 var activeLineColorDistribution = (config) => supportsLineColorDistribution(config.kind) ? config.lineColorDistribution : void 0;
 function lineChangeColors(config) {
-  const palette = seriesPalette(config);
+  const palette2 = seriesPalette(config);
   const neutral = config.paletteName === "diverging" && config.paletteGradientColors?.length === 3 ? config.paletteGradientColors[1] : config.axisLabelText.color;
-  return { decrease: palette[0], neutral, increase: palette.at(-1) };
+  return { decrease: palette2[0], neutral, increase: palette2.at(-1) };
 }
 function distributedLineColor(config, name, colors) {
   const color = colors?.get(name);
@@ -2632,11 +2632,11 @@ function distributeLineColors(config, series, visible = () => true) {
     if (Number.isFinite(value)) metrics.set(name, value);
   }
   if (mode === "first" || mode === "last") {
-    const palette = seriesPalette(config);
+    const palette2 = seriesPalette(config);
     const distinct = [...new Set(metrics.values())].sort((a, b) => a - b);
     const slots = new Map(distinct.map((value, index) => [
       value,
-      palette[Math.round(index * (palette.length - 1) / Math.max(1, distinct.length - 1))]
+      palette2[Math.round(index * (palette2.length - 1) / Math.max(1, distinct.length - 1))]
     ]));
     return new Map([...metrics].map(([name, value]) => [name, slots.get(value)]));
   }
@@ -6651,14 +6651,14 @@ import russian from "hyphen/ru/index.js";
 var hyphenateTreemapText = (value, hyphenChar = "\xAD\uFEFF") => russian.hyphenateSync(value, { hyphenChar, minWordLength: 6 });
 var treemapAdaptiveFontSize = (baseSize, share, minimum) => Math.max(minimum, Math.round(baseSize * Math.min(1.35, 0.55 + 0.8 * Math.sqrt(Math.min(1, share / 0.25)))));
 function wrapTreemapLabelText(value, width, size, fontFamily, weight) {
-  const measure = (text4) => measureTextWidth(text4, size, fontFamily, weight);
+  const measure2 = (text4) => measureTextWidth(text4, size, fontFamily, weight);
   const lines = [];
   const pushWord = (word) => {
     const syllables = hyphenateTreemapText(word, "").split("");
     let fragment = "";
     for (const syllable of syllables.length > 1 ? syllables : [...word]) {
       const candidate = `${fragment}${syllable}`;
-      if (fragment && measure(`${candidate}\u2010`) > width) {
+      if (fragment && measure2(`${candidate}\u2010`) > width) {
         lines.push(`${fragment}\u2010`);
         fragment = syllable;
       } else fragment = candidate;
@@ -6669,10 +6669,10 @@ function wrapTreemapLabelText(value, width, size, fontFamily, weight) {
     let line = "";
     for (const word of paragraph.trim().split(/\s+/).filter(Boolean)) {
       const candidate = line ? `${line} ${word}` : word;
-      if (measure(candidate) <= width) line = candidate;
+      if (measure2(candidate) <= width) line = candidate;
       else {
         if (line) lines.push(line);
-        line = measure(word) <= width ? word : pushWord(word);
+        line = measure2(word) <= width ? word : pushWord(word);
       }
     }
     if (line) lines.push(line);
@@ -6953,7 +6953,7 @@ function layoutOutsidePieLabels(pie, plot) {
   const maxCount = Math.max(...sides.map((side) => side.length));
   const rowGap = Math.min(5, availableHeight / Math.max(1, maxCount * 7));
   let radius = Math.max(0, Math.min(plot.height * 0.46, plot.width * 0.22));
-  const measure = (scale) => sides.map((side) => side.map((label) => {
+  const measure2 = (scale) => sides.map((side) => side.map((label) => {
     const style2 = { ...label.style, size: label.style.size * scale };
     const lineHeight4 = style2.size * style2.lineHeight / 100;
     const width = plot.width / 2 - radius - leaderGap - edgeGap;
@@ -6961,20 +6961,20 @@ function layoutOutsidePieLabels(pie, plot) {
     return { ...label, text: lines.join("\n"), style: style2, lineHeight: lineHeight4, height: lines.length * lineHeight4 };
   }));
   const heightOf = (labels2) => labels2.reduce((height, label) => height + label.height, 0) + Math.max(0, labels2.length - 1) * rowGap;
-  let columns = measure(1);
+  let columns = measure2(1);
   if (columns.some((column) => heightOf(column) > availableHeight)) {
     radius = Math.min(radius, plot.width * 0.14);
-    columns = measure(1);
+    columns = measure2(1);
     if (columns.some((column) => heightOf(column) > availableHeight)) {
       let fits = Math.min(1, ...columns.filter((column) => column.length).map((column) => {
         const gaps = (column.length - 1) * rowGap;
         return (availableHeight - gaps) / (heightOf(column) - gaps);
       }));
       let exceeds = 1;
-      columns = measure(fits);
+      columns = measure2(fits);
       for (let pass = 0; pass < 8; pass++) {
         const scale = (fits + exceeds) / 2;
-        const measured = measure(scale);
+        const measured = measure2(scale);
         if (measured.some((column) => heightOf(column) > availableHeight)) exceeds = scale;
         else {
           fits = scale;
@@ -8126,17 +8126,17 @@ function layoutSizeGuide(guide, plot, canvasWidth, config) {
   const availableWidth = Math.min(canvasWidth - inset2 * 2, Math.max(plot.width - inset2 * 2, labelX + padding2 + 90));
   const titleWidth = Math.max(1, availableWidth - padding2 * 2 - 4);
   const labelWidth = Math.max(1, availableWidth - labelX - padding2 - 4);
-  const measure = (id, text4, weight, maxWidth) => {
+  const measure2 = (id, text4, weight, maxWidth) => {
     const key2 = canvasTextKey({ section: "legend", x: 0, y: 0, graphic: { id, text: text4 } });
     const style2 = { ...guide.style, weight, ...config.canvasTextOverrides?.[key2]?.style };
     const layout = layoutText({ document: plainTextDocument(text4, style2), maxWidth });
     const glyphAllowance = Math.max(0, Math.ceil(style2.size * 1.15) - layout.lineHeight);
     return { ...layout.size, height: layout.size.height + glyphAllowance, text: layout.lines.join("\n") };
   };
-  const title = measure("size-scale-title", guide.title, Math.max(600, guide.style.weight), titleWidth);
+  const title = measure2("size-scale-title", guide.title, Math.max(600, guide.style.weight), titleWidth);
   const items = guide.items.toSorted((a, b) => b.diameter - a.diameter).map((item) => {
     const id = `size-scale-value:${item.value}`;
-    return { ...item, id, textLayout: measure(id, item.label, guide.style.weight, labelWidth) };
+    return { ...item, id, textLayout: measure2(id, item.label, guide.style.weight, labelWidth) };
   });
   const top = padding2 + title.height + 10 + (items[0]?.textLayout.height ?? 0) / 2;
   const baseline = top + diameter;
@@ -8247,19 +8247,19 @@ function layoutScatterValueLabels(points, plot) {
   };
   const ordered2 = [...markers].filter((point2) => point2.visible && point2.text.trim()).sort((a, b) => Number(b.forced) - Number(a.forced) || Number(b.position !== "auto") - Number(a.position !== "auto"));
   for (const point2 of ordered2) {
-    const measure = (text5) => Math.max(0, ...text5.split("\n").map((line) => measureTextWidth(line, point2.style.size, point2.style.fontFamily, point2.style.weight)));
+    const measure2 = (text5) => Math.max(0, ...text5.split("\n").map((line) => measureTextWidth(line, point2.style.size, point2.style.fontFamily, point2.style.weight)));
     let text4 = point2.text;
-    if (measure(text4) + 4 > plot.width) {
+    if (measure2(text4) + 4 > plot.width) {
       const characters = Array.from(text4.replace(/\n/g, " "));
       let low = 0, high = characters.length;
       while (low < high) {
         const middle = Math.ceil((low + high) / 2);
-        if (measure(`${characters.slice(0, middle).join("")}\u2026`) + 4 <= plot.width) low = middle;
+        if (measure2(`${characters.slice(0, middle).join("")}\u2026`) + 4 <= plot.width) low = middle;
         else high = middle - 1;
       }
       text4 = `${characters.slice(0, low).join("")}\u2026`;
     }
-    const width = measure(text4) + 4, height = point2.style.size * point2.style.lineHeight / 100 * text4.split("\n").length + 4;
+    const width = measure2(text4) + 4, height = point2.style.size * point2.style.lineHeight / 100 * text4.split("\n").length + 4;
     if (width > plot.width || height > plot.height) {
       result.set(point2.id, { position: "right", visible: false, text: text4 });
       continue;
@@ -10734,9 +10734,9 @@ function compileNativeTreemapScene(table, config) {
   const source = [...grouped.entries()].map(([name, leaves], index) => ({ name, leaves, index })).filter(({ name }) => !hidden.has(name));
   const total = source.reduce((sum, group2) => sum + [...group2.leaves.values()].reduce((part, values) => part + aggregate3(values, config.aggregation), 0), 0);
   const format = (value) => config.treemapValueFormat === "percent" ? formatChartNumber(total ? value / total * 100 : 0, { ...config, valueMode: "percent", numberOperation: "none", numberFactor: 1, numberPrefix: "", numberSuffix: "", valueLabelAffixesLinked: true }) : formatChartNumber(value, config);
-  const palette = config.palette?.length ? config.palette : [config.color, ...paletteFallback.slice(1)];
+  const palette2 = config.palette?.length ? config.palette : [config.color, ...paletteFallback.slice(1)];
   const nodes = ordered(source.map(({ name: groupName, leaves, index }) => {
-    const legacyKey = `treemap-group:${groupName}`, override = config.elementStyles[legacyKey], groupColor = override?.color ?? config.seriesStyles[groupName]?.color ?? palette[index % palette.length];
+    const legacyKey = `treemap-group:${groupName}`, override = config.elementStyles[legacyKey], groupColor = override?.color ?? config.seriesStyles[groupName]?.color ?? palette2[index % palette2.length];
     const groupValue = [...leaves.values()].reduce((sum, values) => sum + aggregate3(values, config.aggregation), 0);
     const groupSeriesId = seriesId("treemap-group", groupName), groupDatumId = syntheticDatumId("treemap-group", groupName);
     const showGroupName = override?.showLabel === false ? false : override?.showName ?? (config.treemapShowGroupLabels ?? true);
@@ -11022,7 +11022,7 @@ var field = z.string().trim().min(1).max(100).refine((name) => !["__proto__", "c
 var fields = z.array(field).min(1).max(20);
 var cell2 = z.union([z.number().finite(), z.string().max(2e3), z.boolean(), z.null()]);
 var tableInput = z.strictObject({
-  columns: z.array(z.strictObject({ name: field, type: z.enum(["number", "text", "date", "year", "boolean"]) })).min(1).max(64),
+  columns: z.array(z.strictObject({ name: field, type: z.enum(["auto", "number", "text", "date", "year", "boolean"]).default("auto").describe("Use auto or date for time periods, year for years. Explicit text preserves literal categories and IDs.") })).min(1).max(64),
   rows: z.array(z.array(cell2).min(1).max(64)).min(1).max(1e3)
 });
 var rolesInput = z.strictObject({
@@ -11155,40 +11155,139 @@ function bindRoles(kind, roles, table, styles) {
   return { config, measures, xField };
 }
 
-// src/core/dataProfile.ts
-var missing = (value) => value == null || value === "";
-function convertColumn(table, column, type) {
-  const format = table.normalizations?.[column]?.format ?? "";
-  const dateOrder = format.startsWith("MM") ? "mdy" : format.startsWith("YYYY") ? "ymd" : "dmy";
-  const decimalHint = format === "\u0414\u0435\u0441\u044F\u0442\u0438\u0447\u043D\u0430\u044F \u0437\u0430\u043F\u044F\u0442\u0430\u044F" ? "," : format === "\u0414\u0435\u0441\u044F\u0442\u0438\u0447\u043D\u0430\u044F \u0442\u043E\u0447\u043A\u0430" ? "." : void 0;
-  const rawRows = table.rawRows ?? table.rows.map((row) => ({ ...row }));
-  const rows = table.rows.map((row, index) => {
-    const source = rawRows[index]?.[column] ?? null;
-    if (missing(row[column]) || missing(source)) return { ...row, [column]: null };
-    let converted = source;
-    if (type === "number") converted = parseLocalizedNumber(source, decimalHint)?.value ?? source;
-    if (type === "text") converted = source instanceof Date ? source.toISOString() : String(source);
-    if (type === "boolean") {
-      const normalized2 = String(source).trim().toLowerCase();
-      if (["true", "yes", "y", "\u0434\u0430", "\u0434", "\u0438\u0441\u0442\u0438\u043D\u0430", "1"].includes(normalized2)) converted = true;
-      else if (["false", "no", "n", "\u043D\u0435\u0442", "\u043D", "\u043B\u043E\u0436\u044C", "0"].includes(normalized2)) converted = false;
-    }
-    if (type === "date") converted = parseDateValue(source, dateOrder, 50, true)?.value ?? source;
-    return { ...row, [column]: converted };
+// src/mcp/formats.ts
+function notation(value) {
+  const text4 = String(value).trim();
+  const month = /^([а-яёa-z]+)\.?\s+(\d{4})$/i.exec(text4);
+  const number2 = month && MONTHS[month[1].toLowerCase()];
+  if (month && typeof number2 === "number") return month[2] + "-" + String(number2).padStart(2, "0");
+  const quarter = /^(I{1,3}|IV|[1-4])\s*кв(?:артал)?\.?\s+(\d{4})$/i.exec(text4);
+  if (quarter) return quarter[2] + "-Q" + (Number(quarter[1]) || ["I", "II", "III", "IV"].indexOf(quarter[1].toUpperCase()) + 1);
+  return text4;
+}
+var unitPattern = /%|‰|[₽$€£¥₸₹]|USD|EUR|GBP|RUB|руб(?:лей|ля)?\.?/i;
+function unitOf(value) {
+  const unit = String(value).match(unitPattern)?.[0];
+  if (!unit) return "";
+  return /руб|rub/i.test(unit) ? "\u20BD" : unit.toUpperCase();
+}
+function readTable(name, data, x) {
+  const columns = data.columns.map((c) => c.name);
+  if (new Set(columns).size !== columns.length) throw Error("Column names must be different");
+  const rawRows = data.rows.map((row, i) => {
+    if (row.length !== columns.length) throw Error("Row " + (i + 1) + ": expected " + columns.length + " cells");
+    return Object.fromEntries(columns.map((key2, j) => [key2, row[j]]));
   });
-  const timeProfiles = { ...table.timeProfiles ?? {} };
-  if (type === "date") {
-    const profile = inferTimeProfile(rawRows.map((row) => row[column]), rows.map((row) => row[column]));
-    if (profile) timeProfiles[column] = profile;
-    else delete timeProfiles[column];
-  } else delete timeProfiles[column];
-  return {
-    ...table,
-    rows,
-    rawRows,
-    timeProfiles,
-    textColumns: type === "text" ? [.../* @__PURE__ */ new Set([...table.textColumns ?? [], column])] : table.textColumns?.filter((field2) => field2 !== column)
-  };
+  const table = { name, columns, rows: rawRows.map((row) => ({ ...row })), timeProfiles: {}, textColumns: [] };
+  const types = {};
+  const units = /* @__PURE__ */ new Map();
+  for (const column of data.columns) {
+    const field2 = column.name;
+    const values = rawRows.map((row) => row[field2]);
+    const present = values.filter((v) => v != null);
+    const strings2 = present.map(notation);
+    const yearOnly = strings2.length > 0 && strings2.every((s) => /^(?:YR)?[1-9]\d{3}$/i.test(s));
+    const year = column.type === "year" || yearOnly && (column.type === "date" || isPeriodColumnName(field2) || /^(дата|date|время|time)$/i.test(field2) || x === field2 && /^(x|ось x|календарь|временной ряд)$/i.test(field2) && strings2.length >= 2 && strings2.every((s) => /^(?:18|19|20|21)\d\d$/.test(s)));
+    if (column.type === "year" && !yearOnly) throw Error(field2 + ": expected four-digit years");
+    const parts = strings2.map((s) => /^(\d{1,2})[/-](\d{1,2})[/-]\d{4}$/.exec(s)).filter((m) => m != null);
+    const dmy = parts.some((m) => Number(m[1]) > 12);
+    const mdy = parts.some((m) => Number(m[2]) > 12);
+    const parse = (s) => {
+      if (/^\d{4}-\d{2}-\d{2}T/.test(s) && !parseDateValue(s.slice(0, 10))) return null;
+      return parseDateValue(s, mdy && !s.includes(".") ? "mdy" : "dmy", 50, year);
+    };
+    let type = column.type;
+    if (type === "auto") {
+      const temporal = x === field2 && !/код|артикул|^id$|code|sku/i.test(field2) || isPeriodColumnName(field2) || /дата|date|месяц|квартал/i.test(field2);
+      const calendar = temporal && present.length && strings2.every((s) => !/^\d+$/.test(s) && parse(s));
+      if (year || calendar) type = "date";
+      else if (temporal && strings2.some((s) => /^\d{4}-\d{2}(-\d{2})?$|^\d{1,2}[./]\d{1,2}[./]\d{4}$/.test(s))) throw Error(field2 + ": invalid or mixed dates. Use YYYY-MM-DD or explicit text for categories.");
+      else if (present.length && present.every((v) => typeof v === "boolean")) type = "boolean";
+      else if (present.length && present.every((v) => typeof v === "number" || field2 !== x && parseLocalizedNumber(v) && !/^0\d/.test(String(v)))) type = "number";
+      else type = "text";
+    }
+    if (type === "year") type = "date";
+    if (type === "date" && (dmy && mdy || !dmy && !mdy && parts.some((m) => m[1] !== m[2]))) throw Error(field2 + ": ambiguous date order. Confirm day/month with the source or user and send ISO YYYY-MM-DD.");
+    if (type === "text") table.textColumns.push(field2);
+    if (type === "number") {
+      const distinct = new Set(present.map(unitOf).filter(Boolean));
+      if (distinct.size > 1) throw Error(field2 + ": inconsistent units");
+      if (distinct.size) units.set(field2, [...distinct][0]);
+    }
+    types[field2] = type;
+    const converted = values.map((value, i) => {
+      if (value == null) return null;
+      if (type === "text") return String(value);
+      if (type === "boolean" && typeof value === "boolean") return value;
+      if (type === "date") {
+        const date = parse(notation(value));
+        if (date) return date.value;
+      }
+      if (type === "number") {
+        if (typeof value === "number") return value;
+        const text4 = String(value).trim();
+        const match = unitPattern.exec(text4);
+        if (match && match.index !== 0 && match.index + match[0].length !== text4.length) throw Error(field2 + ": misplaced unit");
+        const clean = text4.replace(unitPattern, "").trim();
+        const plain = /^[−+-]?(?:\d+|\d{1,3}(?:[ \u00a0\u202f]\d{3})+)(?:[.,]\d+)?$/;
+        const grouped = /^[−+-]?\d{1,3}(?:,\d{3})+(?:\.\d+)?$|^[−+-]?\d{1,3}(?:\.\d{3})+(?:,\d+)?$/;
+        const parsed = parseLocalizedNumber(clean.replace(/^\+/, ""));
+        if ((plain.test(clean) || grouped.test(clean)) && parsed && !parsed.ambiguous) return parsed.value;
+      }
+      throw Error(field2 + ", row " + (i + 1) + ": expected unambiguous " + type);
+    });
+    if (type === "date") {
+      const profile = inferTimeProfile(values.map((v) => v == null ? null : notation(v)), converted);
+      if (profile) table.timeProfiles[field2] = profile;
+    }
+    converted.forEach((value, i) => {
+      if (value !== values[i]) table.rawRows = rawRows;
+      table.rows[i][field2] = value;
+    });
+  }
+  return { table, types, units };
+}
+
+// src/mcp/design.ts
+var palette = ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#7A5A00", "#332288", "#44AA99", "#AA4499"];
+function autoDesign(table, config, measures, multiple, explicit = {}) {
+  const { kind, xField } = config;
+  const lines = supportsDateLineInset(kind);
+  const bars = kind === "bar" || kind === "horizontal-bar";
+  const defaults3 = {};
+  if ((multiple || lines || bars) && !explicit.palette && !explicit.paletteName && !explicit.color) {
+    Object.assign(defaults3, { palette, color: palette[0], paletteName: "custom" });
+  }
+  if (!lines && !bars) return defaults3;
+  defaults3.gridColor = "#DEE2E7";
+  defaults3.showXTicks = false;
+  const count = table.rows.length;
+  const width = explicit.canvasWidth ?? config.canvasWidth ?? 1e3;
+  if (lines && !config.seriesField) {
+    const sparse = count <= Math.min(12, Math.floor(width / 65)) && measures.length <= 4;
+    defaults3.seriesStyles = Object.fromEntries(measures.map((field2) => [field2, {
+      showMarker: sparse,
+      markerSize: 8,
+      lineWidth: measures.length > 4 ? 3 : 4,
+      ...explicit.seriesStyles?.[field2]
+    }]));
+    const direct = measures.length >= 2 && measures.length <= 4 && width >= 720 && measures.every((field2) => field2.length <= 18 && table.rows.every((row) => row[field2] != null)) && !Object.keys(explicit).some((k) => /legend|directlabel/i.test(k)) && !Object.values(explicit.seriesStyles ?? {}).some((style2) => style2.legendLabel || style2.showLegendItem !== void 0 || style2.showDirectLabel !== void 0);
+    if (direct) {
+      defaults3.showDirectLabels = true;
+      defaults3.showLegend = false;
+    }
+  }
+  if (bars && !multiple && count <= Math.min(10, Math.floor(width / 85))) {
+    defaults3.showValues = true;
+    defaults3.valueLabelHideOverlap = true;
+  }
+  if (bars && explicit.yAxisScaleType !== "log") {
+    const values = table.rows.flatMap((row) => measures.map((field2) => row[field2])).filter((v) => typeof v === "number");
+    if (values.every((v) => v >= 0)) defaults3.yAxisMin = 0;
+    else if (values.every((v) => v <= 0)) defaults3.yAxisMax = 0;
+  }
+  if (table.timeProfiles?.[xField]) defaults3.xAxisLabelRotate = 0;
+  return defaults3;
 }
 
 // src/core/textPlaceholders.ts
@@ -20580,6 +20679,42 @@ function lookupSettings({ kind, group: group2, query, keys, access, offset = 0, 
   };
 }
 
+// src/core/dataProfile.ts
+var missing = (value) => value == null || value === "";
+function convertColumn(table, column, type) {
+  const format = table.normalizations?.[column]?.format ?? "";
+  const dateOrder = format.startsWith("MM") ? "mdy" : format.startsWith("YYYY") ? "ymd" : "dmy";
+  const decimalHint = format === "\u0414\u0435\u0441\u044F\u0442\u0438\u0447\u043D\u0430\u044F \u0437\u0430\u043F\u044F\u0442\u0430\u044F" ? "," : format === "\u0414\u0435\u0441\u044F\u0442\u0438\u0447\u043D\u0430\u044F \u0442\u043E\u0447\u043A\u0430" ? "." : void 0;
+  const rawRows = table.rawRows ?? table.rows.map((row) => ({ ...row }));
+  const rows = table.rows.map((row, index) => {
+    const source = rawRows[index]?.[column] ?? null;
+    if (missing(row[column]) || missing(source)) return { ...row, [column]: null };
+    let converted = source;
+    if (type === "number") converted = parseLocalizedNumber(source, decimalHint)?.value ?? source;
+    if (type === "text") converted = source instanceof Date ? source.toISOString() : String(source);
+    if (type === "boolean") {
+      const normalized2 = String(source).trim().toLowerCase();
+      if (["true", "yes", "y", "\u0434\u0430", "\u0434", "\u0438\u0441\u0442\u0438\u043D\u0430", "1"].includes(normalized2)) converted = true;
+      else if (["false", "no", "n", "\u043D\u0435\u0442", "\u043D", "\u043B\u043E\u0436\u044C", "0"].includes(normalized2)) converted = false;
+    }
+    if (type === "date") converted = parseDateValue(source, dateOrder, 50, true)?.value ?? source;
+    return { ...row, [column]: converted };
+  });
+  const timeProfiles = { ...table.timeProfiles ?? {} };
+  if (type === "date") {
+    const profile = inferTimeProfile(rawRows.map((row) => row[column]), rows.map((row) => row[column]));
+    if (profile) timeProfiles[column] = profile;
+    else delete timeProfiles[column];
+  } else delete timeProfiles[column];
+  return {
+    ...table,
+    rows,
+    rawRows,
+    timeProfiles,
+    textColumns: type === "text" ? [.../* @__PURE__ */ new Set([...table.textColumns ?? [], column])] : table.textColumns?.filter((field2) => field2 !== column)
+  };
+}
+
 // src/core/axisDateFormats.ts
 var years = [["year-full", "\u0422\u043E\u043B\u044C\u043A\u043E \u0433\u043E\u0434\u044B: 2015, 2016"], ["year-first-full", "\u0422\u043E\u043B\u044C\u043A\u043E \u0433\u043E\u0434\u044B: 2015, '16"], ["year-short", "\u0422\u043E\u043B\u044C\u043A\u043E \u0433\u043E\u0434\u044B: '15, '16"]];
 var halves = [["half-only-ru", "\u041F1, \u041F2"], ["half-year-ru", "\u041F1 2015"], ["year-half-ru", "2015 \xB7 \u041F1"], ["half-only", "H1, H2"], ["half-year-en", "H1 2015"], ["year-half-en", "2015 H1"]];
@@ -20959,32 +21094,38 @@ function validateProject(value) {
   const dataSelection = savedSelection && (savedSelection.rows.length || savedSelection.columns.length) ? { rows: sorted(savedSelection.rows), columns: sorted(savedSelection.columns) } : void 0;
   return recoverAnnualPeriods({ ...project2, dataSelection, config: withDefaults(project2.config) });
 }
-function serializeProject(project2) {
+function serializeProject(project2, localCalendar = false) {
   validateTree(project2);
   const text4 = JSON.stringify(project2, function(key2, value) {
     const original = this[key2];
-    return original instanceof Date ? { $viiizDate: original.toISOString() } : value;
+    if (!(original instanceof Date)) return value;
+    if (localCalendar && !original.getHours() && !original.getMinutes() && !original.getSeconds() && !original.getMilliseconds()) {
+      const day = [original.getFullYear(), original.getMonth() + 1, original.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+      return { $viiizDate: day + "T00:00:00" };
+    }
+    return { $viiizDate: original.toISOString() };
   });
   if (new TextEncoder().encode(text4).byteLength > MAX_PROJECT_BYTES) throw new Error("\u041F\u0440\u043E\u0435\u043A\u0442 \u0431\u043E\u043B\u044C\u0448\u0435 64 \u041C\u0411. \u0423\u043C\u0435\u043D\u044C\u0448\u0438\u0442\u0435 \u043E\u0431\u044A\u0451\u043C \u0434\u0430\u043D\u043D\u044B\u0445 \u043F\u0435\u0440\u0435\u0434 \u0441\u043E\u0445\u0440\u0430\u043D\u0435\u043D\u0438\u0435\u043C.");
   return text4;
 }
 
 // src/mcp/chart.ts
+var measure = z5.union([z5.number().finite(), z5.string().trim().min(1).max(100)]).nullable();
 var chartInput = {
   title: z5.string().trim().min(1).max(120).describe("Chart title and project name"),
   kind: createKinds.describe("Chart type"),
-  table: tableInput.optional().describe("Typed columns and positional rows. Use with roles instead of xLabel, yLabel(s), xFormat and rows. Dates use YYYY-MM-DD."),
+  table: tableInput.optional().describe("Typed columns and positional rows. Use with roles instead of xLabel, yLabel(s), xFormat and rows. Use auto for dates and localized numbers. Use text only for literal categories."),
   roles: rolesInput.optional().describe("Column names by role. Call list_chart_types with kind for required roles and an example."),
   xLabel: z5.string().trim().min(1).max(100).optional().describe("Name of the category or horizontal axis column"),
   yLabel: z5.string().trim().min(1).max(100).optional().describe("Single-series column name; use only with row.y"),
   yLabels: z5.array(z5.string().trim().min(1).max(100)).min(1).max(20).optional().describe("Multi-series column names in the same order as each row.values array"),
   source: z5.string().trim().min(1).max(2e3).optional().describe("Short visible source attribution; do not include a long URL unless explicitly requested"),
   xFormat: z5.enum(["auto", "year", "date", "number", "text"]).optional().describe("Data format for X: year for annual observations, date for dates, number for quantitative data, text for categories; defaults to auto"),
-  xStep: z5.number().int().min(1).max(1e3).optional().describe("Show every Nth X label; for annual data this is every Nth observation"),
+  xStep: z5.number().int().min(1).max(1e3).optional().describe("Calendar step on dates (years for annual series), otherwise every Nth label. Omit for automatic spacing"),
   ySuffix: z5.string().max(30).optional().describe("Suffix displayed on Y-axis labels, e.g. % for values already expressed as percentages"),
   colors: z5.array(z5.string().regex(/^#[0-9a-fA-F]{6}$/)).min(1).max(20).optional().describe("Distinct series colors as hex codes"),
   settings: z5.record(z5.string(), z5.unknown()).optional().describe("Optional editor chart setting keys and values from get_chart_settings; cannot change data bindings or chart type"),
-  rows: z5.array(z5.object({ x: z5.union([z5.string().max(200), z5.number().finite()]), y: z5.number().finite().nullable().optional(), values: z5.array(z5.number().finite().nullable()).max(20).optional() })).min(1).max(1e3).optional().describe("Observations in display order: use y for one series, or values for multiple series; null means missing")
+  rows: z5.array(z5.object({ x: z5.union([z5.string().max(200), z5.number().finite()]), y: measure.optional(), values: z5.array(measure).max(20).optional() })).min(1).max(1e3).optional().describe("Observations in display order: use y for one series, or values for multiple series; null means missing")
 };
 function normalizeInput(input) {
   if (input.table || input.roles) {
@@ -20996,49 +21137,23 @@ function normalizeInput(input) {
   const { rows, xLabel, yLabels, yLabel } = input;
   if (!rows || !xLabel || Boolean(yLabels) === Boolean(yLabel)) throw Error("Provide table + roles or rows + xLabel + exactly one of yLabel, yLabels");
   const labels = yLabels ?? [yLabel];
-  if (rows.some((row) => typeof row.x !== typeof rows[0].x)) throw Error("All x values must have the same type");
+  if (rows.some((row) => typeof row.x !== typeof rows[0].x) && !rows.every((row) => /^[1-9]\d{3}$/.test(String(row.x).trim()))) throw Error("All x values must have the same type");
   if (rows.some((row) => yLabels ? !row.values || row.values.length !== labels.length || row.y !== void 0 : row.y === void 0 || row.values !== void 0)) throw Error("Each row must contain one value per series");
-  const numeric2 = typeof rows[0].x === "number";
-  const year = isPeriodColumnName(xLabel) && resemblesAnnualColumn(rows.map((row) => row.x));
-  const type = input.xFormat && input.xFormat !== "auto" ? input.xFormat : year && input.kind !== "scatter" ? "year" : numeric2 ? "number" : "text";
+  const type = input.xFormat ?? "auto";
   const data = tableInput.parse({
     columns: [{ name: xLabel, type }, ...labels.map((name) => ({ name, type: "number" }))],
     rows: rows.map((row) => [row.x, ...row.values ?? [row.y]])
   });
   return { data, roles: { x: xLabel, y: labels } };
 }
-function readTable(name, data) {
-  const columns = data.columns.map((c) => c.name);
-  if (new Set(columns).size !== columns.length) throw Error("Column names must be different");
-  let table = { name, columns, rows: data.rows.map((row, i) => {
-    if (row.length !== columns.length) throw Error("Row " + (i + 1) + ": expected " + columns.length + " cells");
-    return Object.fromEntries(columns.map((key2, j) => [key2, row[j]]));
-  }) };
-  const types = {};
-  for (const { name: name2, type } of data.columns) {
-    types[name2] = type === "year" ? "text" : type;
-    const invalid = table.rows.findIndex((row) => {
-      const value = row[name2];
-      if (value == null) return false;
-      if (type === "year") return !/^\d{4}$/.test(String(value));
-      if (type === "date") return typeof value !== "string";
-      return type !== "text" && typeof value !== type;
-    });
-    if (invalid >= 0) throw Error(name2 + ", row " + (invalid + 1) + ": expected " + type);
-    if (type === "date" || type === "year" || type === "text" && table.rows.some((row) => row[name2] != null && typeof row[name2] !== "string")) {
-      table = convertColumn(table, name2, types[name2]);
-      if (type === "date" && table.rows.some((row) => row[name2] != null && !(row[name2] instanceof Date))) throw Error("Invalid date in " + name2);
-    }
-  }
-  return { table, types };
-}
 function createChartFile(input) {
   const { data, roles } = normalizeInput(input);
-  const { table, types } = readTable(input.title, data);
+  const { table, types, units } = readTable(input.title, data, roles.x);
+  const typed3 = { ...data, columns: data.columns.map((c) => ({ name: c.name, type: types[c.name] })) };
   const plugin = getChartPlugin(input.kind);
   validateSettings(input.settings ?? {}, input.kind);
   const settings = input.settings;
-  const { config: binding, measures, xField } = bindRoles(input.kind, roles, data, settings?.seriesStyles ?? {});
+  const { config: binding, measures, xField } = bindRoles(input.kind, roles, typed3, settings?.seriesStyles ?? {});
   for (const field2 of measures) {
     if (!table.rows.some((row) => typeof row[field2] === "number" && (isDistributionChart(input.kind) || row[xField] != null))) {
       throw Error("No usable observations in " + field2);
@@ -21048,10 +21163,12 @@ function createChartFile(input) {
     if (name && !table.columns.includes(name)) throw Error("Unknown column in settings: " + name);
   }
   const categoryLanes = roles.group && (input.kind === "raincloud" || input.kind === "ridgeline");
-  const year = data.columns.find((c) => c.name === xField)?.type === "year";
   const multiple = measures.length > 1 || Boolean(roles.series || roles.color || roles.group);
-  const colors = input.colors ?? (multiple ? ["#0072B2", "#D55E00", "#009E73", "#CC79A7", "#7A5A00", "#332288", "#44AA99", "#AA4499"] : void 0);
-  const config = {
+  const colors = input.colors;
+  const suffixes = new Set(measures.map((field2) => units.get(field2) ?? ""));
+  const unit = suffixes.size === 1 ? units.get(measures[0]) : void 0;
+  const suffix = input.ySuffix ?? (unit && (unit === "%" || unit === "\u2030" ? unit : " " + unit));
+  const base = {
     ...createDefaultChartConfig(),
     ...plugin.defaultConfig,
     kind: input.kind,
@@ -21064,11 +21181,18 @@ function createChartFile(input) {
     ...categoryLanes && { distributionLayoutMode: "categories" },
     ...roles.label && isScatterChart(input.kind) && { scatterShowLabels: true },
     ...roles.label && isDistributionChart(input.kind) && { distributionShowLabels: true },
-    ...year || input.xStep ? { xAxisStep: input.xStep ?? Math.max(1, Math.ceil(table.rows.length / 6)), xAxisLabelRotate: 0 } : {},
-    ...input.ySuffix !== void 0 ? { numberSuffix: input.ySuffix } : {},
+    ...binding
+  };
+  const design = autoDesign(table, base, measures, multiple, settings);
+  const config = {
+    ...base,
+    ...design,
+    ...input.xStep ? { xAxisStep: input.xStep, xAxisLabelRotate: 0 } : {},
+    ...suffix !== void 0 ? { numberSuffix: suffix } : {},
     ...colors ? { palette: colors, color: colors[0], paletteName: "custom" } : {},
     ...settings,
-    ...binding
+    ...binding,
+    ...design.seriesStyles && { seriesStyles: { ...settings?.seriesStyles, ...design.seriesStyles } }
   };
   if (config.kind === "indexed-line" || config.kind === "slope") {
     const positions = [...new Set(table.rows.filter((row) => row[xField] != null).map((row) => slopePositionKey(row[xField])))];
@@ -21093,7 +21217,7 @@ function createChartFile(input) {
   });
   const validation = plugin.validate(project2.table, project2.config);
   if (!validation.ok) throw Error(validation.errors.map((e) => e.field + ": " + e.message).join(" "));
-  return serializeProject(project2);
+  return serializeProject(project2, true);
 }
 
 // src/mcp/edit.ts
@@ -21392,7 +21516,7 @@ window.addEventListener('message', event => {
     info.textContent = '\u0421\u043A\u0430\u0447\u0438\u0432\u0430\u043D\u0438\u0435 \u043D\u0435 \u0432\u044B\u043F\u043E\u043B\u043D\u0435\u043D\u043E. \u041F\u043E\u043F\u0440\u043E\u0431\u0443\u0439\u0442\u0435 \u0435\u0449\u0451 \u0440\u0430\u0437.'
   }
 })
-send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.5.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
+send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.6.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
 globals()
 </script></body></html>`;
 
@@ -21481,7 +21605,7 @@ function listChartTypes(kind) {
 // src/mcp/server.ts
 function createServer(storeId = process.env.MCP_STORE_ID) {
   const resources = [previewOrigin, "https://fonts.googleapis.com", "https://fonts.gstatic.com"];
-  const server = new McpServer({ name: "viiiz", version: "1.5.0" });
+  const server = new McpServer({ name: "viiiz", version: "1.6.0" });
   server.registerResource("viiiz-download", downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{
       uri: downloadUri,
@@ -21508,7 +21632,7 @@ function createServer(storeId = process.env.MCP_STORE_ID) {
   }, async (input) => ({ content: [{ type: "text", text: JSON.stringify(lookupSettings(input)) }] }));
   server.registerTool("create_chart", {
     title: "Create a \u0412\u0438\u0438\u0438\u0437 chart",
-    description: (storeId ? "For edits to an existing project always use update_chart. New projects are saved privately for seven days after the last edit. " : "") + "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. For compact rows set xFormat year for annual data, ySuffix % for values already in percent, xStep for label spacing, and colors for distinct series. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Deliver the original binary attachment directly with the client download button. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.",
+    description: (storeId ? "For edits to an existing project always use update_chart. New projects are saved privately for seven days after the last edit. " : "") + "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. For time series including web data use a line chart with actual dates, never text or row indices. Use year for years, YYYY-MM or YYYY-Qn for periods, YYYY-MM-DD for dates. Keep gaps, verify source units, use ySuffix % for percentage points. For unordered categories with long labels prefer horizontal-bar. Use a concise informative title and short verified attribution. Automatic styling adapts colors, markers, labels, legend and ticks. Omit styling overrides unless requested or needed for a specific emphasis. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Deliver the original binary attachment directly with the client download button. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.",
     inputSchema: chartInput,
     _meta: { ui: { resourceUri: downloadUri }, "openai/outputTemplate": downloadUri }
   }, async (input) => saveChart(storeId, input));

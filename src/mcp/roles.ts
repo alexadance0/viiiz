@@ -7,7 +7,7 @@ const field = z.string().trim().min(1).max(100).refine(name => !['__proto__', 'c
 const fields = z.array(field).min(1).max(20)
 const cell = z.union([z.number().finite(), z.string().max(2000), z.boolean(), z.null()])
 export const tableInput = z.strictObject({
-  columns: z.array(z.strictObject({ name: field, type: z.enum(['number','text','date','year','boolean']) })).min(1).max(64),
+  columns: z.array(z.strictObject({ name: field, type: z.enum(['auto','number','text','date','year','boolean']).default('auto').describe('Use auto or date for time periods, year for years. Explicit text preserves literal categories and IDs.') })).min(1).max(64),
   rows: z.array(z.array(cell).min(1).max(64)).min(1).max(1000),
 })
 export const rolesInput = z.strictObject({
