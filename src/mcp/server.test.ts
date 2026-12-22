@@ -82,7 +82,7 @@ describe('MCP chart creation', () => {
     const project = parseProject(first.text)
     expect(project.table.columns).toEqual(['Год', ...labels])
     expect(project.table.rows).toEqual(data.map(([year, ...values]) => Object.fromEntries([['Год', new Date(year, 0, 1)], ...labels.map((label, i) => [label, values[i]])])))
-    expect(project.config).toMatchObject({ title: args.title, source: args.source, showSource: true, showLegend: true, yFields: labels, xAxisStep: 5, xAxisLabelRotate: 0, numberSuffix: '%' })
+    expect(project.config).toMatchObject({ title: args.title, source: 'Источник: ' + args.source, showSource: true, showLegend: true, yFields: labels, xAxisStep: 5, xAxisLabelRotate: 0, numberSuffix: '%' })
     expect(project.table.rawRows?.map(row => row['Год'])).toEqual(data.map(([year]) => year))
     expect(project.types['Год']).toBe('date')
     const scene = compileNativeLineScene(project.table, project.config)

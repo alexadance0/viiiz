@@ -1,0 +1,6 @@
+/* The standalone widget does not load the editor's global App.css. */
+.mcp-canvas, .mcp-canvas * { box-sizing: border-box }
+.mcp-canvas .canvas-annotation { position:absolute; z-index:12; border:1px solid; line-height:1.35 }
+.mcp-canvas .annotation-content { min-height:34px; padding:8px 10px; white-space:pre-wrap; overflow-wrap:anywhere }
+.mcp-canvas .canvas-rich-text-display { position:absolute; z-index:115; min-height:1em; white-space:pre-wrap; overflow-wrap:anywhere }
+.mcp-canvas .multiples-cell.empty { visibility:hidden }

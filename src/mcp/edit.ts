@@ -6,6 +6,7 @@ export const changes = z.strictObject({
   title: chartInput.title.optional(),
   source: chartInput.source.unwrap().or(z.literal('')).optional().describe('Empty string removes the source'),
   kind: chartInput.kind.optional(),
+  elements: chartInput.elements, callouts: chartInput.callouts, composition: chartInput.composition,
   colors: chartInput.colors,
   xStep: chartInput.xStep,
   ySuffix: chartInput.ySuffix,
@@ -52,6 +53,7 @@ export function applyChanges(input: ChartInput, patch: z.infer<typeof changes>):
   if (fields.xStep !== undefined) delete overrides.xAxisStep
   if (fields.source !== undefined) delete overrides.showSource
   return z.strictObject(chartInput).parse({
+    elements: input.elements, callouts: input.callouts, composition: input.composition,
     title: input.title, kind: input.kind, colors: input.colors,
     xStep: input.xStep, ySuffix: input.ySuffix, roles, ...fields, table,
     source: fields.source === '' ? undefined : fields.source ?? input.source,

@@ -1,0 +1,41 @@
+import { parseProject } from '../features/projects/project'
+
+// Serve only packaged, first-party resources. Never navigate to URLs from the chart.
+export async function renderChart(file: string) {
+  const { config } = parseProject(file)
+  const width = config.canvasWidth ?? 1000, height = config.canvasHeight ?? 563
+  if (width > 4096 || height > 4096 || width < 100 || height < 100) throw Error('Unsupported viewport')
+  const { chromium } = await import('playwright-core')
+  const binary = process.env.VERCEL ? (await import('@sparticuz/chromium')).default : undefined
+  const browser = await chromium.launch(binary ? { executablePath: await binary.executablePath(), args: binary.args } : {})
+  try {
+    const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Math.min(1, 1500/Math.max(width,height)), serviceWorkers: 'block' })
+    page.setDefaultTimeout(12000)
+    const origin = 'https://preview.invalid'
+    await page.route('**/*', route => {
+      const url = new URL(route.request().url())
+      if (url.origin !== origin) return route.abort()
+      if (url.pathname === '/') return route.fulfill({ contentType: 'text/html', headers: {
+        'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src data:; connect-src 'self'",
+      }, body: '<!doctype html><meta charset="utf-8"><link rel="stylesheet" href="/chart.css"><body style="margin:0;overflow:hidden"><div id="chart" aria-busy="true"></div>' })
+      if (/^\/chart\.(css|js)$/.test(url.pathname)) return route.fulfill({ path: 'dist/mcp-preview' + url.pathname })
+      if (/^\/fonts\/[a-z0-9_.-]+\.(woff2|otf)$/i.test(url.pathname)) return route.fulfill({ path: 'public' + url.pathname })
+      return route.abort()
+    })
+    await page.goto(origin)
+    await page.evaluate(async data => {
+      const path = '/chart.js'
+      const { mount } = await import(path)
+      const host = document.getElementById('chart')!
+      mount(host, new TextEncoder().encode(data), () => host.setAttribute('aria-busy','error'), true)
+    }, file)
+    await page.waitForSelector('#chart[aria-busy="false"]')
+    await page.evaluate(async () => {
+      await document.fonts.ready
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+    })
+    return (await page.screenshot({ type: 'png', timeout: 5000 })).toString('base64')
+  } finally {
+    await browser.close()
+  }
+}

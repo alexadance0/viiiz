@@ -3,6 +3,9 @@
   "framework": "vite",
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
+  "functions": {
+    "api/mcp.js": { "includeFiles": "{dist/mcp-preview/**,public/fonts/**,node_modules/@sparticuz/chromium/bin/**}", "maxDuration": 60 }
+  },
   "rewrites": [
     {
       "source": "/((?!api/).*)",

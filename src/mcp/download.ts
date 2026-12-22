@@ -166,6 +166,6 @@ window.addEventListener('message', event => {
     info.textContent = 'Скачивание не выполнено. Попробуйте ещё раз.'
   }
 })
-send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.6.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
+send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz',version:'1.7.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
 globals()
 </script></body></html>`

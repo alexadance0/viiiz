@@ -1,4 +1,6 @@
+import './preview.css'
 import { createRoot } from 'react-dom/client'
+import { MultiplesCanvas } from '../features/editor/ui/MultiplesCanvas'
 import { ChartCanvas } from '../components/ChartCanvas'
 import { parseProject } from '../features/projects/project'
 import { localFontFaces } from '../core/textFonts'
@@ -6,7 +8,7 @@ import { localFontFaces } from '../core/textFonts'
 // Font URLs in the editor are relative to the site, not the ChatGPT sandbox.
 for (const face of localFontFaces) face.url = new URL(face.url, import.meta.url).href
 
-export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void) {
+export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void, fullSize = false) {
   const { table, config } = parseProject(new TextDecoder().decode(bytes))
   const width = config.canvasWidth ?? 1000
   const height = config.canvasHeight ?? 563
@@ -15,9 +17,10 @@ export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void)
   canvas.style.width = width + 'px'
   canvas.style.height = height + 'px'
   canvas.inert = true
+  canvas.className = 'mcp-canvas'
   host.replaceChildren(canvas)
   const fit = () => {
-    const scale = Math.min(host.clientWidth / width, 520 / height)
+    const scale = fullSize ? 1 : Math.min(host.clientWidth / width, 520 / height)
     canvas.style.transform = 'scale(' + scale + ')'
     canvas.style.marginLeft = (host.clientWidth - width * scale) / 2 + 'px'
     host.style.height = Math.ceil(height * scale) + 'px'
@@ -27,7 +30,10 @@ export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void)
   resize.observe(host)
   const root = createRoot(canvas, { onUncaughtError: onError })
   const observer = new MutationObserver(() => {
-    const status = canvas.querySelector('.chart-canvas-shell')?.getAttribute('data-render-status')
+    const shells = [...canvas.querySelectorAll('.chart-canvas-shell')]
+    const expected = config.multiples?.panels.filter(Boolean).length ?? 1
+    const status = shells.some(el => el.getAttribute('data-render-status') === 'error') ? 'error'
+      : shells.length >= expected && shells.every(el => el.getAttribute('data-render-status') === 'settled') ? 'settled' : 'pending'
     if (status === 'error') onError()
     if (status === 'settled') {
       observer.disconnect()
@@ -35,7 +41,11 @@ export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void)
     }
   })
   observer.observe(canvas, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-render-status'] })
-  root.render(<ChartCanvas table={table} config={config} embedded disableViewGestures/>)
+  root.render(config.multiples ? <div style={{width: width+48, height: height+48, margin: -24}}>
+    <MultiplesCanvas table={table} config={config} selected={null} zoom={1} disableViewGestures
+      onSelect={() => {}} onAdd={() => {}}
+      renderPanel={(panel,ref) => <ChartCanvas ref={ref} table={table} config={panel} embedded disableViewGestures/>}/>
+  </div> : <ChartCanvas table={table} config={config} embedded disableViewGestures/>)
   return () => {
     observer.disconnect()
     resize.disconnect()

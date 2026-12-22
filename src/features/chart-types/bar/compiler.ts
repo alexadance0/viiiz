@@ -79,7 +79,7 @@ export function compileNativeBarScene(table: DataTable, sourceConfig: ChartConfi
           text: override?.label || formatChartNumber(value, config),
           style: { ...config.valueText, ...seriesStyle?.valueText, ...((seriesStyle?.valueLabelColorBySeries ?? config.valueLabelColorBySeries) ? { color } : {}), ...override?.valueText },
           position: barLabelPosition(override?.barLabelPosition ?? seriesStyle?.valueLabelPosition ?? config.valueLabelPosition, stack !== 'none'),
-          autoContrast: seriesStyle?.valueLabelAutoContrast ?? config.valueLabelAutoContrast ?? true,
+          autoContrast: override?.labelAutoContrast ?? seriesStyle?.valueLabelAutoContrast ?? config.valueLabelAutoContrast ?? true,
         },
       }
     })

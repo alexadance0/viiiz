@@ -271,8 +271,28 @@ export function validateProject(value: unknown): EditorProject {
     : undefined
   return recoverAnnualPeriods({ ...project, dataSelection, config: withDefaults(project.config) })
 }
+// Per-datum styles and arrow anchors use the ISO timestamp of the X value.
+// Calendar dates travel without a timezone, so their references must travel with them.
+function calendarKeys(config: ChartConfig, translate: (key: string) => string) {
+  config.elementStyles = Object.fromEntries(Object.entries(config.elementStyles).map(([key,style]) => [translate(key), style]))
+  for (const shape of config.decorations ?? []) {
+    for (const anchor of [shape.startAnchor, shape.endAnchor]) {
+      if (anchor?.elementKey) anchor.elementKey = translate(anchor.elementKey)
+    }
+  }
+  for (const panel of config.multiples?.panels ?? []) if (panel) calendarKeys(panel.config, translate)
+}
+
 export function serializeProject(project: EditorProject, localCalendar = false): string {
   validateTree(project)
+  if (localCalendar) {
+    project = { ...project, config: structuredClone(project.config) }
+    calendarKeys(project.config, key => key.replace(/\u001f(\d{4}-\d{2}-\d{2}T[\d:.]+Z)$/, (original, iso) => {
+      const d = new Date(iso)
+      if (!Number.isFinite(d.getTime()) || d.getHours() || d.getMinutes() || d.getSeconds() || d.getMilliseconds()) return original
+      return '\u001f' + [d.getFullYear(), d.getMonth()+1, d.getDate()].map(n => String(n).padStart(2,'0')).join('-') + 'T00:00:00'
+    }))
+  }
   const text = JSON.stringify(project, function (this: Record<string, unknown>, key, value) {
     const original = this[key]
     if (!(original instanceof Date)) return value
@@ -289,7 +309,7 @@ export function serializeProject(project: EditorProject, localCalendar = false):
 export function parseProject(text: string): EditorProject {
   if (new TextEncoder().encode(text).byteLength > MAX_PROJECT_BYTES) throw new Error('Файл проекта больше 64 МБ')
   try {
-    return validateProject(JSON.parse(text, (_key, value) => {
+    const project = validateProject(JSON.parse(text, (_key, value) => {
       if (value && typeof value === 'object' && Object.keys(value).length === 1 && typeof value.$viiizDate === 'string') {
         const date = new Date(value.$viiizDate)
         if (!Number.isFinite(date.getTime())) throw new Error('Некорректная дата')
@@ -297,6 +317,11 @@ export function parseProject(text: string): EditorProject {
       }
       return value
     }))
+    calendarKeys(project.config, key => key.replace(/\u001f(\d{4}-\d{2}-\d{2}T00:00:00)$/, (original, iso) => {
+      const d = new Date(iso)
+      return Number.isFinite(d.getTime()) ? '\u001f' + d.toISOString() : original
+    }))
+    return project
   } catch (cause) {
     if (cause instanceof SyntaxError) throw new Error('Не удалось прочитать файл проекта')
     throw cause

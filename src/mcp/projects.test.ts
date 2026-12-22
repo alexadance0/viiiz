@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { get, put } from '@vercel/blob'
-import { saveChart } from './projects'
+import { inspectChart, saveChart } from './projects'
 import { parseProject } from '../features/projects/project'
 import { currencyData } from './currencyData.fixture'
 
@@ -40,6 +40,12 @@ it('edits the same currency project across requests without losing data or neste
   for (const change of [{ revision: 2, changes: { title: 'stale' } }, { changes: { cells: [{ row: 1, column: 'Евро', value: 'bad' }] } }]) {
     expect(await saveChart('store', { ...base, ...change })).toMatchObject({ isError: true })
   }
+  const current = await inspectChart('store', projectId!, false)
+  expect(current.content[0]).toMatchObject({ type:'text', text: expect.stringContaining('"revision":1') })
+  expect(JSON.stringify(current)).not.toContain(key)
+  expect(await saveChart('store', { ...base, revision: 3, changes: { title: 'old' } })).toMatchObject({
+    isError: true, content:[{ text: expect.stringContaining('Current revision: 1') }],
+  })
   vi.spyOn(Date, 'now').mockReturnValueOnce(Date.now() + 8 * 86400000)
   expect(await saveChart('store', { ...base, changes: { title: 'expired' } })).toMatchObject({ isError: true })
   vi.restoreAllMocks()

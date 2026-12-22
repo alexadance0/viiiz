@@ -3,6 +3,7 @@ import { get, put, BlobPreconditionFailedError } from '@vercel/blob'
 import { snapshotPath } from './snapshot'
 import { z } from 'zod'
 import { createChartFile, type ChartInput } from './chart'
+import { renderChart } from './render'
 import { applyChanges, changes } from './edit'
 
 export const editInput = {
@@ -10,9 +11,10 @@ export const editInput = {
   revision: z.number().int().positive().describe('Latest revision of this project'),
   changes,
 }
-type Draft = { input: ChartInput; filename: string; revision: number; expires: number }
+type Draft = { snapshot?: string; input: ChartInput; filename: string; revision: number; expires: number }
 const path = (id: string) => 'mcp/' + createHash('sha256').update(id).digest('hex') + '.json'
-const conflict = 'The project has changed. Do not overwrite or create a copy. Use the latest revision from the chat.'
+const conflict = 'Project changed. Call inspect_chart with the same projectId. Compare the latest state with the request, preserve other edits and reapply only compatible changes using the returned revision. Ask if edits conflict. Never create a copy.'
+const expired = 'Unknown or expired edit key. Check the original projectId. After seven days of inactivity the project expires.'
 const failure = (text: string) => ({ isError: true, content: [{ type: 'text' as const, text }] })
 
 export async function saveChart(storeId: string | undefined, request: ChartInput | z.infer<z.ZodObject<typeof editInput>>) {
@@ -24,10 +26,10 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
     if (editing) {
       if (!storeId) return failure('Editing is unavailable.')
       const stored = await get(path(projectId), { storeId, access: 'private', useCache: false })
-      if (stored?.statusCode !== 200) return failure('Unknown or expired project.')
+      if (stored?.statusCode !== 200) return failure(expired)
       const previous: Draft = await new Response(stored.stream).json()
-      if (previous.expires <= Date.now()) return failure('Unknown or expired project.')
-      if (previous.revision !== request.revision) return failure(conflict)
+      if (previous.expires <= Date.now()) return failure(expired)
+      if (previous.revision !== request.revision) return failure('Current revision: ' + previous.revision + '. ' + conflict)
       ifMatch = stored.blob.etag
       draft = { ...previous, input: applyChanges(previous.input, request.changes), revision: previous.revision + 1 }
     } else {
@@ -50,6 +52,7 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
     try {
       openKey = randomBytes(32).toString('hex')
       await put(snapshotPath(openKey), file, { storeId, access: 'private', ttlDays: 7, addRandomSuffix: false })
+      draft.snapshot = snapshotPath(openKey)
       await put(path(projectId), JSON.stringify(draft), { storeId, access: 'private', ttlDays: 7, ifMatch, addRandomSuffix: false })
     } catch (error) {
       return failure(error instanceof BlobPreconditionFailedError ? conflict : 'Could not save project. Retry later.')
@@ -58,10 +61,35 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
   const sha256 = createHash('sha256').update(file).digest('hex')
   const blob = file.toString('base64')
   const state = storeId ? { projectId, revision } : {}
-  const hint = storeId ? ' For further edits call update_chart with projectId ' + projectId + ' and revision ' + revision + '. Never display the edit key.' : ''
+  const hint = storeId ? ' For further edits call update_chart with projectId ' + projectId + ' and revision ' + revision + '. Never display the edit key. Call inspect_chart now to verify the rendered image. Do not repeat an accepted edit.' : ''
   return { structuredContent: { filename, bytes: file.length, ...state },
     _meta: { viiiz: { openKey, filename, sha256, blob, title: input.title, revision: storeId ? revision : undefined } }, content: [
       { type: 'text' as const, text: (editing ? 'Updated' : 'Created') + ' project. The widget shows the chart, editor and download buttons. Briefly summarize the result without technical details, checksums, identifiers, extra charts or links. Do not regenerate the file.' + hint },
       { type: 'resource' as const, resource: { uri: 'file:///' + filename, mimeType: 'application/octet-stream', blob } },
     ] }
+}
+
+export async function inspectChart(storeId: string, projectId: string, image = true) {
+  const options = { storeId, access: 'private' as const, useCache: false }
+  try {
+    const stored = await get(path(projectId), options)
+    if (stored?.statusCode !== 200) return failure(expired)
+    const draft: Draft = await new Response(stored.stream).json()
+    if (draft.expires <= Date.now()) return failure(expired)
+    const { input, revision } = draft
+    const { rows, table, ...settings } = input
+    const state = { revision, ...settings, columns: table?.columns, rowCount: (rows ?? table?.rows)?.length }
+    const info = { type: 'text' as const, text: JSON.stringify(state) }
+    if (!image) return { content: [info] }
+    try {
+      const file = draft.snapshot ? await get(draft.snapshot, options) : null
+      const data = await renderChart(file?.statusCode === 200 ? await new Response(file.stream).text() : createChartFile(input))
+      return { content: [info, { type: 'image' as const, mimeType: 'image/png', data }] }
+    } catch (error) {
+      console.warn('MCP render failed', error instanceof Error ? error.name : 'unknown')
+      return { content: [info, { type: 'text' as const, text: 'Image unavailable. State is current. Do not claim a visual check.' }] }
+    }
+  } catch {
+    return failure('Could not read the project. Retry later.')
+  }
 }

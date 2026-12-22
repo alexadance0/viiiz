@@ -6,6 +6,7 @@ import type { ChartConfig } from '../core/types'
 import { resolveCalendarLayout } from '../features/chart-types/heatmap/calendar'
 import { bindRoles, rolesInput, tableInput } from './roles'
 import { readTable } from './formats'
+import { addDetails, elements, callouts, composition } from './details'
 import { autoDesign } from './design'
 import { createDefaultChartConfig } from '../entities/chart/model/defaultChartConfig'
 import { createKinds, validateSettings } from './settings'
@@ -14,6 +15,7 @@ import { serializeProject, validateProject } from '../features/projects/project'
 const measure = z.union([z.number().finite(), z.string().trim().min(1).max(100)]).nullable()
 
 export const chartInput = {
+  elements, callouts, composition,
   title: z.string().trim().min(1).max(120).describe('Chart title and project name'),
   kind: createKinds.describe('Chart type'),
   table: tableInput.optional().describe('Typed columns and positional rows. Use with roles instead of xLabel, yLabel(s), xFormat and rows. Use auto for dates and localized numbers. Use text only for literal categories.'),
@@ -52,7 +54,7 @@ export function normalizeInput(input: ChartInput) {
   return { data, roles: { x: xLabel, y: labels } }
 }
 
-export function createChartFile(input: ChartInput): string {
+function buildChart(input: ChartInput) {
   const { data, roles } = normalizeInput(input)
   const { table, types, units } = readTable(input.title, data, roles.x)
   const typed = { ...data, columns: data.columns.map(c => ({ name: c.name, type: types[c.name] })) }
@@ -76,7 +78,7 @@ export function createChartFile(input: ChartInput): string {
   const suffix = input.ySuffix ?? (unit && (unit === '%' || unit === '‰' ? unit : ' ' + unit))
   const base: ChartConfig = {
     ...createDefaultChartConfig(), ...plugin.defaultConfig, kind: input.kind, title: input.title,
-    showSubtitle: false, showNote: false, source: input.source ?? '', showSource: Boolean(input.source),
+    showSubtitle: false, showNote: false, source: input.source ? 'Источник: ' + input.source.replace(/^(?:(?:источники?|sources?)\s*:\s*)+/i, '') : '', showSource: Boolean(input.source),
     showLegend: plugin.defaultConfig.showLegend ?? (multiple && !categoryLanes && plugin.capabilities.guides.includes('legend')),
     ...(categoryLanes && { distributionLayoutMode: 'categories' }),
     ...(roles.label && isScatterChart(input.kind) && { scatterShowLabels: true }),
@@ -102,11 +104,32 @@ export function createChartFile(input: ChartInput): string {
     }
   }
   if (config.kind === 'calendar-heatmap') config.calendarHeatmapLayout = resolveCalendarLayout(table, xField, measures[0], config.calendarHeatmapLayout)
+  config.elementStyles = { ...config.elementStyles }
+  config.annotations = [...config.annotations]
+  config.decorations = [...(config.decorations ?? [])]
+  addDetails(config, table, input.elements, input.callouts)
+  const grid = input.composition
+  if (grid) {
+    const { columns, panels, gap = 18, ...layout } = grid
+    const rows = Math.ceil(panels.length / columns)
+    const panelConfigs = panels.map((panel, i) => {
+      const child = buildChart({ ...panel, table: typed, ySuffix: input.ySuffix, colors: input.colors,
+        settings: { titleText: { ...config.titleText, size: 23 }, ...panel.settings } })
+      return { id: 'panel-' + i, config: child.config }
+    })
+    config.multiples = { ...layout, columns, rows, gap, alignPlots: true,
+      panels: Array.from({ length: columns * rows }, (_,i) => panelConfigs[i] ?? null) }
+    if (!settings?.canvasHeight) config.canvasHeight = Math.max(config.canvasHeight ?? 0, rows * 390 + 160)
+  }
   const project = validateProject({
     format: 'viiiz-project', version: 1, updatedAt: new Date().toISOString(), name: input.title,
-    table, types, config, step: 'design', multiplesMode: false,
+    table, types, config, step: 'design', multiplesMode: Boolean(grid),
   })
   const validation = plugin.validate(project.table, project.config)
   if (!validation.ok) throw Error(validation.errors.map(e => e.field + ': ' + e.message).join(' '))
-  return serializeProject(project, true)
+  return project
+}
+
+export function createChartFile(input: ChartInput): string {
+  return serializeProject(buildChart(input), true)
 }
