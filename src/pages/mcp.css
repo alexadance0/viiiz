@@ -56,7 +56,7 @@
   border: none;
 }
 .mcp-carousel button:hover { color: var(--mcp-accent); }
-.mcp-carousel svg { width: 32px; height: 32px; }
+.mcp-carousel svg { width: 32px; height: 32px; stroke-linecap: butt; stroke-linejoin: miter; }
 .mcp-slides {
   display: grid;
   grid-template-columns: 36%;
