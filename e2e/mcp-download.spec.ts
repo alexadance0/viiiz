@@ -100,3 +100,21 @@ test('automatic currency timeline and sparse annual observations in the editor c
     await preview.screenshot({ path: 'test-results/' + (sparse ? 'sparse' : 'currency') + '.png' })
   }
 })
+
+test('MCP saves balanced title breaks and renders the updated normalized area', async () => {
+  const { renderChart } = await import('../src/mcp/render')
+  const title = 'Во всех регионах пик инвестиций пришёлся на 2021 год'
+  const input = { ...chartExample('normalized-stacked-area'), title }
+  const base = createChartFile(input)
+  expect(JSON.parse(base).config.title).toBe(title)
+  const { file, image } = await renderChart(base, { arrange: false, image: true })
+  const project = JSON.parse(file)
+  expect(project.name).toBe(title)
+  const lines = project.config.title.split('\n')
+  expect(lines).toHaveLength(2)
+  expect(lines.join(' ')).toBe(title)
+  expect(lines[1].length).toBeGreaterThan(12)
+  expect(image).toMatch(/^iVBOR/)
+  const manual = createChartFile({ ...input, title: 'Во всех регионах\nпик инвестиций пришёлся на 2021 год' })
+  expect((await renderChart(manual, { arrange: false, image: false })).file).toBe(manual)
+})

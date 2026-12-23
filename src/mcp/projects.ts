@@ -11,7 +11,7 @@ export const editInput = {
   revision: z.number().int().positive().describe('Latest revision of this project'),
   changes,
 }
-type Draft = { snapshot?: string; input: ChartInput; filename: string; revision: number; expires: number }
+type Draft = { openKey?: string; snapshot?: string; input: ChartInput; filename: string; revision: number; expires: number }
 const path = (id: string) => 'mcp/' + createHash('sha256').update(id).digest('hex') + '.json'
 const conflict = 'Project changed. Call inspect_chart with the same projectId. Compare the latest state with the request, preserve other edits and reapply only compatible changes using the returned revision. Ask if edits conflict. Never create a copy.'
 const expired = 'Unknown or expired edit key. Check the original projectId. After seven days of inactivity the project expires.'
@@ -43,38 +43,74 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
     if (error instanceof BlobNotFoundError) return failure(expired)
     return failure(error instanceof z.ZodError || (error instanceof Error && /^(Unknown cell|Use either)/.test(error.message)) ? error.message : 'Could not load the project. Retry later.')
   }
-  const { input, filename, revision } = draft
+  const { input } = draft
   let file: Buffer
+  let image: string | undefined
   try {
     const base = createChartFile(input)
     const arrange = input.period || input.callouts?.some(n=>n.type==='text' && n.x==null)
     if (arrange && input.composition) return failure('Use explicit callouts inside composition panels.')
-    file = Buffer.from(arrange ? await renderChart(base, {period:input.period}) : base, 'utf8')
+    file = Buffer.from(base)
+    if (storeId || arrange || input.title.includes(' ')) {
+      try {
+        const rendered = await renderChart(base, { arrange: Boolean(arrange), period: input.period, image: Boolean(storeId) })
+        file = Buffer.from(rendered.file)
+        // Leave headroom for the binary attachment, widget metadata and JSON envelope.
+        if (rendered.image && rendered.image.length + file.length * 8 / 3 < 4200000) image = rendered.image
+      } catch (error) {
+        if (arrange) throw error
+        console.warn('MCP preview unavailable', error instanceof Error ? error.name : 'unknown')
+      }
+    }
   } catch (error) {
     return failure(error instanceof Error ? error.message : 'Invalid project')
   }
   if (file.length > 1500000) return failure('Project too large for MCP delivery.')
-  let openKey: string | undefined
   if (storeId) {
     draft.expires = Date.now() + 7 * 86400000
     try {
-      openKey = randomBytes(32).toString('hex')
+      const openKey = randomBytes(32).toString('hex')
       await put(snapshotPath(openKey), file, { storeId, access: 'private', ttlDays: 7, addRandomSuffix: false })
       draft.snapshot = snapshotPath(openKey)
+      draft.openKey = openKey
       await put(path(projectId), JSON.stringify(draft), { storeId, access: 'private', ttlDays: 7, ifMatch, addRandomSuffix: false })
     } catch (error) {
       return failure(error instanceof BlobPreconditionFailedError ? conflict : 'Could not save project. Retry later.')
     }
   }
+  return chartCard(file, draft, storeId ? projectId : undefined, editing ? 'Updated' : 'Created', image)
+}
+
+function chartCard(file: Buffer, draft: Draft, projectId: string | undefined, action: string, image?: string) {
+  const { openKey, filename, revision, input } = draft
   const sha256 = createHash('sha256').update(file).digest('hex')
   const blob = file.toString('base64')
-  const state = storeId ? { projectId, revision } : {}
-  const hint = storeId ? ' For further edits call update_chart with projectId ' + projectId + ' and revision ' + revision + '. Never display the edit key. Call inspect_chart now to verify the rendered image. Do not repeat an accepted edit. If the user reports a missing card or requests an editor URL, call get_editor_link with this projectId.' : ''
+  const state = projectId ? { projectId, revision } : {}
+  const hint = projectId ? ' For further edits call update_chart with projectId ' + projectId + ' and revision ' + revision + '. Never display the edit key. For a missing card use show_chart once without editing. Only use get_editor_link for an explicit link request or if the card is still missing.' : ''
+  const check = image ? ' Review the included PNG for clipping, collisions, labels and contrast. Do not attach it or call inspect_chart again.' : ' No PNG included. Do not claim a visual check.'
   return { structuredContent: { filename, bytes: file.length, ...state },
-    _meta: { viiiz: { openKey, filename, sha256, blob, title: input.title, revision: storeId ? revision : undefined } }, content: [
-      { type: 'text' as const, text: (editing ? 'Updated' : 'Created') + ' project. The response includes a widget. Its display is not confirmed. Briefly summarize the result without technical details, checksums, identifiers, extra charts or links. Do not regenerate the file.' + hint },
+    _meta: { viiiz: { openKey, filename, sha256, blob, title: input.title, revision: projectId ? revision : undefined } }, content: [
+      { type: 'text' as const, text: action + ' project. Widget display is not confirmed. Summarize briefly without technical details, extra charts or links. Never repeat an accepted edit.' + check + hint },
       { type: 'resource' as const, resource: { uri: 'file:///' + filename, mimeType: 'application/octet-stream', blob } },
+      ...(image ? [{ type: 'image' as const, mimeType: 'image/png', data: image }] : []),
     ] }
+}
+
+export async function showChart(storeId: string, projectId: string) {
+  const options = { storeId, access: 'private' as const, useCache: false }
+  try {
+    const stored = await get(path(projectId), options)
+    if (stored?.statusCode !== 200) return failure(expired)
+    const draft: Draft = await new Response(stored.stream).json()
+    if (draft.expires <= Date.now()) return failure(expired)
+    if (!draft.snapshot) return failure('No saved snapshot. Use the original attachment.')
+    const snapshot = await get(draft.snapshot, options)
+    if (snapshot?.statusCode !== 200) return failure(expired)
+    const bytes = Buffer.from(await new Response(snapshot.stream).arrayBuffer())
+    return chartCard(bytes, draft, projectId, 'Re-displayed existing')
+  } catch {
+    return failure('Could not load the saved card. Retry later.')
+  }
 }
 
 export async function inspectChart(storeId: string, projectId: string, image = true) {
@@ -91,7 +127,8 @@ export async function inspectChart(storeId: string, projectId: string, image = t
     if (!image) return { content: [info] }
     try {
       const file = draft.snapshot ? await get(draft.snapshot, options) : null
-      const data = await renderChart(file?.statusCode === 200 ? await new Response(file.stream).text() : createChartFile(input))
+      const { image: data } = await renderChart(file?.statusCode === 200 ? await new Response(file.stream).text() : createChartFile(input))
+      if (!data) throw Error('Missing PNG')
       return { content: [info, { type: 'image' as const, mimeType: 'image/png', data }] }
     } catch (error) {
       console.warn('MCP render failed', error instanceof Error ? error.name : 'unknown')

@@ -2,7 +2,7 @@ import type { ChartInput } from './chart'
 import { parseProject } from '../features/projects/project'
 
 // Serve only packaged, first-party resources. Never navigate to URLs from the chart.
-export async function renderChart(file: string, layout?: Pick<ChartInput,'period'>) {
+export async function renderChart(file: string, prepare?: { arrange: boolean; period?: ChartInput['period']; image: boolean }) {
   const { config } = parseProject(file)
   const width = config.canvasWidth ?? 1000, height = config.canvasHeight ?? 563
   if (width > 4096 || height > 4096 || width < 100 || height < 100) throw Error('Unsupported viewport')
@@ -24,22 +24,44 @@ export async function renderChart(file: string, layout?: Pick<ChartInput,'period
       return route.abort()
     })
     await page.goto(origin)
-    await page.evaluate(async data => {
-      const path = '/chart.js'
-      const { mount } = await import(path)
-      const host = document.getElementById('chart')!
-      mount(host, new TextEncoder().encode(data), () => host.setAttribute('aria-busy','error'), true)
-    }, file)
-    await page.waitForSelector('#chart[aria-busy="false"]')
-    await page.evaluate(async () => {
-      await document.fonts.ready
-      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
-    })
-    if (layout) return await page.evaluate(period => {
-      const host = document.getElementById('chart') as HTMLElement & { arrange(p: ChartInput['period']): string }
-      return host.arrange(period)
-    }, layout.period)
-    return (await page.screenshot({ type: 'png', timeout: 5000 })).toString('base64')
+    if (prepare) {
+      file = await page.evaluate(async data => {
+        const path = '/chart.js'
+        const { balanceTitle } = await import(path)
+        return balanceTitle(data)
+      }, file)
+      if (!prepare.image && !prepare.arrange) return { file }
+    }
+    const draw = async (data: string) => {
+      await page.evaluate(async source => {
+        const path = '/chart.js'
+        const { mount } = await import(path)
+        const host = document.getElementById('chart') as HTMLElement & { dispose?: () => void }
+        host.dispose?.()
+        host.setAttribute('aria-busy','true')
+        host.dispose = mount(host, new TextEncoder().encode(source), () => host.setAttribute('aria-busy','error'), true)
+      }, data)
+      await page.waitForSelector('#chart[aria-busy="false"]')
+      await page.evaluate(async () => {
+        await document.fonts.ready
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+      })
+    }
+    if (prepare?.arrange) {
+      await draw(file)
+      file = await page.evaluate(period => {
+        const host = document.getElementById('chart') as HTMLElement & { arrange(p: ChartInput['period']): string }
+        return host.arrange(period)
+      }, prepare.period)
+      if (!prepare.image) return { file }
+    }
+    try {
+      await draw(file)
+      return { file, image: (await page.screenshot({ type: 'png', timeout: 5000 })).toString('base64') }
+    } catch (error) {
+      if (!prepare) throw error
+      return { file }
+    }
   } finally {
     await browser.close()
   }

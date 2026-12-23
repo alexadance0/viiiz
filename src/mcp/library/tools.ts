@@ -46,7 +46,7 @@ export function registerExampleTools(server: McpServer) {
     {
       title: 'Изучить пример Виииз',
       description:
-        'View a rendered reference and its recipe. Use exampleId for palette and basic style. Adapt roles, focus, panels, scales and annotations to actual user data. Never reuse sample facts, sources or coordinates. Verify via inspect_chart.',
+        'View a rendered reference and its recipe. Use exampleId for palette and basic style. Adapt roles, focus, panels, scales and annotations to actual user data. Never reuse sample facts, sources or coordinates. Check the PNG included with the chart.',
       inputSchema: { id: z.string().max(64), image: z.boolean().optional() },
       annotations,
     },

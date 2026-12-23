@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createServer as createHttpServer, type Server } from 'node:http'
-import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js'
 import handler from './handler'
@@ -11,6 +11,9 @@ import { parseProject } from '../features/projects/project'
 import generated from './catalog.generated.json' with { type: 'json' }
 import { currencyData } from './currencyData.fixture'
 import { compileNativeLineScene } from '../features/chart-types/line/compiler'
+
+// Real Chromium preparation is exercised in mcp-download.spec.ts.
+vi.mock('./render', () => ({ renderChart: async (file: string) => ({ file }) }))
 
 function attachment(result: Record<string, unknown>) {
   const resources = (result.content as Array<{ resource?: { uri: string; mimeType: string; blob: string } }>).filter(c => c.resource)

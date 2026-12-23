@@ -1,8 +1,10 @@
 import { expect, it, vi } from 'vitest'
 import { get, put } from '@vercel/blob'
-import { getEditorLink, inspectChart, saveChart } from './projects'
+import { getEditorLink, inspectChart, saveChart, showChart } from './projects'
 import { parseProject } from '../features/projects/project'
 import { currencyData } from './currencyData.fixture'
+
+vi.mock('./render', () => ({ renderChart: async (file: string) => ({ file, image: 'cG5n' }) }))
 
 vi.mock('@vercel/blob', () => ({
   put: vi.fn(), head: vi.fn(async () => ({ etag: "original" })), get: vi.fn(), BlobNotFoundError: class extends Error {}, BlobPreconditionFailedError: class extends Error {},
@@ -51,6 +53,16 @@ it('edits the same currency project across requests without losing data or neste
   vi.restoreAllMocks()
   expect(updated._meta.viiiz.openKey).not.toEqual(key)
   expect(vi.mocked(put).mock.calls[2][1]).toEqual(Buffer.from(updated._meta.viiiz.blob, 'base64'))
+  expect(updated.content).toContainEqual({ type: 'image', mimeType: 'image/png', data: 'cG5n' })
+  const [, latest] = vi.mocked(put).mock.calls[3]
+  const [snapshot, bytes] = vi.mocked(put).mock.calls[2]
+  vi.mocked(get).mockImplementation(async p => ({
+    statusCode: 200, stream: new Response(String(p === snapshot ? bytes : latest)).body!,
+  } as unknown as NonNullable<Awaited<ReturnType<typeof get>>>))
+  const card = await showChart('store', projectId!)
+  expect(card).toMatchObject({ _meta: updated._meta, structuredContent: updated.structuredContent })
+  expect(JSON.stringify(card.content)).not.toContain(updated._meta.viiiz.openKey!)
+  expect(card.content.some(item => item.type === 'image')).toBe(false)
   expect(put).toHaveBeenCalledTimes(4)
 })
 

@@ -57,3 +57,4 @@ export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void,
     root.unmount()
   }
 }
+export { balanceTitle } from './title'
