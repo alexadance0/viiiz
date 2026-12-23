@@ -152,12 +152,10 @@ export default function McpPage() {
         <p>Отправьте таблицу, выберите один из предложенных вариантов и уточните детали сообщением. Готовый проект можно открыть в редакторе Виииз.</p>
       </header>
       <section id="connect" className="mcp-section">
-        <div>
-          <h2>Как подключить</h2>
-          <div className="mcp-clients" role="group" aria-label="Выберите ассистента">
-            {clients.map(name => <button key={name} type="button" aria-pressed={client === name}
-              aria-controls="mcp-guide" onClick={() => setClient(name)}>{name}</button>)}
-          </div>
+        <h2>Как подключить</h2>
+        <div className="mcp-clients" role="group" aria-label="Выберите ассистента">
+          {clients.map(name => <button key={name} type="button" aria-pressed={client === name}
+            aria-controls="mcp-guide" onClick={() => setClient(name)}>{name}</button>)}
         </div>
         <div id="mcp-guide" aria-label={client} role="region">
           <Instructions key={client} client={client} />
