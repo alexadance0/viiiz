@@ -274,7 +274,14 @@ export function renderCartesianPointBase(scene: ResolvedCartesianPointRenderMode
     const valid = points.flatMap((point, index) => Number.isFinite(point.y) ? [index] : [])
     return valid.slice(1).flatMap((index, ordinal): Array<[typeof points[number], typeof points[number]]> => {
       const previous = valid[ordinal]
-      return previous + 1 === index || scene.plot.series[seriesIndex].missing === 'connect' ? [[points[previous], points[index]]] : []
+      const series = scene.plot.series[seriesIndex]
+      if (previous + 1 !== index && series.missing !== 'connect') return []
+      const a = points[previous], b = points[index]
+      if (series.interpolation === 'step-start' || series.interpolation === 'step-end') {
+        const corner = series.interpolation === 'step-start' ? { x: a.x, y: b.y } : { x: b.x, y: a.y }
+        return [[a, corner], [corner, b]]
+      }
+      return [[a, b]]
     })
   })
   const annotationBounds = config.annotations.filter((annotation) => !annotation.hidden).map((annotation) => {

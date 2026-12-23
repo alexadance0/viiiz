@@ -11,7 +11,7 @@ it('places peaks above and valleys below their lines', () => {
 it('avoids crossing another line and keeps edge labels in the plot', () => {
   expect(layoutPointValueLabels([candidate({})], [[{ x: 0, y: 80 }, { x: 200, y: 80 }]], plot, true).get('point')?.position).toBe('bottom')
   expect(layoutPointValueLabels([candidate({ x: 1, y: 1 })], [], plot, true).get('point')).toMatchObject({ position: 'bottom', visible: false })
-  expect(layoutPointValueLabels([candidate({ x: 1, y: 100 })], [], plot, true).get('point')).toMatchObject({ position: 'top', visible: false })
+  expect(layoutPointValueLabels([candidate({ x: 1, y: 100 })], [], plot, true).get('point')).toMatchObject({ position: 'right', visible: true })
 })
 it('respects a manually chosen position even where automatic labels would be hidden', () => {
   expect(layoutPointValueLabels([candidate({ x: 1, y: 1, position: 'top' })], [], plot, true).get('point')).toMatchObject({ position: 'top', visible: true })

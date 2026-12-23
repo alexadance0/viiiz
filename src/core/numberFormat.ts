@@ -68,3 +68,10 @@ export const formatXAxisNumber = (value: unknown, config: NumberFormatConfig, po
     numberFactor: 1,
   }, show ? config.xAxisNumberPrefix ?? '' : '', show ? config.xAxisNumberSuffix ?? config.xAxisEndLabel ?? config.xAxisStartLabel ?? '' : '')
 }
+
+// Older projects sometimes stored the value unit on screen X instead of the measure.
+export const legacyHorizontalAffixes = (config: NumberFormatConfig) =>
+  !config.numberPrefix && !config.numberSuffix && !!(config.xAxisNumberPrefix || config.xAxisNumberSuffix || config.xAxisStartLabel || config.xAxisEndLabel)
+
+export const formatHorizontalValue = (value: unknown, config: NumberFormatConfig, position?: AxisTickPosition) =>
+  legacyHorizontalAffixes(config) ? formatXAxisNumber(value, config, position) : formatYAxisNumber(value, config, position)

@@ -7,7 +7,7 @@ import { renderColorScale } from './renderColorScale'
 import { missingDecal, renderColorLegend } from './renderColorLegend'
 import { contrastText } from '../../../core/color'
 import { centeredSideLegendTop, legendBoxOptions, legendLabelText } from '../../chart-layout/legendLayout'
-import { axisAffixApplies, formatXAxisNumber, formatYAxisNumber } from '../../../core/numberFormat'
+import { formatHorizontalValue, legacyHorizontalAffixes, axisAffixApplies, formatXAxisNumber, formatYAxisNumber } from '../../../core/numberFormat'
 import { absorbedBarLabelPlacement, barLabelPosition, barSeriesGeometry, denseValueLabelStride, showDenseValueLabel, supportsBarLabelAbsorption, valueLabelAlignment, valueLabelPosition } from '../../../core/chartLabels'
 import { measureTextWidth, wrapMeasuredText } from '../../../core/textMetrics'
 import { formatDateLabel, moveDateContextToVisibleLabels, stackedContextFormat } from '../../../core/chartDateAxis'
@@ -167,7 +167,7 @@ function valueEdgeAffixSeries(scene: ResolvedNativeBarScene) {
 
 function usesXEdgeAffixes(scene: ResolvedCartesianAxisScene) {
   const config = scene.compatibilityConfig
-  if (scene.plot.kind !== 'bar') return false
+  if (scene.plot.kind !== 'bar' || scene.plot.orientation === 'horizontal' && !legacyHorizontalAffixes(config)) return false
   return (scene.plot.orientation === 'horizontal' ? scene.plot.valueAxis.labels.visible : scene.plot.categoryAxis.labels.visible) && config.xAxisAffixScope != null && config.xAxisAffixScope !== 'all' && Boolean(config.xAxisNumberPrefix || config.xAxisNumberSuffix)
     && (scene.plot.orientation === 'horizontal' ? scene.plot.stacking !== 'normalized' : scene.plot.categories.some((category) => typeof category.value === 'number'))
 }
@@ -313,8 +313,8 @@ export function renderNativeCartesianAxis(scene: ResolvedCartesianAxisScene, cha
   }
   const { min, max, step } = scene.plot.valueDomain
   const lastTick = lastNumericTick(min, max, config.yAxisScaleType === 'log' ? undefined : step)
-  const formatter = scene.plot.kind === 'bar' && scene.plot.stacking === 'normalized' ? formatYAxisNumber : scene.plot.orientation === 'horizontal' ? formatXAxisNumber : formatYAxisNumber
-  const affixScope = axis.orientation === 'horizontal' ? config.xAxisAffixScope : config.yAxisAffixScope
+  const formatter = scene.plot.kind === 'bar' && scene.plot.stacking === 'normalized' ? formatYAxisNumber : scene.plot.orientation === 'horizontal' ? formatHorizontalValue : formatYAxisNumber
+  const affixScope = axis.orientation === 'horizontal' && legacyHorizontalAffixes(config) ? config.xAxisAffixScope : config.yAxisAffixScope
   const firstPosition = lastTick === min && affixScope === 'last' ? 'last' : 'first'
   const tickPosition = (value: number) => Math.abs(value - min) < 1e-9 ? firstPosition : Math.abs(value - lastTick) < 1e-9 ? 'last' : 'middle'
   const edgeOverlay = axis.labels.placement !== 'above-grid' && scene.plot.orientation === 'vertical' && config.yAxisAffixScope != null && config.yAxisAffixScope !== 'all' && Boolean(config.numberPrefix || config.numberSuffix)

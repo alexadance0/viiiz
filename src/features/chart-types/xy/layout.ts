@@ -20,7 +20,7 @@ const railRect = (plot: Rect, side: 'top' | 'right' | 'bottom' | 'left'): Rect =
     : side === 'left' ? { x: plot.x, y: plot.y, width: 0, height: plot.height }
       : { x: plot.x + plot.width, y: plot.y, width: 0, height: plot.height }
 
-function measureAxis(scene: NativeXYChartScene, source: AxisSpec, estimatedPlot: Rect): AxisSpec {
+function measureAxis(scene: NativeXYChartScene, source: AxisSpec, estimatedPlot: Rect): AxisSpec & { edgeWidth: number } {
   const config = scene.compatibilityConfig
   const scale = source.channel === 'x' ? scene.plot.xScale : scene.plot.yScale
   const minimum = scale.minimum ?? scale.automaticDomain.minimum, maximum = scale.maximum ?? scale.automaticDomain.maximum
@@ -31,6 +31,8 @@ function measureAxis(scene: NativeXYChartScene, source: AxisSpec, estimatedPlot:
     : formatYAxisNumber(value, config, source.labels.placement === 'above-grid' && value === minimum ? 'first' : source.labels.placement === 'above-grid' && value === maximum ? 'last' : 'middle'))
   const rotation = source.orientation !== 'horizontal' ? 0 : scale.calendarTicks ? typeof config.xAxisLabelRotate === 'number' ? config.xAxisLabelRotate : 0 : source.labels.rotation ?? 0
   const layouts = labels.map((label) => layoutText({ document: plainTextDocument(label, source.labels.style), maxWidth: estimatedPlot.width, rotation }))
+  const edgeWidth = source.orientation === 'horizontal' && source.labels.visible && config.centerXAxisLabels
+    ? Math.ceil(Math.max(layouts[0]?.rotatedSize.width ?? 0, layouts.at(-1)?.rotatedSize.width ?? 0) / 2) + 2 : 0
   const size = Math.ceil(Math.max(0, ...layouts.map((layout) => source.orientation === 'horizontal' ? layout.rotatedSize.height : layout.rotatedSize.width)))
   const titleLayout = source.title?.visible && source.title.text
     ? layoutText({ document: plainTextDocument(source.title.text, source.title.style), maxWidth: source.orientation === 'horizontal' ? estimatedPlot.width : estimatedPlot.height })
@@ -42,7 +44,7 @@ function measureAxis(scene: NativeXYChartScene, source: AxisSpec, estimatedPlot:
       text: source.orientation === 'horizontal' ? titleLayout.lines.join('\n') : source.title.text,
     }
     : source.title
-  return { ...source, timeScale, labels: { ...source.labels, size, rotation }, title }
+  return { ...source, edgeWidth, timeScale, labels: { ...source.labels, size, rotation }, title }
 }
 
 function layoutSizeGuide(guide: Extract<GuideSpec, { kind: 'size-scale' }>, plot: Rect, canvasWidth: number, config: NativeXYChartScene['compatibilityConfig']) {
@@ -104,6 +106,10 @@ export function resolveNativeXYScene(scene: NativeXYChartScene): ResolvedXYScene
   } }
   const initial = resolveFrame({ canvas, spacing })
   let xAxis = measureAxis(scene, scene.plot.xAxis, initial.plot)
+  if (xAxis.edgeWidth) {
+    spacing.minimumPlotInsets.left = Math.max(spacing.minimumPlotInsets.left, xAxis.edgeWidth)
+    spacing.minimumPlotInsets.right = Math.max(spacing.minimumPlotInsets.right, xAxis.edgeWidth)
+  }
   const yAxis = measureAxis(scene, scene.plot.yAxis, initial.plot)
   const reservations: LayoutReservation[] = []
   const header = scene.frameElements.filter((item) => item.role === 'title' || item.role === 'subtitle')

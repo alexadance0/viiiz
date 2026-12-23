@@ -54,3 +54,11 @@ it('uses native intervals independently of numeric scale',()=>{
   expect(config('bins').colorEncoding?.numericScale).toBeUndefined()
   expect(config('bins').colorEncoding?.thresholds).toEqual([12])
 })
+
+it('respects explicit legend visibility for color intervals', () => {
+  for (const showLegend of [false, true]) {
+    const file = createChartFile({ ...input, kind: 'bar', elements: [], callouts: [], settings: { showLegend },
+      emphasis: { mode: 'bins', thresholds: [12], colors: ['#cccccc', '#005599'] } })
+    expect(parseProject(file).config.showLegend).toBe(showLegend)
+  }
+})

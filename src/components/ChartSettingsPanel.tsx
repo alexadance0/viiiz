@@ -30,7 +30,7 @@ import { dualAxisLayerConfig, dualAxisSettings, dualAxisSide } from '../features
 import { DualAxisAxesSettings, DualAxisLegendSettings, type DualAxisTarget } from './DualAxisSettings'
 import { isMapChart, isTileMapChart } from '../features/chart-types/map/catalog'
 import { editableMapColorConfig } from '../features/chart-types/map/compiler'
-import { axisDefaults, gridDefaults, isCompositionChart, isScatterChart, isBarChart, isLollipopChart, isPairedComparisonChart, isLineLikeChart, isStackedBarChart, isMarimekkoChart, isAbsoluteMarimekko, isAreaChart, supportsValueLabelsAboveGrid, } from '../core/chartKinds'
+import { axisDefaults, gridDefaults, usesHorizontalAxes, isCompositionChart, isScatterChart, isBarChart, isLollipopChart, isPairedComparisonChart, isLineLikeChart, isStackedBarChart, isMarimekkoChart, isAbsoluteMarimekko, isAreaChart, supportsValueLabelsAboveGrid, } from '../core/chartKinds'
 import { getSeriesColor, seriesColorOverride, seriesPalette } from '../core/seriesColor'
 import { Fragment, useContext, useEffect, useMemo, useRef, useState, type PointerEvent } from 'react'
 import { Tabs } from '@heroui/react'
@@ -139,13 +139,13 @@ export function ChartSettingsPanel({ axisScaleReadout, isPanel = false, sharedHe
   const butterfly = config.kind === 'butterfly'
   const marimekko = isMarimekkoChart(config.kind)
   const butterflySides = butterfly ? butterflyFields(config) : undefined
-  const barChart = plugin.settings.features.barLayout && !butterfly || dualBars
   const pairedComparison = isPairedComparisonChart(config.kind)
   const interval = isNativeIntervalKind(config.kind)
   const lollipop = isLollipopChart(config.kind)
   const pointLayout = lollipop || config.kind === 'dot-plot'
   const horizontalComparison = (config.dumbbellOrientation ?? 'horizontal') === 'horizontal'
-  const horizontalBar = config.kind !== 'dual-axis' && (plugin.category === 'bar-horizontal' || (barChart && config.barOrientation === 'horizontal') || (distribution && (config.distributionOrientation ?? 'horizontal') === 'horizontal'))
+  // Distribution axes are already bound to screen X/Y. Bars and comparisons rotate their roles.
+  const horizontalBar = !distribution && usesHorizontalAxes(config)
   const verticalCategoryAxis = horizontalBar || config.kind === 'heatmap'
   const categoryAxisHeading = horizontalBar ? 'Вертикальная ось категорий' : 'Ось X'
   const valueAxisHeading = horizontalBar ? 'Горизонтальная ось значений' : 'Ось Y'
@@ -387,15 +387,15 @@ export function ChartSettingsPanel({ axisScaleReadout, isPanel = false, sharedHe
       )}
     </div></details>
     <details className="settings-group axis-line-settings"><summary>Линии и засечки</summary><div>
-      <SettingsCheckbox isSelected={config.showXAxisLine} onChange={(showXAxisLine) => patch({ showXAxisLine })}>Линия оси X</SettingsCheckbox>
-      <SettingsCheckbox isSelected={config.showYAxisLine} onChange={(showYAxisLine) => patch({ showYAxisLine })}>Линия оси Y</SettingsCheckbox>
+      <SettingsCheckbox isSelected={config.showXAxisLine} onChange={(showXAxisLine) => patch({ showXAxisLine })}>Линия оси {horizontalBar ? 'категорий' : 'X'}</SettingsCheckbox>
+      <SettingsCheckbox isSelected={config.showYAxisLine} onChange={(showYAxisLine) => patch({ showYAxisLine })}>Линия оси {horizontalBar ? 'значений' : 'Y'}</SettingsCheckbox>
       <StrokeStylePicker label="Тип линий осей" value={config.axisLineType} onChange={(axisLineType) => patch({ axisLineType })}/>
       <div className="stroke-style-row">
         <label>Толщина осей, px<NumberInput min="0.5" max="8" step="0.5" value={config.axisLineWidth} onValueChange={(axisLineWidth) => patch({ axisLineWidth })}/></label>
         <label>Цвет осей<ColorControl value={config.axisLineColor} swatches={pickerSwatches} onChange={(axisLineColor) => patch({ axisLineColor })}/></label>
       </div>
-      <SettingsCheckbox isSelected={config.showXTicks} onChange={(showXTicks) => patch({ showXTicks })}>Засечки на оси X</SettingsCheckbox>
-      <SettingsCheckbox isSelected={config.showYTicks} onChange={(showYTicks) => patch({ showYTicks })}>Засечки на оси Y</SettingsCheckbox>
+      <SettingsCheckbox isSelected={config.showXTicks} onChange={(showXTicks) => patch({ showXTicks })}>Засечки на оси {horizontalBar ? 'категорий' : 'X'}</SettingsCheckbox>
+      <SettingsCheckbox isSelected={config.showYTicks} onChange={(showYTicks) => patch({ showYTicks })}>Засечки на оси {horizontalBar ? 'значений' : 'Y'}</SettingsCheckbox>
       {(config.showXTicks || config.showYTicks) && <label>Длина засечек, px<NumberInput min="1" max="20" value={config.tickLength} onValueChange={(tickLength) => patch({ tickLength })}/></label>}
       {config.kind === 'heatmap' && xKind === 'other' && <button type="button" className="reset-element" onClick={() => resetSection('axes')}>Сбросить настройки осей</button>}
     </div></details>

@@ -1,7 +1,7 @@
 import { containStyledValueLabel } from '../../chart-layout/valueLabelBounds'
 import { contrastText } from '../../../core/color'
 import type { ChartTextStyle } from '../../../core/types'
-import { formatXAxisNumber } from '../../../core/numberFormat'
+import { formatHorizontalValue } from '../../../core/numberFormat'
 import type { ResolvedButterflyScene } from '../../chart-types/butterfly/layout'
 import { renderNativeBarScene } from './renderBarScene'
 import { renderAnchoredDirectLabels } from './renderAnchoredDirectLabels'
@@ -55,7 +55,7 @@ export function renderButterflyScene(scene: ResolvedButterflyScene): Record<stri
   if (centered && axisLabel) yAxis.axisLabel = { ...axisLabel, show: false }
   if (scene.plot.categoryPlacement !== 'center') yAxis.position = scene.plot.categoryPlacement
   const xAxis = base.xAxis as Record<string, unknown>, valueLabel = xAxis.axisLabel as Record<string, unknown> | undefined
-  if (valueLabel) xAxis.axisLabel = { ...valueLabel, formatter: (value: number) => formatXAxisNumber(Math.abs(value), scene.compatibilityConfig) }
+  if (valueLabel) xAxis.axisLabel = { ...valueLabel, formatter: (value: number) => formatHorizontalValue(Math.abs(value), scene.compatibilityConfig, value === 0 ? 'first' : Math.abs(value) === extent ? 'last' : 'middle') }
   const markHits = scene.plot.series.flatMap((item) => item.marks.flatMap((mark) => {
     const rect = scene.butterflyGeometry.marks[mark.id], label = scene.butterflyGeometry.labels[mark.id]
     if (!rect) return []

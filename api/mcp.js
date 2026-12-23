@@ -1502,6 +1502,8 @@ var formatXAxisNumber = (value, config, position) => {
     numberFactor: 1
   }, show ? config.xAxisNumberPrefix ?? "" : "", show ? config.xAxisNumberSuffix ?? config.xAxisEndLabel ?? config.xAxisStartLabel ?? "" : "");
 };
+var legacyHorizontalAffixes = (config) => !config.numberPrefix && !config.numberSuffix && !!(config.xAxisNumberPrefix || config.xAxisNumberSuffix || config.xAxisStartLabel || config.xAxisEndLabel);
+var formatHorizontalValue = (value, config, position) => legacyHorizontalAffixes(config) ? formatXAxisNumber(value, config, position) : formatYAxisNumber(value, config, position);
 
 // src/features/chart-layout/geometry.ts
 function segmentIntersectsRect(rect, a, b) {
@@ -1552,7 +1554,7 @@ var mergeRun = (runs, run) => {
 };
 function wrapRuns(runs, width, measure2, wrap, breakWords) {
   if (!wrap) return [runs];
-  const tokens = runs.flatMap((run) => run.text.split(/(\s+)/).filter(Boolean).map((text4) => ({ text: text4, style: run.style })));
+  const tokens = runs.flatMap((run) => run.text.split(/([^\S\u00a0\u202f]+)/).filter(Boolean).map((text4) => ({ text: text4, style: run.style })));
   const lines = [];
   let line = [];
   const flush = () => {
@@ -2078,6 +2080,15 @@ var planDateAxisTicks = (categories, table2, config, availableLength, orientatio
       if (+day >= min && +day <= max && (!anchor || +day >= +anchor) && isoWeekParts(day).week === 1 && !tickDates.some((tick) => +tick === +day)) tickDates.push(day);
     }
     tickDates.sort((a, b) => +a - +b);
+  }
+  if (config.centerXAxisLabels && frequency === "annual" && unit === "year" && orientation2 === "horizontal" && availableLength && availableLength <= 600 && config.xAxisStep == null && !anchor && max > min && start.getMonth() === 0 && start.getDate() === 1 && new Date(max).getMonth() === 0 && new Date(max).getDate() === 1) {
+    const style2 = config.xAxisLabelText ?? config.axisLabelText;
+    const gap = measureTextWidth("0000", style2.size, style2.fontFamily, style2.weight) + 12;
+    if (availableLength >= gap) {
+      const margin = gap / availableLength * (max - min);
+      const inner = tickDates.filter((day) => +day >= min + margin && +day <= max - margin);
+      tickDates.splice(0, tickDates.length, start, ...inner, new Date(max));
+    }
   }
   if (min === max && !tickDates.length) tickDates.push(start);
   const labels = moveDateContextToVisibleLabels(tickDates.map((day, index) => formatDateLabel(day, table2.timeProfiles?.[config.xField], format, true, index)), tickDates, format, () => true);
@@ -4197,7 +4208,7 @@ function measuredAxis(scene, source, estimatedPlot) {
     const title2 = source.title && { ...source.title, size: Math.ceil(layoutText({ document: plainTextDocument(source.title.text, source.title.style), maxWidth: Math.max(1, source.orientation === "horizontal" ? estimatedPlot.width : estimatedPlot.height), rotation: source.orientation === "vertical" ? 90 : 0 }).rotatedSize[source.orientation === "horizontal" ? "height" : "width"]) };
     return { ...source, labels: { ...source.labels, size: size2, rotation }, title: title2 };
   }
-  const formatter = orientation(scene) === "horizontal" && !(isMarimekkoChart(config.kind) && scene.plot.kind === "bar" && scene.plot.stacking === "normalized") ? formatXAxisNumber : formatYAxisNumber;
+  const formatter = orientation(scene) === "horizontal" && !(isMarimekkoChart(config.kind) && scene.plot.kind === "bar" && scene.plot.stacking === "normalized") ? formatHorizontalValue : formatYAxisNumber;
   const { min, max, step } = scene.plot.valueDomain;
   const labels = numericTicks(min, max, step).map((value) => formatter(value, config, source.labels.placement === "above-grid" && value === min ? "first" : source.labels.placement === "above-grid" && value === max ? "last" : "middle"));
   const size = source.orientation === "horizontal" ? lineHeight(source.labels.style) : Math.ceil(Math.max(0, ...labels.map((label) => measureTextWidth(label, source.labels.style.size, source.labels.style.fontFamily, source.labels.style.weight))));
@@ -4301,7 +4312,7 @@ ${item.note}` : ""}`, item.style), maxWidth: availableWidth, wrap: true }).size.
     reservations2.push({ id: "axis:value-edge-top", side: "top", size: verticalAxisTopSpace(valueAxis2), gap: 0, mode: "outside", priority: 55 });
   }
   if (orientation(scene) === "horizontal" && valueAxis2.labels.visible) {
-    const formatter = isMarimekkoChart(config.kind) && scene.plot.kind === "bar" && scene.plot.stacking === "normalized" || scene.plot.kind === "area" && scene.plot.stacking === "normalized" ? formatYAxisNumber : formatXAxisNumber;
+    const formatter = isMarimekkoChart(config.kind) && scene.plot.kind === "bar" && scene.plot.stacking === "normalized" || scene.plot.kind === "area" && scene.plot.stacking === "normalized" ? formatYAxisNumber : formatHorizontalValue;
     const edge = Math.ceil(Math.max(...[scene.plot.valueDomain.min, scene.plot.valueDomain.max].map((value) => measureTextWidth(formatter(value, config, "middle"), valueAxis2.labels.style.size, valueAxis2.labels.style.fontFamily, valueAxis2.labels.style.weight))) / 2) + 10;
     const categorySide = categoryAxis2.placement.kind === "side" ? categoryAxis2.placement.side : void 0;
     if (categorySide !== "left" && (categoryAxis2.labels.visible || categoryAxis2.title?.visible || categoryAxis2.ticks.visible)) reservations2.push({ id: "axis:value-edge-left", side: "left", size: edge, gap: 0, mode: "outside", priority: 55 });
@@ -4769,7 +4780,7 @@ function valueEdgeAffixSeries(scene) {
 }
 function usesXEdgeAffixes(scene) {
   const config = scene.compatibilityConfig;
-  if (scene.plot.kind !== "bar") return false;
+  if (scene.plot.kind !== "bar" || scene.plot.orientation === "horizontal" && !legacyHorizontalAffixes(config)) return false;
   return (scene.plot.orientation === "horizontal" ? scene.plot.valueAxis.labels.visible : scene.plot.categoryAxis.labels.visible) && config.xAxisAffixScope != null && config.xAxisAffixScope !== "all" && Boolean(config.xAxisNumberPrefix || config.xAxisNumberSuffix) && (scene.plot.orientation === "horizontal" ? scene.plot.stacking !== "normalized" : scene.plot.categories.some((category) => typeof category.value === "number"));
 }
 function xEdgeAffixSeries(scene) {
@@ -4915,8 +4926,8 @@ function renderNativeCartesianAxis(scene, channel) {
   }
   const { min, max, step } = scene.plot.valueDomain;
   const lastTick = lastNumericTick(min, max, config.yAxisScaleType === "log" ? void 0 : step);
-  const formatter = scene.plot.kind === "bar" && scene.plot.stacking === "normalized" ? formatYAxisNumber : scene.plot.orientation === "horizontal" ? formatXAxisNumber : formatYAxisNumber;
-  const affixScope = axis6.orientation === "horizontal" ? config.xAxisAffixScope : config.yAxisAffixScope;
+  const formatter = scene.plot.kind === "bar" && scene.plot.stacking === "normalized" ? formatYAxisNumber : scene.plot.orientation === "horizontal" ? formatHorizontalValue : formatYAxisNumber;
+  const affixScope = axis6.orientation === "horizontal" && legacyHorizontalAffixes(config) ? config.xAxisAffixScope : config.yAxisAffixScope;
   const firstPosition = lastTick === min && affixScope === "last" ? "last" : "first";
   const tickPosition3 = (value) => Math.abs(value - min) < 1e-9 ? firstPosition : Math.abs(value - lastTick) < 1e-9 ? "last" : "middle";
   const edgeOverlay = axis6.labels.placement !== "above-grid" && scene.plot.orientation === "vertical" && config.yAxisAffixScope != null && config.yAxisAffixScope !== "all" && Boolean(config.numberPrefix || config.numberSuffix);
@@ -5182,14 +5193,16 @@ function layoutPointValueLabels(points, segments, plot, hideOverlap, obstacles =
     const distance = Math.max(5, point2.radius + 4);
     const valley = point2.previousY != null && point2.nextY != null && point2.y > point2.previousY && point2.y > point2.nextY;
     const preferred = valley ? "bottom" : "top";
-    const positions = point2.position === "auto" ? [preferred, preferred === "top" ? "bottom" : "top"] : [point2.position];
+    const lateral = point2.y - height / 2 >= plot.y && point2.y + height / 2 <= plot.y + plot.height ? ["left", "right"] : [];
+    const positions = point2.position === "auto" ? [preferred, preferred === "top" ? "bottom" : "top", ...lateral] : [point2.position];
     const options = positions.map((position, index) => {
       const rect = { x: position === "right" ? point2.x + distance : position === "left" ? point2.x - distance - width : point2.x - width / 2, y: position === "top" ? point2.y - distance - height : position === "bottom" ? point2.y + distance : point2.y - height / 2, width, height };
       const outside = Math.max(0, plot.x - rect.x) + Math.max(0, rect.x + width - plot.x - plot.width) + Math.max(0, plot.y - rect.y) + Math.max(0, rect.y + height - plot.y - plot.height);
       const collisions = occupied.filter((other) => overlap(rect, other)).length;
       const nearby = /* @__PURE__ */ new Set();
       for (let index2 = Math.max(0, bucket(rect.x)); index2 <= Math.min(Math.ceil(plot.width / 64), bucket(rect.x + rect.width)); index2++) for (const segment2 of buckets.get(index2) ?? []) nearby.add(segment2);
-      const lines = [...nearby].filter(([a, b]) => segmentIntersectsRect(rect, a, b)).length;
+      const padded = { x: rect.x - 2, y: rect.y - 2, width: width + 4, height: height + 4 };
+      const lines = [...nearby].filter(([a, b]) => segmentIntersectsRect(padded, a, b)).length;
       return { position, rect, collisions, outside, score: outside * 1e4 + collisions * 1e3 + lines * 20 + index };
     }).sort((a, b) => a.score - b.score);
     const best = options[0];
@@ -5519,7 +5532,14 @@ function renderCartesianPointBase(scene) {
       const valid = points.flatMap((point2, index) => Number.isFinite(point2.y) ? [index] : []);
       return valid.slice(1).flatMap((index, ordinal) => {
         const previous = valid[ordinal];
-        return previous + 1 === index || scene.plot.series[seriesIndex].missing === "connect" ? [[points[previous], points[index]]] : [];
+        const series2 = scene.plot.series[seriesIndex];
+        if (previous + 1 !== index && series2.missing !== "connect") return [];
+        const a = points[previous], b = points[index];
+        if (series2.interpolation === "step-start" || series2.interpolation === "step-end") {
+          const corner = series2.interpolation === "step-start" ? { x: a.x, y: b.y } : { x: b.x, y: a.y };
+          return [[a, corner], [corner, b]];
+        }
+        return [[a, b]];
       });
     });
     const annotationBounds = config.annotations.filter((annotation) => !annotation.hidden).map((annotation) => {
@@ -8132,6 +8152,7 @@ function measureAxis(scene, source, estimatedPlot) {
   const labels = values.map((value, index) => source.channel === "x" ? timeScale ? timeScale.ticks[index].label : scale.calendarTicks ? scale.calendarTicks[index].label : scale.type === "time" ? formatNativeXYDateTick(new Date(value), scale.timeProfile, scale.dateLabelFormat, index === 0) : formatXAxisNumber(value, config, "middle") : formatYAxisNumber(value, config, source.labels.placement === "above-grid" && value === minimum ? "first" : source.labels.placement === "above-grid" && value === maximum ? "last" : "middle"));
   const rotation = source.orientation !== "horizontal" ? 0 : scale.calendarTicks ? typeof config.xAxisLabelRotate === "number" ? config.xAxisLabelRotate : 0 : source.labels.rotation ?? 0;
   const layouts = labels.map((label) => layoutText({ document: plainTextDocument(label, source.labels.style), maxWidth: estimatedPlot.width, rotation }));
+  const edgeWidth = source.orientation === "horizontal" && source.labels.visible && config.centerXAxisLabels ? Math.ceil(Math.max(layouts[0]?.rotatedSize.width ?? 0, layouts.at(-1)?.rotatedSize.width ?? 0) / 2) + 2 : 0;
   const size = Math.ceil(Math.max(0, ...layouts.map((layout) => source.orientation === "horizontal" ? layout.rotatedSize.height : layout.rotatedSize.width)));
   const titleLayout = source.title?.visible && source.title.text ? layoutText({ document: plainTextDocument(source.title.text, source.title.style), maxWidth: source.orientation === "horizontal" ? estimatedPlot.width : estimatedPlot.height }) : void 0;
   const title = source.title && titleLayout ? {
@@ -8139,7 +8160,7 @@ function measureAxis(scene, source, estimatedPlot) {
     size: Math.ceil(titleLayout.size.height) + (source.orientation === "horizontal" ? Math.max(0, source.title.style.size - titleLayout.lineHeight) + 2 : 0),
     text: source.orientation === "horizontal" ? titleLayout.lines.join("\n") : source.title.text
   } : source.title;
-  return { ...source, timeScale, labels: { ...source.labels, size, rotation }, title };
+  return { ...source, edgeWidth, timeScale, labels: { ...source.labels, size, rotation }, title };
 }
 function layoutSizeGuide(guide, plot, canvasWidth, config) {
   const padding2 = 10, inset2 = 8;
@@ -8197,6 +8218,10 @@ function resolveNativeXYScene(scene) {
   } };
   const initial = resolveFrame({ canvas, spacing });
   let xAxis2 = measureAxis(scene, scene.plot.xAxis, initial.plot);
+  if (xAxis2.edgeWidth) {
+    spacing.minimumPlotInsets.left = Math.max(spacing.minimumPlotInsets.left, xAxis2.edgeWidth);
+    spacing.minimumPlotInsets.right = Math.max(spacing.minimumPlotInsets.right, xAxis2.edgeWidth);
+  }
   const yAxis2 = measureAxis(scene, scene.plot.yAxis, initial.plot);
   const reservations2 = [];
   const header = scene.frameElements.filter((item) => item.role === "title" || item.role === "subtitle");
@@ -9631,7 +9656,7 @@ function renderButterflyScene(scene) {
   if (centered && axisLabel) yAxis2.axisLabel = { ...axisLabel, show: false };
   if (scene.plot.categoryPlacement !== "center") yAxis2.position = scene.plot.categoryPlacement;
   const xAxis2 = base.xAxis, valueLabel = xAxis2.axisLabel;
-  if (valueLabel) xAxis2.axisLabel = { ...valueLabel, formatter: (value) => formatXAxisNumber(Math.abs(value), scene.compatibilityConfig) };
+  if (valueLabel) xAxis2.axisLabel = { ...valueLabel, formatter: (value) => formatHorizontalValue(Math.abs(value), scene.compatibilityConfig, value === 0 ? "first" : Math.abs(value) === extent ? "last" : "middle") };
   const markHits = scene.plot.series.flatMap((item) => item.marks.flatMap((mark) => {
     const rect = scene.butterflyGeometry.marks[mark.id], label = scene.butterflyGeometry.labels[mark.id];
     if (!rect) return [];
@@ -22105,6 +22130,7 @@ function buildChart(input) {
   config.annotations = [...config.annotations];
   config.decorations = [...config.decorations ?? []];
   const ranked = input.emphasis ? highlight(config, table2, input.emphasis, settings?.canvasWidth != null) : [];
+  if (settings?.showLegend != null) config.showLegend = settings.showLegend;
   addDetails(config, table2, [...ranked, ...input.elements ?? []], input.callouts);
   const grid = input.composition;
   if (grid) {

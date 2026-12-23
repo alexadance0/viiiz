@@ -156,3 +156,12 @@ describe('calendar date labels', () => {
     expect(table.rows).toHaveLength(2)
   })
 })
+
+it('keeps annual endpoints in small panels without overriding a manual step', () => {
+  const dates = Array.from({ length: 26 }, (_, i) => new Date(1999 + i, 0, 1))
+  const ticks = (xAxisStep: number | null) => planDateAxisTicks(dates, { name: '', columns: [], rows: [] },
+    { ...config, centerXAxisLabels: true, xAxisStep }, 350)!.ticks.map(tick => tick.label)
+  expect(ticks(null)[0]).toBe('1999')
+  expect(ticks(null).at(-1)).toBe('2024')
+  expect(ticks(5)).toEqual(['2000', '2005', '2010', '2015', '2020'])
+})

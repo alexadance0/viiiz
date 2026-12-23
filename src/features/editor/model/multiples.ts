@@ -337,8 +337,15 @@ export function resolveMultiplesPanels(table: DataTable, grid: Multiples, width:
     const automatic = niceNumericScale(group.flatMap(({ min, max }) => [min, max]), Boolean(frequency))
     const logarithmic = !frequency && firstConfig.yAxisScaleType === 'log'
     const [manualMin, manualMax] = orderedBounds(grid.valueMin, grid.valueMax)
-    const min = logarithmic ? manualMin != null && manualMin > 0 ? manualMin : Math.min(...group.map((item) => item.min)) : manualMin ?? Math.min(...group.map((item) => item.min))
-    const max = Math.max(manualMax ?? Math.max(...group.map((item) => item.max)), logarithmic ? min * (manualMax != null && manualMax > min ? 1 : 10) : min + automatic.step)
+    const round = group.length > 1 && !logarithmic && grid.valueStep == null && manualMin == null && manualMax == null
+    // Panel domains already include headroom. Snap outwards without padding a second time.
+    const lower = Math.min(...group.map(item => item.min))
+    const upper = Math.max(...group.map(item => item.max))
+    const snap = (value: number, fn: (n: number) => number) =>
+      Number((fn(Number((value / automatic.step).toPrecision(14))) * automatic.step).toPrecision(14))
+    const min = round ? snap(lower, Math.floor) : logarithmic && !(manualMin != null && manualMin > 0) ? lower : manualMin ?? lower
+    const max = Math.max(round ? snap(upper, Math.ceil) : manualMax ?? upper,
+      logarithmic ? min * (manualMax != null && manualMax > min ? 1 : 10) : min + automatic.step)
     for (const { index, side } of group) {
       const config = configs[index]!, range = { yAxisMin: min, yAxisMax: max, yAxisStep: logarithmic ? null : grid.valueStep != null && grid.valueStep > 0 ? grid.valueStep : automatic.step }
       if (frequency) configs[index] = { ...config, distributionFrequencyDomain: { min, max, step: range.yAxisStep ?? automatic.step } }

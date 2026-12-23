@@ -27,14 +27,16 @@ export function layoutPointValueLabels(points: PointLabelCandidate[], segments: 
     const distance = Math.max(5, point.radius + 4)
     const valley = point.previousY != null && point.nextY != null && point.y > point.previousY && point.y > point.nextY
     const preferred: Position = valley ? 'bottom' : 'top'
-    const positions: Position[] = point.position === 'auto' ? [preferred, preferred === 'top' ? 'bottom' : 'top'] : [point.position as Position]
+    const lateral: Position[] = point.y - height / 2 >= plot.y && point.y + height / 2 <= plot.y + plot.height ? ['left', 'right'] : []
+    const positions: Position[] = point.position === 'auto' ? [preferred, preferred === 'top' ? 'bottom' : 'top', ...lateral] : [point.position as Position]
     const options = positions.map((position, index) => {
       const rect = { x: position === 'right' ? point.x + distance : position === 'left' ? point.x - distance - width : point.x - width / 2, y: position === 'top' ? point.y - distance - height : position === 'bottom' ? point.y + distance : point.y - height / 2, width, height }
       const outside = Math.max(0, plot.x - rect.x) + Math.max(0, rect.x + width - plot.x - plot.width) + Math.max(0, plot.y - rect.y) + Math.max(0, rect.y + height - plot.y - plot.height)
       const collisions = occupied.filter((other) => overlap(rect, other)).length
       const nearby = new Set<typeof segments[number]>()
       for (let index = Math.max(0, bucket(rect.x)); index <= Math.min(Math.ceil(plot.width / 64), bucket(rect.x + rect.width)); index++) for (const segment of buckets.get(index) ?? []) nearby.add(segment)
-      const lines = [...nearby].filter(([a, b]) => segmentIntersectsRect(rect, a, b)).length
+      const padded = { x: rect.x - 2, y: rect.y - 2, width: width + 4, height: height + 4 }
+      const lines = [...nearby].filter(([a, b]) => segmentIntersectsRect(padded, a, b)).length
       return { position, rect, collisions, outside, score: outside * 10000 + collisions * 1000 + lines * 20 + index }
     }).sort((a, b) => a.score - b.score)
     const best = options[0]

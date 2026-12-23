@@ -124,6 +124,7 @@ function buildChart(input: ChartInput) {
   config.annotations = [...config.annotations]
   config.decorations = [...(config.decorations ?? [])]
   const ranked = input.emphasis ? highlight(config, table, input.emphasis, settings?.canvasWidth != null) : []
+  if (settings?.showLegend != null) config.showLegend = settings.showLegend
   addDetails(config, table, [...ranked,...(input.elements ?? [])], input.callouts)
   const grid = input.composition
   if (grid) {

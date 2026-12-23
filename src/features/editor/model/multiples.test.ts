@@ -353,3 +353,12 @@ it.each(['line', 'area', 'range-line', 'confidence-line', 'dual-axis'] as const)
     } finally { chart.dispose() }
   }
 })
+
+it('rounds shared linear ranges outwards and preserves manual scales', () => {
+  const data = { ...table, rows: [{category:'A',a:3,b:9}, {category:'B',a:81,b:42}] }
+  const lines = [panel('a', {kind:'line'}), panel('b', {kind:'line'})]
+  const auto = resolveMultiplesPanels(data, grid(lines, {sharedValueScale:true}), 420, 270)
+  for (const config of auto) expect(config).toMatchObject({yAxisMin:0, yAxisMax:100, yAxisStep:20})
+  const manual = resolveMultiplesPanels(data, grid(lines, {sharedValueScale:true, valueMin:1, valueMax:91, valueStep:15}), 420, 270)
+  for (const config of manual) expect(config).toMatchObject({yAxisMin:1, yAxisMax:91, yAxisStep:15})
+})

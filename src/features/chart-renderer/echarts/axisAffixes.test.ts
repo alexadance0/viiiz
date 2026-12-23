@@ -50,3 +50,11 @@ describe('axis affix placement', () => {
     expect(label).toBe('20')
   })
 })
+
+it('rotates measure affixes with the bars while keeping the legacy X fallback', () => {
+  const values = { numberPrefix: '≈', numberSuffix: '%', xAxisNumberSuffix: ' kg' }
+  expect(build('horizontal-bar', values).xAxis.axisLabel.formatter(20)).toBe('≈20%')
+  expect(build('bar', values).yAxis.axisLabel.formatter(20)).toBe('≈20%')
+  expect(build('horizontal-bar', { xAxisNumberSuffix: ' kg' }).xAxis.axisLabel.formatter(20)).toBe('20 kg')
+  expect(build('horizontal-bar', { ...values, yAxisAffixScope: 'last' }).xAxis.axisLabel.formatter(20)).toBe('20')
+})

@@ -1,5 +1,5 @@
 import { verticalAxisTopSpace } from '../../chart-layout/axisLabelPlacement'
-import { formatXAxisNumber, formatYAxisNumber } from '../../../core/numberFormat'
+import { formatHorizontalValue, formatXAxisNumber, formatYAxisNumber } from '../../../core/numberFormat'
 import { measureTextWidth } from '../../../core/textMetrics'
 import type { CartesianAreaPlotScene, CartesianBarPlotScene, CartesianIntervalPlotScene, CartesianLinePlotScene, CartesianSmoothingPlotScene, ComparisonStemPlotScene, NativeChartScene, ResolvedScene } from '../../../entities/chart/model/ChartScene'
 import { axisReservation, categoryAxisFraction, categoryLabelRotation, type AxisSpec } from '../../chart-layout/axisLayout'
@@ -106,7 +106,7 @@ export function measuredAxis(scene: NativeCartesianScene, source: AxisSpec, esti
     const title = source.title && { ...source.title, size: Math.ceil(layoutText({ document: plainTextDocument(source.title.text, source.title.style), maxWidth: Math.max(1, source.orientation === 'horizontal' ? estimatedPlot.width : estimatedPlot.height), rotation: source.orientation === 'vertical' ? 90 : 0 }).rotatedSize[source.orientation === 'horizontal' ? 'height' : 'width']) }
     return { ...source, labels: { ...source.labels, size, rotation }, title }
   }
-  const formatter = orientation(scene) === 'horizontal' && !(isMarimekkoChart(config.kind) && scene.plot.kind === 'bar' && scene.plot.stacking === 'normalized') ? formatXAxisNumber : formatYAxisNumber
+  const formatter = orientation(scene) === 'horizontal' && !(isMarimekkoChart(config.kind) && scene.plot.kind === 'bar' && scene.plot.stacking === 'normalized') ? formatHorizontalValue : formatYAxisNumber
   const { min, max, step } = scene.plot.valueDomain
   const labels = numericTicks(min, max, step).map((value) => formatter(value, config, source.labels.placement === 'above-grid' && value === min ? 'first' : source.labels.placement === 'above-grid' && value === max ? 'last' : 'middle'))
   const size = source.orientation === 'horizontal'
@@ -219,7 +219,7 @@ export function resolveNativeCartesianScene(sourceScene: NativeChartScene, extra
     reservations.push({ id: 'axis:value-edge-top', side: 'top', size: verticalAxisTopSpace(valueAxis), gap: 0, mode: 'outside', priority: 55 })
   }
   if (orientation(scene) === 'horizontal' && valueAxis.labels.visible) {
-    const formatter = isMarimekkoChart(config.kind) && scene.plot.kind === 'bar' && scene.plot.stacking === 'normalized' || scene.plot.kind === 'area' && scene.plot.stacking === 'normalized' ? formatYAxisNumber : formatXAxisNumber
+    const formatter = isMarimekkoChart(config.kind) && scene.plot.kind === 'bar' && scene.plot.stacking === 'normalized' || scene.plot.kind === 'area' && scene.plot.stacking === 'normalized' ? formatYAxisNumber : formatHorizontalValue
     const edge = Math.ceil(Math.max(...[scene.plot.valueDomain.min, scene.plot.valueDomain.max].map((value) => measureTextWidth(formatter(value, config, 'middle'), valueAxis.labels.style.size, valueAxis.labels.style.fontFamily, valueAxis.labels.style.weight))) / 2) + 10
     const categorySide = categoryAxis.placement.kind === 'side' ? categoryAxis.placement.side : undefined
     if (categorySide !== 'left' && (categoryAxis.labels.visible || categoryAxis.title?.visible || categoryAxis.ticks.visible)) reservations.push({ id: 'axis:value-edge-left', side: 'left', size: edge, gap: 0, mode: 'outside', priority: 55 })

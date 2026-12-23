@@ -202,6 +202,17 @@ export const planDateAxisTicks = (categories: DataValue[], table: DataTable, con
     }
     tickDates.sort((a, b) => +a - +b)
   }
+  if (config.centerXAxisLabels && frequency === 'annual' && unit === 'year' && orientation === 'horizontal'
+    && availableLength && availableLength <= 600 && config.xAxisStep == null && !anchor && max > min
+    && start.getMonth() === 0 && start.getDate() === 1 && new Date(max).getMonth() === 0 && new Date(max).getDate() === 1) {
+    const style = config.xAxisLabelText ?? config.axisLabelText
+    const gap = measureTextWidth('0000', style.size, style.fontFamily, style.weight) + 12
+    if (availableLength >= gap) {
+      const margin = gap / availableLength * (max - min)
+      const inner = tickDates.filter(day => +day >= min + margin && +day <= max - margin)
+      tickDates.splice(0, tickDates.length, start, ...inner, new Date(max))
+    }
+  }
   if (min === max && !tickDates.length) tickDates.push(start)
   const labels = moveDateContextToVisibleLabels(tickDates.map((day, index) => formatDateLabel(day, table.timeProfiles?.[config.xField], format, true, index)), tickDates, format, () => true)
   return { min, max, frequency, step: { unit, count }, ticks: tickDates.map((day, index) => ({ value: +day, label: config.categoryLabelOverrides?.x?.[day.toISOString()] ?? labels[index] })) }
