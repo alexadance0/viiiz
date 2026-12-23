@@ -103,12 +103,11 @@ function ExampleCarousel() {
   const count = examples.length
   const move = (delta: number) => setActive(index => (index + delta + count) % count)
 
-  return <section className="mcp-examples" aria-labelledby="examples-title" aria-roledescription="карусель"
+  return <section className="mcp-examples" aria-label="Примеры работы" aria-roledescription="карусель"
     onKeyDown={event => {
       if (event.key === 'ArrowLeft') move(-1)
       if (event.key === 'ArrowRight') move(1)
     }}>
-    <h2 id="examples-title">Примеры работы</h2>
     <div className="mcp-carousel">
       <button type="button" aria-label="Предыдущий пример" onClick={() => move(-1)}><ChevronLeft /></button>
       <div className="mcp-slides"

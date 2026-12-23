@@ -1,9 +1,7 @@
 .mcp-intro { width: 48%; padding-block: 0 16px; }
 .mcp-intro p { margin-top: 14px; font-size: 17px; }
-.mcp-section, .mcp-examples {
+.mcp-section {
   scroll-margin-top: calc(var(--site-header-height) + 12px);
-  border-top: 1px solid;
-  padding-top: 28px;
 }
 .mcp-page h2 {
   margin: 0 0 24px;
@@ -91,7 +89,6 @@
   padding: 16px 18px;
   font-size: 15px;
   line-height: 1.45;
-  border-top: 1px solid #e8e8ec;
   color: var(--navy);
 }
 .mcp-slides strong { color: var(--mcp-accent); }
