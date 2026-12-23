@@ -1,3 +1,4 @@
+import { baseStyles, brandMark, footerStyles } from './card'
 const domain = process.env.VERCEL_ENV === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_BRANCH_URL
 export const previewOrigin = domain && /^[a-z0-9.-]+$/i.test(domain) ? 'https://' + domain : 'http://127.0.0.1:5175'
 // The template is static. Project data arrives only through the host bridge.
@@ -7,27 +8,11 @@ export const downloadHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <link rel="stylesheet" href="${previewOrigin}/mcp-preview/chart.css">
 <style>
-:root{color-scheme:light dark;font:14px/1.4 system-ui,sans-serif;--ink:#202027;--muted:#64646d;--line:#e4e4e7;--paper:#fff}
-@media(prefers-color-scheme:dark){:root{--ink:#f6f6f8;--muted:#bbbcc6;--line:#42424a;--paper:#242428}}
-*{box-sizing:border-box}
-body{margin:0;color:var(--ink);background:var(--paper)}
-#preview{position:relative;overflow:hidden;background:white;color:#202027;color-scheme:light;height:112px}
+${baseStyles}#preview{position:relative;overflow:hidden;background:white;color:#202027;color-scheme:light;height:112px}
 #preview[aria-busy=true]:after{content:'Готовим график…';position:absolute;inset:0;display:grid;place-items:center;background:white;color:#62626a}
 #preview.failed{height:auto!important;padding:24px 18px;font-size:15px;overflow-wrap:anywhere}
 #preview.failed:after{display:block;content:'Предпросмотр недоступен';font-size:13px;color:#65656f;margin-top:4px}
-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;border-top:1px solid var(--line)}
-#brand{display:flex;gap:9px;align-items:center;min-width:0}
-#brand>svg{flex:none}
-#brand strong{display:block;font-size:15px;font-weight:650;letter-spacing:-.02em}
-#status{display:block;font-size:12px;line-height:1.5;color:var(--muted);font-variant-numeric:tabular-nums}
-#actions{display:flex;align-items:center;gap:8px}
-#actions button{display:inline-flex;align-items:center;justify-content:center;gap:8px;flex:none;border:0;border-radius:10px;background:var(--ink);color:var(--paper);min-height:42px;padding:10px 16px;font:600 14px/1.25 system-ui,sans-serif;cursor:pointer}
-#actions button:hover{opacity:.86}
-#actions button:focus-visible{outline:2px solid #1683b3;outline-offset:3px}
-#actions button:disabled{opacity:.5;cursor:default}
-#actions [hidden]{display:none}
-#actions:has(#open:not([hidden])) #download{background:transparent;color:var(--ink);border:1px solid var(--line)}
-@media(max-width:530px){
+${footerStyles}@media(max-width:530px){
   #actions:has(#open:not([hidden])) #download{width:42px;padding:0}
   #actions:has(#open:not([hidden])) #download span{display:none}
   footer{padding:12px;flex-wrap:wrap}
@@ -39,8 +24,7 @@ footer{display:flex;align-items:center;justify-content:space-between;gap:12px;pa
 </style></head>
 <body><div id="preview" role="img" aria-busy="true" aria-label="График Виииз"></div>
 <footer>
-<div id="brand"><svg width="32" height="22" viewBox="0 0 89 39" fill="currentColor" aria-hidden="true"><path d="M0 0h11v39H0zm78 0h11v39H78zM0 39 33 0h14L14 39zm22 0L55 0h14L36 39zm22 0L77 0h12L58 39z"/></svg>
-<div><strong>Виииз</strong><small id="status" role="status">Подготовка проекта…</small></div></div>
+${brandMark}<div><strong>Виииз</strong><small id="status" role="status">Подготовка проекта…</small></div></div>
 <div id="actions">
 <button id="download" aria-label="Скачать .viiiz" title="Скачать .viiiz" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>Скачать .viiiz</span></button>
 <button id="open" hidden>Открыть в Виииз<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></button>

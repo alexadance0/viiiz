@@ -70,8 +70,7 @@ export function analyzeData(input: Input) {
   const negative = series.some(s => s.min.value<0)
   const whole = Boolean(input.parts && many && !negative && !missing && !invalid.length && !missingX && !duplicateX)
   if (invalid.length && percent) {
-    const worst = invalid.reduce((a,b)=>Math.abs(a.total-100)>Math.abs(b.total-100)?a:b)
-    warnings.push('Сумма отличается от 100% в ' + invalid.length + ' строках из ' + totals.length + '. Например, ' + worst.at + ' — ' + value(worst.total) + '. Не нормировать без проверки состава.')
+    warnings.push('Сумма долей отличается от 100% в ' + invalid.length + ' строках из ' + totals.length + '.')
   }
   if (input.parts && (negative || (!percent && invalid.length))) warnings.push('Проверьте отрицательные значения и неположительные суммы перед расчётом долей.')
   const choices: {title:string; detail:string; series?:string; charts:{kind:string;label:string}[]}[] = []
@@ -83,30 +82,31 @@ export function analyzeData(input: Input) {
     const distance = (s:typeof main) => s.last ? Math.max(s.max.value-s.last.value,s.last.value-s.min.value) : 0
     const movement = series.filter(s=>distance(s)>0).sort((a,b)=>distance(b)-distance(a))
     const peak = leader || movement[0] || main
-    if (leader) add('Лидер за весь период — ' + leader.name, 'Первое место во всех наблюдениях. Максимум — ' + value(leader.max.value) + ' (' + leader.max.at + ').',['line','composition'],leader.name)
+    if (leader) add(leader.name + ' · лидер периода', 'Пик ' + value(leader.max.value) + ' (' + leader.max.at + ')',['line','composition'],leader.name)
     const change = movement.find(s=>s!==leader)
     if (change) {
       const falling = change.max.value-change.last!.value > change.last!.value-change.min.value
       const start = falling ? change.max : change.min
       const end = change.last!
-      const diff = end.value-start.value
-      add(change.name + (falling?' · снижение от максимума':' · рост от минимума'),
-        start.at + ' — ' + value(start.value) + ', ' + end.at + ' — ' + value(end.value) +
-        (percent ? ' (' + (diff>0?'+':'') + fmt(diff) + ' п. п.)' : ''),many?['line','composition']:['line','bar'],change.name)
+      add(change.name + (falling?' · снижение':' · рост'),
+        value(start.value) + ' → ' + value(end.value) + ' · ' + start.at + '–' + end.at, many?['line','composition']:['line','bar'],change.name)
     }
     const record = series.find(s=>s!==leader && s!==change && !s.missing && s.max.i===rows.length-1)
-    if (record) add('Новый максимум · '+record.name, record.max.at+' — '+value(record.max.value),['line','composition'],record.name)
+    if (record) add(record.name+' · максимум', record.max.at+' — '+value(record.max.value),['line','composition'],record.name)
     if (!leader && peak!==change && peak.count>1 && peak.max.value!==peak.min.value && peak.max.i!==peak.first?.i && peak.max.i!==peak.last?.i)
       add('Максимум · '+peak.name, peak.max.at+' — '+value(peak.max.value),many?['line','composition']:['line','bar'],peak.name)
-    add(many?'Динамика всех рядов':'Весь период', rows[0].label+'–'+rows[rows.length-1].label+' · без выделения отдельных значений',
+    add(many?'Все ряды':'Весь период', rows[0].label+'–'+rows[rows.length-1].label,
       many ? (y.length>5?['composition','line']:['line','composition']):['line','bar'])
   } else if (numeric || missingX || duplicateX) {
-    if (numeric && !missingX) add('Связь показателей', x+' и '+main.name+' · одна точка на наблюдение',['scatter'],main.name)
+    if (numeric && !missingX) add('Связь показателей', x+' и '+main.name,['scatter'],main.name)
     add('Распределение · '+main.name,'Диапазон от '+value(main.min.value)+' до '+value(main.max.value),['histogram','boxplot'],main.name)
   } else {
-    add('Сравнить категории',x+' · '+y.join(', '),many?['horizontal-bar','composition']:['horizontal-bar','dot-plot'])
+    add('Сравнить категории',x,many?['horizontal-bar','composition']:['horizontal-bar','dot-plot'])
     if(main.max.value!==main.min.value) add('Выделить максимум · '+main.name,main.max.at+' — '+value(main.max.value),['horizontal-bar','bar'],main.name)
   }
   if (whole && !numeric) add('Состав целого','Сравнить доли всех компонентов',timeline?['normalized-stacked-area','normalized-stacked-bar']:['normalized-stacked-bar'])
-  return {x,y,unit,rows:rows.length,timeline,series,warnings,whole,invalidTotals:invalid.slice(0,5),choices}
+  // Only the widget needs these series. Keep chronological spacing and missing cells.
+  const preview = { x: rows.map((r,i)=>typeof r.key==='number' ? r.key : i),
+    series: y.map(name=>({name,values:rows.map(r=>r.row[name])})), timeline }
+  return {preview,x,y,unit,rows:rows.length,timeline,series,warnings,whole,invalidTotals:invalid.slice(0,5),choices}
 }
