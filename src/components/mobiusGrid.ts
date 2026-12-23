@@ -14,7 +14,7 @@ export interface RibbonSettings {
 export const ribbonSettings: RibbonSettings = {
   cellSize: 7,
   font: SYMBOL_GRID.font,
-  palette: [[255, 89, 100]],
+  palette: [[255, 89, 100], [105, 64, 198]],
   contrast: 1.15,
   light: [-0.55, -0.75, 0.2],
   rotation: Math.PI / 21,
@@ -126,6 +126,12 @@ function pulse(u: number, time: number) {
   return ((1 + Math.cos(3 * u - time * 1.6)) / 2) ** 9
 }
 
+// A cubed cosine keeps the accent at 5/16 of the blend over a full lap.
+// The phase follows the ribbon parameter, including through the crossing.
+function accentAt(u: number, time: number) {
+  return ((1 + Math.cos(u - Math.PI / 2 - tau * time / 21)) / 2) ** 3
+}
+
 function colorAt(palette: RibbonSettings['palette'], position: number, strength: number) {
   const k = clamp(position) * (palette.length - 1)
   const i = Math.floor(k)
@@ -214,7 +220,7 @@ export function createRibbon(ctx: CanvasRenderingContext2D, width: number, heigh
         const wave = pulse(u, time) * config.flow
         const shadow = map.shading[nearest] + occlusionAt(nearest)
         const tone = clamp(0.5 + (shadow - 0.5) * config.contrast + wave * 0.18)
-        const hue = config.palette.length === 1 ? 0 : 0.5 + 0.5 * Math.cos(u + 0.35) + wave * 0.16
+        const hue = accentAt(u, time)
         const x = (width - cols * cell) / 2 + col * cell
         const y = (height - rows * cell) / 2 + row * cell
         const bare = coverage < 0.5
