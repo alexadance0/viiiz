@@ -9,7 +9,8 @@ function draw(canvas,choice,kind,data){
   const palette=dark?['#79b9ff','#ff997c','#56d3bb','#c5a6ff','#f4be5c']:['#0864ad','#cd512a','#188577','#8661b0','#bc8119']
   const muted=dark?'#73737e':'#c3c8d0'
   const focus=data.series.findIndex(s=>s.name===choice.series)
-  const color=i=>focus<0?palette[i%palette.length]:i===focus?palette[0]:muted
+  const seriesColor=i=>palette[i]??('hsl('+Math.round(i*137.508%360)+' 62% '+(dark?'70%':'41%')+')')
+  const color=i=>focus<0||i===focus?seriesColor(i):muted
   const values=data.series.flatMap(s=>s.values.filter(Number.isFinite))
   const low=Math.min(0,...values),high=Math.max(0,...values)
   const norm=v=>(v-low)/(high-low||1)
@@ -24,12 +25,12 @@ function draw(canvas,choice,kind,data){
   ctx.beginPath();ctx.moveTo(2,y(0));ctx.lineTo(98,y(0));ctx.stroke()
   const main=data.series[0].values
   if(kind==='scatter'){
-    ctx.fillStyle=palette[0]
+    ctx.fillStyle=seriesColor(Math.max(0,focus))
     main.forEach((v,i)=>{if(v!=null)dot(x(i),y(v),1.7)})
   }else if(kind==='histogram'||kind==='boxplot'){
     const a=main.filter(Number.isFinite).sort((a,b)=>a-b)
     const pos=v=>(v-a[0])/(a[a.length-1]-a[0]||1)
-    ctx.fillStyle=palette[0]
+    ctx.fillStyle=seriesColor(Math.max(0,focus))
     if(kind==='histogram'){
       const bins=Array(10).fill(0)
       for(const v of a)bins[Math.min(9,Math.floor(pos(v)*10))]++
@@ -77,7 +78,7 @@ function draw(canvas,choice,kind,data){
         const max=Math.max(...s.values.filter(Number.isFinite))
         s.values.forEach((v,i)=>{
           if(v==null)return
-          if(focus>=0)ctx.fillStyle=j===focus&&v===max?palette[0]:muted
+          if(focus>=0)ctx.fillStyle=j===focus&&v===max?seriesColor(j):muted
           const at=3+step*(i+.1)+(panels?0:j*size)
           if(kind==='dot-plot')dot(3+94*norm(v),at+size/2,1.8)
           else if(horizontal)ctx.fillRect(3+94*norm(0),at,94*(norm(v)-norm(0)),size)

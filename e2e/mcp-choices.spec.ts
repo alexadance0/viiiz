@@ -20,17 +20,39 @@ for (const custom of [false,true]) test('currency choice '+(custom?'free text':'
   await expect(page.getByText(/лидер периода/)).toBeVisible()
   await expect(page.locator('canvas:visible')).toHaveCount(4)
   const plot=page.locator('canvas').nth(1)
-  await page.setViewportSize({width:custom?320:600,height:720})
+  const types=page.getByRole('radiogroup',{name:'Тип графика'})
+  await expect(types.getByRole('radio',{name:'Линии'})).toBeChecked()
+  const colors=await page.locator('canvas').evaluateAll(nodes=>nodes.map(node=>{
+    const canvas=node as HTMLCanvasElement
+    const pixels=canvas.getContext('2d')!.getImageData(0,0,canvas.width,canvas.height).data
+    const result=new Set<string>()
+    for(let i=0;i<pixels.length;i+=4){
+      const [r,g,b,a]=pixels.subarray(i,i+4)
+      if(a===255 && Math.max(r,g,b)-Math.min(r,g,b)>50)result.add([r,g,b].join(','))
+    }
+    return [...result]
+  }))
+  const accents=colors.slice(0,3).map(row=>row[0])
+  expect(new Set(accents).size).toBe(3)
+  expect(colors[3]).toEqual(expect.arrayContaining(accents))
+  await page.setViewportSize({width:custom?320:768,height:720})
   await expect(page.getByRole('heading')).toHaveText('Варианты визуализации')
   expect(await page.evaluate(()=>document.body.scrollWidth <= window.innerWidth)).toBe(true)
   await page.screenshot({path:'test-results/choice-'+custom+'.png',fullPage:true})
   if(custom){
     await page.getByText('Свой вариант').click()
+    await expect(types).toBeHidden()
     await page.getByRole('textbox').fill('Сравни иену и фунт')
   }else{
     await page.getByText(/Евро ·/).click()
     const initial=await plot.screenshot()
-    await page.getByRole('combobox').selectOption('composition')
+    const panels=types.getByRole('radio',{name:'Отдельные панели'})
+    await panels.click()
+    await expect(panels).toBeChecked()
+    await page.getByText('Все ряды').click()
+    await expect(panels).toBeChecked()
+    await page.getByText(/Евро ·/).click()
+    await expect(panels).toBeChecked()
     expect((await plot.screenshot()).equals(initial)).toBe(false)
     await page.emulateMedia({colorScheme:'dark'})
     await page.screenshot({path:'test-results/choice-dark.png'})
