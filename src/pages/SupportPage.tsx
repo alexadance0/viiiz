@@ -12,7 +12,7 @@ export function SupportPage() {
     <div className="support-page" id="top">
       <SiteHeader />
       <main className="support-main">
-        <header className="support-heading">
+        <header className="support-heading site-list-heading">
           <h1>Хорошие графики.<br/><span>С вашей поддержкой.</span></h1>
           <p>Если Виииз помогает вам рассказывать истории через данные, помогите проекту развиваться.</p>
         </header>

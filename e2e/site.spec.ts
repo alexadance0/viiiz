@@ -129,7 +129,7 @@ test('gallery page exposes examples and animated navigation states', async ({ pa
   await expect(galleryLink).toHaveCSS('color', 'rgb(54, 164, 118)')
   await expect.poll(() => galleryLink.evaluate((element) => getComputedStyle(element, '::after').transform)).not.toBe('none')
   await blogLink.hover()
-  await expect(blogLink).toHaveCSS('color', 'rgb(224, 51, 171)')
+  await expect(blogLink).toHaveCSS('color', 'rgb(105, 64, 198)')
   await expect.poll(() => blogLink.evaluate((element) => getComputedStyle(element, '::after').transform)).toContain('1, 0, 0, 1')
   const projectsLink = navigation.getByRole('link', { name: 'Мои проекты', exact: true })
   await projectsLink.hover()
@@ -223,7 +223,7 @@ test('site section headings align and footers start below the first screen', asy
 
     await checkFooter()
     const projectsHeading = await readHeading()
-    for (const path of ['/gallery', '/blog']) {
+    for (const path of ['/gallery', '/blog', '/mcp']) {
       await page.goto(path)
       expect(await readHeading()).toEqual(projectsHeading)
       await checkFooter()

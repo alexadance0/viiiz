@@ -1,20 +1,11 @@
 import { useEffect, useState } from 'react'
-import { ArrowDown, ArrowUpRight, Check, Copy } from 'lucide-react'
+import { Check, Copy } from 'lucide-react'
 import { SiteHeader } from '../components/SiteHeader'
 import { SiteFooter } from '../components/SiteFooter'
-import { examples } from '../mcp/library/catalog'
 import '../site.css'
 import './mcp.css'
 
 const endpoint = import.meta.env.VITE_MCP_URL || 'https://viiiz-git-codex-mcp-chart-creation-naum4.vercel.app/api/mcp'
-const demo = [
-  { id: 'peak-context', label: 'Первый запрос', prompt: 'Покажи инвестиции по регионам на одном графике. Выдели Север и подпиши его максимум.' },
-  { id: 'markets', label: 'Правка в чате', prompt: 'Теперь покажи каждый регион отдельно. Сохрани общую шкалу и подпиши пики.' },
-]
-const { xLabel, yLabels, rows } = examples.find(e => e.id === demo[0].id)!.input
-const sample = ['Инвестиции, млн. Источник — демонстрационные данные.', [xLabel, ...yLabels!].join('\t'),
-  ...rows!.map(row => [row.x, ...row.values!].join('\t'))].join('\n')
-
 function CopyButton({ value, label }: { value: string; label: string }) {
   const [status, setStatus] = useState<'ready' | 'copied' | 'manual'>('ready')
   useEffect(() => {
@@ -37,72 +28,104 @@ function CopyButton({ value, label }: { value: string; label: string }) {
   </div>
 }
 
+const clients = ['ChatGPT', 'Claude', 'Gemini CLI', 'Другие'] as const
+type Client = typeof clients[number]
+
+function ServerAddress({ command = false }: { command?: boolean }) {
+  const value = command ? 'gemini mcp add --transport http viiiz ' + endpoint : endpoint
+  return <div className="mcp-address">
+    <code>{value}</code>
+    <CopyButton value={value} label={command ? 'Скопировать команду' : 'Скопировать адрес'} />
+  </div>
+}
+
+function Instructions({ client }: { client: Client }) {
+  switch (client) {
+    case 'ChatGPT':
+      return <>
+        <ol>
+          <li>Откройте <a href="https://chatgpt.com/plugins">Плагины ChatGPT ↗</a> в браузере. Нажмите «+» и выберите «Добавить пользовательский сервер MCP».</li>
+          <li>Назовите плагин «Виииз». Выберите «URL-адрес сервера» и вставьте адрес.
+            <ServerAddress />
+          </li>
+          <li>Выберите <strong>«Без аутентификации»</strong>. Прочитайте предупреждение и, если согласны, создайте и установите плагин.</li>
+          <li>В новом чате наберите <strong>@</strong>, выберите «Виииз» и отправьте таблицу с описанием задачи.</li>
+        </ol>
+        <a href="https://developers.openai.com/api/docs/guides/custom-mcp-server">Инструкция OpenAI ↗</a>
+      </>
+    case 'Claude':
+      return <>
+        <ol>
+          <li>В <a href="https://claude.ai">Claude ↗</a> откройте Connectors. Нажмите «+ Add» и выберите «Add custom connector». В рабочей команде может понадобиться помощь администратора.</li>
+          <li>Вставьте адрес сервера и нажмите «Continue».
+            <ServerAddress />
+          </li>
+          <li>Проверьте название «Виииз». В поле Sign-in method выберите <strong>No sign-in</strong> и нажмите «Add».</li>
+          <li>В чате нажмите «+», откройте Connectors и включите Виииз. Пришлите данные и опишите задачу.</li>
+        </ol>
+        <a href="https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp">Инструкция Anthropic ↗</a>
+      </>
+    case 'Gemini CLI':
+      return <>
+        <ol>
+          <li>Откройте терминал в папке проекта с установленным Gemini CLI. Эта инструкция предназначена для командной строки.</li>
+          <li>Выполните команду, чтобы добавить Виииз в проект.
+            <ServerAddress command />
+          </li>
+          <li>Запустите <code>gemini</code>. Введите <code>/mcp</code> и проверьте, что <strong>viiiz</strong> есть в списке подключённых серверов.</li>
+          <li>Укажите файл с данными и попросите Gemini построить график с помощью Виииз.</li>
+        </ol>
+        <a href="https://github.com/google-gemini/gemini-cli/blob/main/docs/tools/mcp-server.md">Инструкция Google ↗</a>
+      </>
+    case 'Другие':
+      return <ol>
+        <li>Проверьте, поддерживает ли ваш ассистент удалённые серверы MCP с подключением по Streamable HTTP без авторизации.</li>
+        <li>В настройках MCP добавьте сервер «Виииз» и укажите адрес.
+          <ServerAddress />
+        </li>
+        <li>Выберите <strong>Streamable HTTP</strong> и отключите авторизацию для этого подключения. Сохраните настройки.</li>
+        <li>Включите инструменты Виииз в чате. Передайте таблицу и опишите, что хотите показать на графике.</li>
+      </ol>
+  }
+}
+
 export default function McpPage() {
-  const [step, setStep] = useState(0)
-  const { id, prompt } = demo[step]
+  const [client, setClient] = useState<Client>('ChatGPT')
   useEffect(() => {
     const title = document.title
-    document.title = 'Виииз в ChatGPT — подключение MCP'
+    document.title = 'Виииз MCP — графики в чате с ИИ'
     if (window.location.hash === '#connect') document.getElementById('connect')?.scrollIntoView()
     else window.scrollTo(0, 0)
     return () => { document.title = title }
   }, [])
 
   return <div className="mcp-page" id="top">
-    <SiteHeader/>
+    <SiteHeader />
     <main className="site-list-main">
-      <section className="mcp-intro">
-        <header className="site-list-heading">
-          <h1>Графики Виииз<br/>в ChatGPT</h1>
-          <p>MCP связывает ChatGPT с редактором Виииз. Вы можете строить и менять графики прямо в чате.</p>
-          <p>Пришлите таблицу и опишите задачу. Если не знаете, что показать, Виииз предложит несколько вариантов с миниатюрами.</p>
-          <a className="site-button dark" href="#connect">Как подключить <ArrowDown size={18}/></a>
-        </header>
-        <div className="mcp-demo">
-          <div className="mcp-switch" role="group" aria-label="Пример диалога">
-            {demo.map((item, index) => <button key={item.id} aria-pressed={index===step}
-              onClick={()=>setStep(index)}>{item.label}</button>)}
-          </div>
-          <div aria-live="polite">
-            <p>{prompt}</p>
-            <img src={'/examples/'+id+'.png'} alt={examples.find(e=>e.id===id)!.title}/>
-          </div>
-          <div className="mcp-tools">
-            <CopyButton key={id} label={step ? 'Скопировать правку' : 'Скопировать запрос'} value={step ? prompt : prompt+'\n\n'+sample}/>
-            <a href={'/editor?example='+id} target="_blank" rel="noopener">Открыть в Виииз <ArrowUpRight size={16}/></a>
-          </div>
-        </div>
-      </section>
-
+      <header className="site-list-heading">
+        <h1>Виииз MCP</h1>
+        <p>Подключите Виииз к ИИ-ассистенту, чтобы строить и редактировать графики прямо в чате. Отправьте таблицу, выберите один из предложенных вариантов и уточните детали сообщением. Готовый проект можно открыть в редакторе Виииз.</p>
+      </header>
       <section id="connect" className="mcp-section">
-        <h2>Как подключить</h2>
         <div>
-          <ol>
-            <li><h3>Добавьте сервер в ChatGPT</h3>
-              <p>Откройте <a href="https://chatgpt.com/plugins" target="_blank" rel="noopener">Плагины ChatGPT ↗</a>, нажмите «+» и выберите «Добавить пользовательский сервер MCP».</p>
-            </li>
-            <li><h3>Укажите адрес сервера</h3>
-              <p>Введите название «Виииз». В разделе «Подключение» выберите «URL-адрес сервера» и вставьте адрес тестового сервера.</p>
-              <div className="mcp-address"><code>{endpoint}</code><CopyButton value={endpoint} label="Скопировать адрес"/></div>
-              <p>В поле «Аутентификация» выберите <b>«Без аутентификации»</b>. Прочитайте предупреждение и, если согласны, создайте плагин. Установите его, если ChatGPT предложит это сделать.</p>
-            </li>
-            <li><h3>Позовите Виииз в чате</h3>
-              <p>В новом чате наберите <b>@</b> и выберите «Виииз». Вставьте свою таблицу или скопируйте пример с данными и отправьте его.</p>
-              <CopyButton label="Скопировать первый запрос с данными" value={demo[0].prompt+'\n\n'+sample}/>
-            </li>
-          </ol>
-          <p className="mcp-help">Нет кнопки добавления? Проверьте доступ к пользовательским MCP-серверам в вашем рабочем пространстве. <a target="_blank" rel="noopener" href="https://developers.openai.com/api/docs/guides/custom-mcp-server">Инструкция OpenAI ↗</a></p>
+          <h2>Как подключить</h2>
+          <div className="mcp-clients" role="group" aria-label="Выберите ассистента">
+            {clients.map(name => <button key={name} type="button" aria-pressed={client === name}
+              aria-controls="mcp-guide" onClick={() => setClient(name)}>{name}</button>)}
+          </div>
+        </div>
+        <div id="mcp-guide" aria-label={client} role="region">
+          <Instructions key={client} client={client} />
+          <p>Вы подключаетесь к тестовому серверу. Проект с таблицей хранится 7 дней после последней правки в чате. Не отправляйте конфиденциальные данные.</p>
         </div>
       </section>
-      <section className="mcp-section">
-        <h2>Как продолжить работу</h2>
-        <div>
-          <p>Попросите изменить график в том же чате. Например, «Выдели три самых больших значения» или «Подпиши только первую и последнюю точки».</p>
-          <p>Для ручных правок нажмите «Открыть в Виииз» в карточке. Изменения в браузере не передаются обратно в чат.</p>
-          <p>Проект с таблицей хранится на сервере 7 дней после последней правки в чате. Чтобы оставить копию, нажмите «Скачать .viiiz». Не отправляйте конфиденциальные данные.</p>
+      <section className="mcp-examples">
+        <h2>Примеры с промптами</h2>
+        <div className="mcp-slides" aria-hidden="true">
+          {[1, 2, 3].map(n => <div key={n}>Скоро</div>)}
         </div>
       </section>
     </main>
-    <SiteFooter/>
+    <SiteFooter />
   </div>
 }

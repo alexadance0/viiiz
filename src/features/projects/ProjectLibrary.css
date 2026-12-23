@@ -3,9 +3,7 @@
 .projects-page{--ink:#202027;--paper:#fff;--line:#d4d4d4;--surface-subtle:#f7f7f7;--chart-axis:#55515e;--navy:var(--ink);min-height:100vh;background:var(--paper);color:var(--ink);display:flex;flex-direction:column}
 
 .project-library{font:var(--settings-body-font)}
-.project-library .site-list-heading{margin-bottom:var(--settings-group-gap)}
-.project-library .site-list-heading h1,.project-library .project-library-dialog h3{margin:0;font:var(--settings-title-font);letter-spacing:normal;text-wrap:balance}
-.project-library .site-list-heading p{margin:var(--settings-field-gap) 0 0;color:var(--chart-axis);font:var(--settings-help-font)}
+.project-library .project-library-dialog h3{margin:0;font:var(--settings-title-font);letter-spacing:normal;text-wrap:balance}
 .project-library-empty h3{margin:0;font:var(--settings-section-font)}
 .project-library-body{min-width:0}
 .project-library .button{min-height:44px;border:1px solid var(--line);background:var(--paper);color:var(--ink);border-radius:0;padding:10px 14px;font:var(--settings-action-font)}

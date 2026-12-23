@@ -1,83 +1,73 @@
-.mcp-page .site-list-main {
-  max-width: 1120px;
-  --purple: #6940c6;
-  --rule: 1px solid #dedee4;
+.mcp-page .site-list-heading p { max-width: 75ch; }
+.mcp-section, .mcp-examples {
+  scroll-margin-top: calc(var(--site-header-height) + 12px);
+  border-top: 1px solid;
+  padding-top: 28px;
 }
-.mcp-intro, .mcp-section {
+.mcp-page h2 {
+  margin: 0 0 24px;
+  font: 700 clamp(24px, 3vw, 32px)/1.1 'Wix Madefor Display', sans-serif;
+  letter-spacing: -.025em;
+}
+.mcp-section {
   display: grid;
-  grid-template-columns: minmax(0, 4fr) minmax(0, 6fr);
-  gap: clamp(32px, 6vw, 84px);
+  grid-template-columns: 30% minmax(0, 1fr);
+  gap: 5%;
 }
-.mcp-intro { align-items: center; }
-.mcp-intro .site-list-heading { margin: 0; }
-.mcp-intro header p, .mcp-section p {
-  margin: 14px 0 0;
-  font-size: 17px;
-  line-height: 1.5;
-  text-wrap: pretty;
-}
-.mcp-intro .site-button { margin-top: 26px; }
-.mcp-demo { border: var(--rule); }
-.mcp-switch { display: flex; padding: 0 4%; gap: 24px; }
-.mcp-switch button, .mcp-copy button, .mcp-tools a {
+.mcp-clients { display: flex; flex-direction: column; align-items: start; gap: 6px; }
+.mcp-clients button, .mcp-copy button {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
   font: inherit;
-  font-size: 14px;
+  font-size: 15px;
   font-weight: 600;
   color: inherit;
   background: none;
   border: none;
-  padding: 0;
+  padding: 10px 14px;
   cursor: pointer;
 }
-.mcp-switch button { padding: 14px 0; border-bottom: 2px solid transparent; }
-.mcp-switch button[aria-pressed=true] { border-color: currentColor; color: var(--purple); }
-.mcp-demo p { background: #f6f5fa; margin: 0; padding: 16px 4%; line-height: 1.45; font-size: 16px; }
-.mcp-demo img { display: block; width: 100%; aspect-ratio: 1100/740; object-fit: contain; }
-.mcp-tools {
-  display: flex;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  padding: 14px 4%;
-  border-top: var(--rule);
+.mcp-clients button::before { content: ''; width: 9px; height: 9px; background: #d7d7de; }
+.mcp-clients button:hover { background: #fff1f2; }
+.mcp-clients button[aria-pressed=true] { color: white; background: var(--navy); }
+.mcp-clients button:is(:hover,[aria-pressed=true])::before { background: var(--mcp-accent); }
+#mcp-guide { font-size: 16px; line-height: 1.5; }
+#mcp-guide ol { padding: 0; margin: 0; list-style: none; }
+#mcp-guide li { position: relative; padding-left: 38px; margin-bottom: 20px; }
+#mcp-guide li::before {
+  content: counter(list-item);
+  position: absolute;
+  left: 0;
+  width: 24px;
+  text-align: center;
+  background: var(--mcp-accent);
+  font-size: 14px;
+  line-height: 24px;
+  font-weight: 700;
 }
-.mcp-copy button, .mcp-tools a {
-  display: inline-flex;
-  align-items: center;
-  gap: 7px;
-  text-decoration: none;
-  text-align: left;
-  min-height: 28px;
+#mcp-guide a { color: inherit; text-underline-offset: 3px; }
+#mcp-guide > a, #mcp-guide > p { display: block; margin: 14px 0 0 38px; font-size: 13px; }
+#mcp-guide > p { color: #565662; }
+.mcp-address { margin-top: 12px; background: #f6f6f8; padding: 14px 16px; }
+.mcp-address code { display: block; overflow-wrap: anywhere; font-size: 14px; }
+.mcp-copy button { font-size: 14px; padding: 10px 0 0; }
+.mcp-copy button:hover, #mcp-guide a:hover { color: #b51834; }
+.mcp-copy textarea { display: block; width: 100%; height: 80px; }
+.mcp-examples { margin-top: 48px; }
+.mcp-slides { display: grid; grid-auto-flow: column; grid-auto-columns: calc((100% - 32px)/3); gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; }
+.mcp-slides > div {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 3/2;
+  background: #f6f6f8;
+  color: #686873;
+  font-size: 14px;
+  scroll-snap-align: center;
 }
-.mcp-copy svg { flex: none; }
-.mcp-copy textarea { display: block; width: 100%; height: 100px; }
-.mcp-tools a:hover, .mcp-copy button:hover, .mcp-switch button:hover { color: var(--purple); }
-.mcp-section {
-  scroll-margin-top: calc(var(--site-header-height) + 12px);
-  border-top: 1px solid;
-  margin-top: 64px;
-  padding-top: 36px;
-}
-.mcp-section h2, .mcp-section h3 {
-  font: 700 clamp(28px, 3vw, 36px)/1.1 'Wix Madefor Display', sans-serif;
-  letter-spacing: -.025em;
-  margin: 0;
-  text-wrap: balance;
-}
-.mcp-section h3 { font-size: 22px; }
-.mcp-section ol { margin: 0; padding-left: 26px; }
-.mcp-section li::marker { font-size: 20px; font-weight: 700; color: var(--purple); }
-.mcp-section li + li { margin-top: 34px; }
-.mcp-section p:first-child { margin: 0; }
-.mcp-section a { color: inherit; text-underline-offset: 3px; }
-.mcp-section a:hover { color: var(--purple); }
-.mcp-section .mcp-copy { margin-top: 10px; color: var(--purple); }
-.mcp-address { margin: 14px 0; padding: 16px; background: #f6f5fa; }
-.mcp-address code { overflow-wrap: anywhere; font-size: 14px; }
-.mcp-section .mcp-help { margin-top: 28px; font-size: 14px; color: #565662; }
-@media (max-width: 800px) {
-  .mcp-page .site-list-main { max-width: 640px; }
-  .mcp-intro, .mcp-section { grid-template-columns: minmax(0, 1fr); gap: 28px; }
-  .mcp-section { margin-top: 40px; padding-top: 24px; }
-  .mcp-intro header p, .mcp-section p { font-size: 16px; }
+@media (max-width: 760px) {
+  .mcp-section { display: block; }
+  .mcp-clients { flex-flow: row wrap; margin-bottom: 24px; }
+  .mcp-clients button { font-size: 14px; padding: 10px; }
+  .mcp-slides { grid-auto-columns: 76%; gap: 10px; }
 }
