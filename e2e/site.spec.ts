@@ -225,7 +225,13 @@ test('site section headings align and footers start below the first screen', asy
     const projectsHeading = await readHeading()
     for (const path of ['/gallery', '/blog', '/mcp']) {
       await page.goto(path)
-      expect(await readHeading()).toEqual(projectsHeading)
+      const heading = await readHeading()
+      // The MCP introduction uses a larger lead paragraph.
+      if (path === '/mcp') {
+        expect(heading).toEqual({ ...projectsHeading, subtitleTop: projectsHeading.subtitleTop + 6, subtitleSize: '17px' })
+      } else {
+        expect(heading).toEqual(projectsHeading)
+      }
       await checkFooter()
     }
     await page.goto('/blog/kak-vybrat-grafik')

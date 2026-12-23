@@ -19,7 +19,23 @@ test('MCP guide switches clients and copies connection details', async ({ page, 
     await main.getByRole('button', { name: /Скопировать/ }).click()
     expect(await read()).toBe(client === 'Gemini CLI' ? 'gemini mcp add --transport http viiiz ' + url : url)
   }
-  await expect(main.locator('.mcp-slides > div')).toHaveCount(3)
+  const selected = main.getByRole('button', { name: 'ChatGPT' })
+  await expect(selected).toHaveCSS('color', 'rgb(255, 89, 100)')
+  const current = main.locator('figure[data-offset="0"]')
+  await current.scrollIntoViewIfNeeded()
+  await expect(main.locator('.mcp-slides figure:visible')).toHaveCount(3)
+  await expect(current).toContainText('@Виииз Покажи динамику')
+  await expect.poll(async () => {
+    const center = await current.boundingBox()
+    const side = await main.locator('figure[data-offset="1"]').boundingBox()
+    return center!.width > side!.width
+  }).toBe(true)
+  await main.getByRole('button', { name: 'Предыдущий пример' }).click()
+  await expect(current).toContainText('частоту поиска')
+  await main.getByRole('button', { name: 'Следующий пример' }).click()
+  await expect(current).toContainText('динамику инвестиций')
+  await page.keyboard.press('ArrowRight')
+  await expect(current).toContainText('заказы по месяцам')
   await expect(page.locator('footer a[href="/mcp"]')).toBeAttached()
   for (const width of [320,375,390,480,540,541,600,610,721,768,820,1024]) {
     await page.setViewportSize({width,height:800})

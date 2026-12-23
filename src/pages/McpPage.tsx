@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react'
-import { Check, Copy } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
+import { Check, ChevronLeft, ChevronRight, Copy } from 'lucide-react'
 import { SiteHeader } from '../components/SiteHeader'
 import { SiteFooter } from '../components/SiteFooter'
 import '../site.css'
@@ -89,6 +89,51 @@ function Instructions({ client }: { client: Client }) {
   }
 }
 
+const examples = [
+  ['peak-context', 'Покажи динамику инвестиций по регионам. Выдели Север и подпиши его пик.'],
+  ['top-three', 'Покажи заказы по месяцам. Выдели зелёным три лучших месяца, сохрани календарный порядок.'],
+  ['mirror', 'Сравни, чем отцы и матери занимаются с детьми. Расположи столбцы зеркально.'],
+  ['markets', 'Разнеси регионы по отдельным графикам. Оставь общую шкалу и подпиши пики инвестиций.'],
+  ['survey', 'Сравни частоту поиска по каналам. Покажи доли ответов на полосах от 0 до 100%.'],
+] as const
+
+function ExampleCarousel() {
+  const [active, setActive] = useState(0)
+  const start = useRef<number | null>(null)
+  const count = examples.length
+  const move = (delta: number) => setActive(index => (index + delta + count) % count)
+
+  return <section className="mcp-examples" aria-labelledby="examples-title" aria-roledescription="карусель"
+    onKeyDown={event => {
+      if (event.key === 'ArrowLeft') move(-1)
+      if (event.key === 'ArrowRight') move(1)
+    }}>
+    <h2 id="examples-title">Примеры работы</h2>
+    <div className="mcp-carousel">
+      <button type="button" aria-label="Предыдущий пример" onClick={() => move(-1)}><ChevronLeft /></button>
+      <div className="mcp-slides"
+        onTouchStart={event => { start.current = event.touches[0].clientX }}
+        onTouchEnd={event => {
+          if (start.current === null) return
+          const delta = event.changedTouches[0].clientX - start.current
+          if (Math.abs(delta) > 40) move(delta < 0 ? 1 : -1)
+          start.current = null
+        }}>
+        {examples.map(([id, prompt], index) => {
+          const distance = (index - active + count) % count
+          const offset = distance > count / 2 ? Math.max(-2, distance - count) : Math.min(2, distance)
+          return <figure key={id} data-offset={offset} aria-hidden={offset !== 0}>
+            <img src={'/examples/' + id + '.png'} alt="" loading="lazy" draggable={false} />
+            <figcaption><strong>@Виииз</strong> {prompt}</figcaption>
+          </figure>
+        })}
+      </div>
+      <button type="button" aria-label="Следующий пример" onClick={() => move(1)}><ChevronRight /></button>
+    </div>
+    <div className="mcp-status" aria-live="polite">{active + 1} из {count}. {examples[active][1]}</div>
+  </section>
+}
+
 export default function McpPage() {
   const [client, setClient] = useState<Client>('ChatGPT')
   useEffect(() => {
@@ -102,9 +147,10 @@ export default function McpPage() {
   return <div className="mcp-page" id="top">
     <SiteHeader />
     <main className="site-list-main">
-      <header className="site-list-heading">
+      <header className="site-list-heading mcp-intro">
         <h1>Виииз MCP</h1>
-        <p>Подключите Виииз к ИИ-ассистенту, чтобы строить и редактировать графики прямо в чате. Отправьте таблицу, выберите один из предложенных вариантов и уточните детали сообщением. Готовый проект можно открыть в редакторе Виииз.</p>
+        <p>Подключите Виииз к ИИ-ассистенту, чтобы строить и редактировать графики прямо в чате.</p>
+        <p>Отправьте таблицу, выберите один из предложенных вариантов и уточните детали сообщением. Готовый проект можно открыть в редакторе Виииз.</p>
       </header>
       <section id="connect" className="mcp-section">
         <div>
@@ -119,12 +165,7 @@ export default function McpPage() {
           <p>Вы подключаетесь к тестовому серверу. Проект с таблицей хранится 7 дней после последней правки в чате. Не отправляйте конфиденциальные данные.</p>
         </div>
       </section>
-      <section className="mcp-examples">
-        <h2>Примеры с промптами</h2>
-        <div className="mcp-slides" aria-hidden="true">
-          {[1, 2, 3].map(n => <div key={n}>Скоро</div>)}
-        </div>
-      </section>
+      <ExampleCarousel />
     </main>
     <SiteFooter />
   </div>
