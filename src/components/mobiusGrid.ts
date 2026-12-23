@@ -129,7 +129,7 @@ function pulse(u: number, time: number) {
 // A cubed cosine keeps the accent at 5/16 of the blend over a full lap.
 // The phase follows the ribbon parameter, including through the crossing.
 function accentAt(u: number, time: number) {
-  return ((1 + Math.cos(u - Math.PI / 2 - tau * time / 21)) / 2) ** 3
+  return ((1 + Math.cos(u - Math.PI / 2 - tau * time / 25)) / 2) ** 3
 }
 
 function colorAt(palette: RibbonSettings['palette'], position: number, strength: number) {
