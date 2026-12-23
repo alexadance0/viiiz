@@ -304,3 +304,11 @@ describe('native line and area compilers', () => {
     expect(() => compileNativeAreaScene(source.table, { ...source.config, kind: 'confidence-line' })).toThrow(/cannot compile confidence-line/)
   })
 })
+
+it.each(['left', 'right', 'top', 'bottom'] as const)('preserves explicit %s labels even in endpoints mode', position => {
+  const { table, config } = lineAreaFixtures[10]
+  const line = { ...config, kind: 'line' as const, valueLabelMode: 'ends' as const }
+  const key = compileNativeLineScene(table, line).plot.series[0].points[0].legacyKey
+  const scene = compileNativeLineScene(table, { ...line, elementStyles: { [key]: { labelPosition: position, showLabel: true } } })
+  expect(scene.plot.series[0].points[0].label.position).toBe(position)
+})

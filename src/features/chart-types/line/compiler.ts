@@ -143,8 +143,11 @@ export function compilePreparedPointScene(table: DataTable, config: ChartConfig,
       const category = prepared.categories[categoryIndex]
       const legacyKey = legacyPointElementKey(source.name, category)
       const override = config.elementStyles[legacyKey]
-      const requestedPosition = override?.labelPosition ?? style?.valueLabelPosition ?? config.valueLabelPosition ?? 'auto'
-      const labelPosition = endsOnly && categoryIndex === firstValue ? 'left' : endsOnly && categoryIndex === lastValue ? 'right' : requestedPosition === 'bottom' || requestedPosition === 'auto' ? requestedPosition : 'top'
+      const requestedPosition = style?.valueLabelPosition ?? config.valueLabelPosition ?? 'auto'
+      const labelPosition = override?.labelPosition ?? (
+        endsOnly && categoryIndex === firstValue ? 'left' : endsOnly && categoryIndex === lastValue ? 'right'
+          : requestedPosition === 'bottom' || requestedPosition === 'auto' ? requestedPosition : 'top'
+      )
       const rowIndex = sourceRow?.(category, source.name)
       const datumId = policy.datumId?.(source, categoryIndex) ?? (rowIndex != null ? rawDatumId(rowIndex, source.name) : aggregateDatumId(category, source.name))
       const colorValue = pointColorValue(source, categoryIndex, colorChannel)

@@ -23,7 +23,8 @@ export function layoutPointValueLabels(points: PointLabelCandidate[], segments: 
   for (const point of [...points].sort((a, b) => Number(b.forced || b.position !== 'auto') - Number(a.forced || a.position !== 'auto'))) {
     if (!point.visible) continue
     const width = Math.max(...point.text.split('\n').map((line) => measureTextWidth(line, point.style.size, point.style.fontFamily, point.style.weight))) + 4
-    const height = point.style.size * point.style.lineHeight / 100 * point.text.split('\n').length + 2
+    // Line spacing is a baseline-to-baseline distance, not extra ink on the last line.
+    const height = point.style.size + point.style.size * point.style.lineHeight / 100 * (point.text.split('\n').length - 1) + 2
     const distance = Math.max(5, point.radius + 4)
     const valley = point.previousY != null && point.nextY != null && point.y > point.previousY && point.y > point.nextY
     const preferred: Position = valley ? 'bottom' : 'top'

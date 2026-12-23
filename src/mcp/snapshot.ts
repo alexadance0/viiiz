@@ -6,6 +6,16 @@ const digest = (key: string) => createHash('sha256').update(key).digest('hex')
 export const snapshotPath = (key: string) => 'snapshots/' + digest(key) + '.viiiz'
 const ticketPath = (key: string) => 'tickets/' + digest(key)
 
+export async function issueTicket(storeId: string, path: string) {
+  if (!/^snapshots\/[a-f0-9]{64}\.viiiz$/.test(path)) return null
+  const file = await get(path, { storeId, access: 'private', useCache: false })
+  await file?.stream?.cancel()
+  if (file?.statusCode !== 200 || Date.now() >= file.blob.uploadedAt.getTime() + 7 * 86400000) return null
+  const ticket = randomBytes(32).toString('hex')
+  await put(ticketPath(ticket), path, { storeId, access: 'private', ttlDays: 1, addRandomSuffix: false })
+  return ticket
+}
+
 export default async function snapshot(req: IncomingMessage, res: ServerResponse) {
   res.setHeader('Cache-Control', 'private, no-store')
   res.setHeader('Access-Control-Allow-Origin', '*')
@@ -20,12 +30,8 @@ export default async function snapshot(req: IncomingMessage, res: ServerResponse
   const write = { storeId, access: 'private' as const, ttlDays: 1, addRandomSuffix: false }
   try {
     if (req.url?.split('?')[1] === 'issue') {
-      const path = snapshotPath(key)
-      const file = await get(path, read)
-      await file?.stream?.cancel()
-      if (file?.statusCode !== 200 || Date.now() >= file.blob.uploadedAt.getTime() + 7 * 86400000) return res.writeHead(404).end()
-      const ticket = randomBytes(32).toString('hex')
-      await put(ticketPath(ticket), path, write)
+      const ticket = await issueTicket(storeId, snapshotPath(key))
+      if (!ticket) return res.writeHead(404).end()
       return res.writeHead(200, { 'Content-Type': 'text/plain' }).end(ticket)
     }
     const token = await get(ticketPath(key), read)

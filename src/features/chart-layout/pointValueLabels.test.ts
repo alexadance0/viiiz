@@ -19,3 +19,8 @@ it('respects a manually chosen position even where automatic labels would be hid
 it('reserves annotation space before placing automatic labels', () => {
   expect(layoutPointValueLabels([candidate({})], [], plot, true, [{ x: 60, y: 40, width: 80, height: 50 }]).get('point')).toMatchObject({ position: 'bottom', visible: true })
 })
+
+it('keeps a peak label above the marker when the single line fits', () => {
+  const peak = candidate({ y: 29, previousY: 100, nextY: 120, text: '81 млн', forced: true })
+  expect(layoutPointValueLabels([peak], [], plot, true).get('point')).toMatchObject({position: 'top', visible: true})
+})

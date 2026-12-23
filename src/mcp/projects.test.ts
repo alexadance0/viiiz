@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
 import { get, put } from '@vercel/blob'
-import { inspectChart, saveChart } from './projects'
+import { getEditorLink, inspectChart, saveChart } from './projects'
 import { parseProject } from '../features/projects/project'
 import { currencyData } from './currencyData.fixture'
 
@@ -52,4 +52,30 @@ it('edits the same currency project across requests without losing data or neste
   expect(updated._meta.viiiz.openKey).not.toEqual(key)
   expect(vi.mocked(put).mock.calls[2][1]).toEqual(Buffer.from(updated._meta.viiiz.blob, 'base64'))
   expect(put).toHaveBeenCalledTimes(4)
+})
+
+it('issues fresh tickets for the latest snapshot without editing or exposing the draft', async () => {
+  vi.clearAllMocks()
+  const draft = { expires: Date.now() + 86400000, revision: 3, snapshot: 'snapshots/' + 'a'.repeat(64) + '.viiiz' }
+  const id = 'private-edit-key'
+  const origin = 'https://preview.example'
+  vi.mocked(get).mockImplementation(async p => ({
+    statusCode: 200, stream: new Response(p === draft.snapshot ? 'chart' : JSON.stringify(draft)).body!,
+    blob: { uploadedAt: new Date() },
+  } as unknown as NonNullable<Awaited<ReturnType<typeof get>>>))
+  const first = await getEditorLink('store', id, origin)
+  const next = await getEditorLink('store', id, origin)
+  expect(first).toMatchObject({ structuredContent: { revision: 3, expiresInSeconds: 600, singleUse: true,
+    url: expect.stringMatching(/^https:\/\/preview\.example\/editor#viiiz=[a-f0-9]{64}$/) } })
+  expect(first.content).not.toEqual(next.content)
+  expect(JSON.stringify(first)).not.toContain(id)
+  expect(JSON.stringify(first)).not.toContain(draft.snapshot)
+  expect(put).toHaveBeenCalledTimes(2)
+  for (const [path, body] of vi.mocked(put).mock.calls) {
+    expect(path).toMatch(/^tickets\//)
+    expect(body).toBe(draft.snapshot)
+  }
+  draft.expires = 0
+  expect(await getEditorLink('store', id, origin)).toMatchObject({ isError: true })
+  expect(put).toHaveBeenCalledTimes(2)
 })

@@ -4,6 +4,15 @@ import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
 var digest = (key) => createHash("sha256").update(key).digest("hex");
 var snapshotPath = (key) => "snapshots/" + digest(key) + ".viiiz";
 var ticketPath = (key) => "tickets/" + digest(key);
+async function issueTicket(storeId, path) {
+  if (!/^snapshots\/[a-f0-9]{64}\.viiiz$/.test(path)) return null;
+  const file = await get(path, { storeId, access: "private", useCache: false });
+  await file?.stream?.cancel();
+  if (file?.statusCode !== 200 || Date.now() >= file.blob.uploadedAt.getTime() + 7 * 864e5) return null;
+  const ticket = randomBytes(32).toString("hex");
+  await put(ticketPath(ticket), path, { storeId, access: "private", ttlDays: 1, addRandomSuffix: false });
+  return ticket;
+}
 async function snapshot(req, res) {
   res.setHeader("Cache-Control", "private, no-store");
   res.setHeader("Access-Control-Allow-Origin", "*");
@@ -19,12 +28,8 @@ async function snapshot(req, res) {
   const write = { storeId, access: "private", ttlDays: 1, addRandomSuffix: false };
   try {
     if (req.url?.split("?")[1] === "issue") {
-      const path2 = snapshotPath(key);
-      const file2 = await get(path2, read);
-      await file2?.stream?.cancel();
-      if (file2?.statusCode !== 200 || Date.now() >= file2.blob.uploadedAt.getTime() + 7 * 864e5) return res.writeHead(404).end();
-      const ticket = randomBytes(32).toString("hex");
-      await put(ticketPath(ticket), path2, write);
+      const ticket = await issueTicket(storeId, snapshotPath(key));
+      if (!ticket) return res.writeHead(404).end();
       return res.writeHead(200, { "Content-Type": "text/plain" }).end(ticket);
     }
     const token = await get(ticketPath(key), read);
@@ -48,5 +53,6 @@ async function snapshot(req, res) {
 }
 export {
   snapshot as default,
+  issueTicket,
   snapshotPath
 };

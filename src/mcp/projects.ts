@@ -1,6 +1,6 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } from '@vercel/blob'
-import { snapshotPath } from './snapshot'
+import { issueTicket, snapshotPath } from './snapshot'
 import { z } from 'zod'
 import { createChartFile, type ChartInput } from './chart'
 import { renderChart } from './render'
@@ -69,10 +69,10 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
   const sha256 = createHash('sha256').update(file).digest('hex')
   const blob = file.toString('base64')
   const state = storeId ? { projectId, revision } : {}
-  const hint = storeId ? ' For further edits call update_chart with projectId ' + projectId + ' and revision ' + revision + '. Never display the edit key. Call inspect_chart now to verify the rendered image. Do not repeat an accepted edit.' : ''
+  const hint = storeId ? ' For further edits call update_chart with projectId ' + projectId + ' and revision ' + revision + '. Never display the edit key. Call inspect_chart now to verify the rendered image. Do not repeat an accepted edit. If the user reports a missing card or requests an editor URL, call get_editor_link with this projectId.' : ''
   return { structuredContent: { filename, bytes: file.length, ...state },
     _meta: { viiiz: { openKey, filename, sha256, blob, title: input.title, revision: storeId ? revision : undefined } }, content: [
-      { type: 'text' as const, text: (editing ? 'Updated' : 'Created') + ' project. The widget shows the chart, editor and download buttons. Briefly summarize the result without technical details, checksums, identifiers, extra charts or links. Do not regenerate the file.' + hint },
+      { type: 'text' as const, text: (editing ? 'Updated' : 'Created') + ' project. The response includes a widget. Its display is not confirmed. Briefly summarize the result without technical details, checksums, identifiers, extra charts or links. Do not regenerate the file.' + hint },
       { type: 'resource' as const, resource: { uri: 'file:///' + filename, mimeType: 'application/octet-stream', blob } },
     ] }
 }
@@ -99,5 +99,26 @@ export async function inspectChart(storeId: string, projectId: string, image = t
     }
   } catch {
     return failure('Could not read the project. Retry later.')
+  }
+}
+
+// A missing client widget must not require a second edit or expose the permanent edit key.
+export async function getEditorLink(storeId: string, projectId: string, origin: string) {
+  try {
+    const stored = await get(path(projectId), { storeId, access: 'private', useCache: false })
+    if (stored?.statusCode !== 200) return failure(expired)
+    const draft: Draft = await new Response(stored.stream).json()
+    if (draft.expires <= Date.now()) return failure(expired)
+    if (!draft.snapshot) return failure('This revision has no saved snapshot. Use the original attachment.')
+    const ticket = await issueTicket(storeId, draft.snapshot)
+    if (!ticket) return failure('Saved snapshot unavailable. Use the original attachment.')
+    const url = origin + '/editor#viiiz=' + ticket
+    return {
+      structuredContent: { url, revision: draft.revision, singleUse: true, expiresInSeconds: 600 },
+      content: [{ type: 'text' as const, text: '[Открыть в Виииз](' + url + ') — версия ' + draft.revision +
+        '. Одноразовая ссылка действует 10 минут. До первого открытия любой обладатель ссылки может получить график и таблицу.' }],
+    }
+  } catch (error) {
+    return failure(error instanceof BlobNotFoundError ? expired : 'Could not issue an editor link. Retry later.')
   }
 }
