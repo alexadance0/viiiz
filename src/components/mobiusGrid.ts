@@ -173,7 +173,7 @@ export function createRibbon(ctx: CanvasRenderingContext2D, width: number, heigh
     return 0
   }
   const neighbors = [-stride, stride, -1, 1].map(offset => offset * samples)
-  ctx.font = config.font.replace(/[\d.]+px/, cell * 0.94 + 'px')
+  ctx.font = config.font.replace(/[\d.]+px/, cell * 1.07 + 'px')
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
 
@@ -193,24 +193,18 @@ export function createRibbon(ctx: CanvasRenderingContext2D, width: number, heigh
             if (nearest < 0 || map.depth[i] > map.depth[nearest]) nearest = i
           }
         }
-        // Keep a fringe of bare symbols outside the painted silhouette.
         const index = row * cols + col
-        const hash = Math.imul(index + 11, 0x9e3779b1)
-        const random = (Math.imul(hash ^ (hash >>> 16), 0x85ebca6b) >>> 0) / 4294967296
         const coverage = hits / (samples * samples)
-        let edge = coverage < 1
-        const center = start + stride + 1
-        for (const offset of neighbors) {
-          const neighbor = center + offset
-          if (!Number.isFinite(map.depth[neighbor])) edge = true
-          else if (nearest < 0 && random < 0.76) nearest = neighbor
-        }
-        if (nearest < 0 && random < 0.3) {
+        // Only sample a sparse, one-cell fringe outside the silhouette.
+        if (nearest < 0) {
+          const hash = Math.imul(index + 11, 0x9e3779b1)
+          const random = (Math.imul(hash ^ (hash >>> 16), 0x85ebca6b) >>> 0) / 4294967296
+          if (random >= 0.2) continue
+          const center = start + stride + 1
           for (const offset of neighbors) {
-            if (Math.abs(offset) === samples && (col < 2 || col >= cols - 2)) continue
-            const neighbor = center + 2 * offset
-            if (Number.isFinite(map.depth[neighbor])) {
-              nearest = neighbor
+            if ((offset === -samples && col === 0) || (offset === samples && col === cols - 1)) continue
+            if (Number.isFinite(map.depth[center + offset])) {
+              nearest = center + offset
               break
             }
           }
@@ -223,13 +217,13 @@ export function createRibbon(ctx: CanvasRenderingContext2D, width: number, heigh
         const hue = config.palette.length === 1 ? 0 : 0.5 + 0.5 * Math.cos(u + 0.35) + wave * 0.16
         const x = (width - cols * cell) / 2 + col * cell
         const y = (height - rows * cell) / 2 + row * cell
-        const bare = edge || random < 0.035
+        const bare = coverage < 0.5
         if (!bare) {
           ctx.globalAlpha = 0.055 + tone ** 1.35 * 0.94
           ctx.fillStyle = colorAt(config.palette, hue, 1 - tone ** 3 * 0.46)
           ctx.fillRect(x, y, cell, cell)
         }
-        ctx.globalAlpha = bare ? 0.42 + coverage * 0.54 : 0.72 + tone * 0.28
+        ctx.globalAlpha = bare ? 0.36 + coverage * 1.25 : 0.72 + tone * 0.28
         ctx.fillStyle = bare ? colorAt(config.palette, hue, 0.94 - tone * 0.22)
           : tone > 0.66 ? '#fff' : colorAt(config.palette, hue, 0.86 - tone * 0.72)
         ctx.fillText(glyph(index, tone, wave), x + cell / 2, y + cell * 0.54)
