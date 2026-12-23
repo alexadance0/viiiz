@@ -1,4 +1,3 @@
-import { wrapChartTitle } from '../../../core/textMetrics'
 import { chartTextPlaceholders } from '../../../core/textPlaceholders'
 import { CanvasResizeHandles, CanvasResizePlaceholder, type CanvasResizePreview } from '../../../components/CanvasResizeHandles'
 import { CanvasSpacingOverlay } from '../../../components/CanvasSpacingOverlay'
@@ -169,9 +168,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
   }
   const textLayouts = useMemo(() => Object.fromEntries((['title', 'subtitle', 'note', 'source'] as const).map((field) => {
     const style = config[`${field}Text`]
-    const text = field === 'title' && !config.titleHtml
-      ? wrapChartTitle(config.title, style.size, contentWidth, style.fontFamily, style.weight).text : config[field]
-    const layout = layoutText({ document: plainTextDocument(text, style), maxWidth: contentWidth })
+    const layout = layoutText({ document: plainTextDocument(config[field], style), maxWidth: contentWidth })
     // Measure rich HTML with the same browser layout used by the existing canvas
     // editor, including larger fragments and changes within a word.
     if (config[`${field}Html`] && config[field]) {
@@ -322,7 +319,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
     })
     textBlocks.forEach(({ field, y }) => {
       const style = config[`${field}Text`]
-      appendAnnotationText(svg, [{ id: `composition-${field}`, x: left, y, width: contentWidth, fontFamily: style.fontFamily, fontSize: style.size, backgroundColor: 'transparent', borderColor: 'transparent', textAlign: style.align, fragments: [{ id: field, text: field === 'title' ? textLayouts.title.lines.join('\n') : config[field], color: style.color, bold: style.weight >= 600, italic: style.italic }], html: config[`${field}Html`] }], { padding: '0', minHeight: '0', borderWidth: 0, fontWeight: style.weight, fontStyle: style.italic ? 'italic' : 'normal', lineHeight: `${Math.round(style.size * style.lineHeight / 100)}px` })
+      appendAnnotationText(svg, [{ id: `composition-${field}`, x: left, y, width: contentWidth, fontFamily: style.fontFamily, fontSize: style.size, backgroundColor: 'transparent', borderColor: 'transparent', textAlign: style.align, fragments: [{ id: field, text: config[field], color: style.color, bold: style.weight >= 600, italic: style.italic }], html: config[`${field}Html`] }], { padding: '0', minHeight: '0', borderWidth: 0, fontWeight: style.weight, fontStyle: style.italic ? 'italic' : 'normal', lineHeight: `${Math.round(style.size * style.lineHeight / 100)}px` })
     })
     const children = await Promise.all(grid.panels.map(async (panel, index) => {
       if (!panel) return null
@@ -482,7 +479,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
         {selectedText === field && onTextChange ? <CanvasTextOverlay id={`composition-${field}`} text={config[field]} starterText={chartTextPlaceholders[field]} html={config[`${field}Html`]} style={config[`${field}Text`]} left={left} top={y} width={contentWidth} customFonts={config.customFonts} canvasBackground={config.canvasBackground}
           onChange={(html, text) => onTextChange(updateChartTextContent(config, field, text, html))}
           onStyleChange={(style) => onTextChange(updateChartTextStyle(config, `${field}Text`, style))}/>
-          : <CanvasTextDisplay html={config[`${field}Html`] ?? annotationTextHtml(field === 'title' ? textLayouts.title.lines.join('\n') : config[field])} style={config[`${field}Text`]} left={left} top={y} width={contentWidth} onSelect={() => onTextSelect?.(field)}/>}
+          : <CanvasTextDisplay html={config[`${field}Html`] ?? annotationTextHtml(config[field])} style={config[`${field}Text`]} left={left} top={y} width={contentWidth} onSelect={() => onTextSelect?.(field)}/>}
       </div>)}
       <div className="multiples-grid" style={{ left: gridLeft, top: plotTop, width: gridWidth, height: plotHeight, gap, gridTemplateColumns: columnWidths.map((width) => `${width}px`).join(' '), gridTemplateRows: rowHeights.map((height) => `${height}px`).join(' ') }}>
         {grid.panels.map((panel, index) => {

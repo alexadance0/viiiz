@@ -57,7 +57,7 @@ const mergeRun = (runs: ResolvedRun[], run: ResolvedRun) => {
 
 function wrapRuns(runs: ResolvedRun[], width: number, measure: Measure, wrap: boolean, breakWords: boolean) {
   if (!wrap) return [runs]
-  const tokens = runs.flatMap((run) => run.text.split(/([^\S\u00a0\u202f]+)/).filter(Boolean).map((text) => ({ text, style: run.style })))
+  const tokens = runs.flatMap((run) => run.text.split(/(\s+)/).filter(Boolean).map((text) => ({ text, style: run.style })))
   const lines: ResolvedRun[][] = []
   let line: ResolvedRun[] = []
   const flush = () => {

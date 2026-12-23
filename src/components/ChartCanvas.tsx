@@ -46,7 +46,7 @@ import { AnnotationGuides } from './AnnotationGuides'
 import type { AlignmentBox, AlignmentGuide } from './annotationAlignment'
 import { AnnotationDisplay, CanvasTextDisplay } from './ChartCanvasDisplays'
 import { AnnotationOverlay, type AnnotationSelectionClick } from './AnnotationOverlay'
-import { measureTextWidth, wrapChartTitle, wrapMeasuredText } from '../core/textMetrics'
+import { measureTextWidth, wrapMeasuredText } from '../core/textMetrics'
 import { decorationGraphics, decorationPreviewPainter, type PlotBounds } from './chartDecorations'
 import { usesHorizontalAxes } from '../core/chartKinds'
 import type { ChartExportOptions, ExportTextBlock } from '../features/chart-export/chartExport'
@@ -873,7 +873,7 @@ export const ChartCanvas = forwardRef<ChartCanvasHandle, Props>(
       for (let attempt = 0; attempt < 8; attempt += 1) {
         const titleSize = Math.max(12, Math.round(richTextSize(config.titleHtml, config.titleText.size) * headerScale))
         const subtitleSize = Math.max(10, Math.round(richTextSize(config.subtitleHtml, config.subtitleText.size) * headerScale))
-        wrappedTitle = (config.titleHtml ? wrapMeasuredText : wrapChartTitle)(visibleTitle, titleSize, availableWidth, config.titleText.fontFamily, config.titleText.weight)
+        wrappedTitle = wrapMeasuredText(visibleTitle, titleSize, availableWidth, config.titleText.fontFamily, config.titleText.weight)
         wrappedSubtitle = wrapMeasuredText(visibleSubtitle, subtitleSize, availableWidth, config.subtitleText.fontFamily, config.subtitleText.weight)
         titleHeight = wrappedTitle.lines * Math.round(titleSize * config.titleText.lineHeight / 100)
         subtitleHeight = wrappedSubtitle.lines * Math.round(subtitleSize * config.subtitleText.lineHeight / 100)

@@ -1564,7 +1564,7 @@ var mergeRun = (runs, run) => {
 };
 function wrapRuns(runs, width, measure2, wrap, breakWords) {
   if (!wrap) return [runs];
-  const tokens = runs.flatMap((run) => run.text.split(/([^\S\u00a0\u202f]+)/).filter(Boolean).map((text4) => ({ text: text4, style: run.style })));
+  const tokens = runs.flatMap((run) => run.text.split(/(\s+)/).filter(Boolean).map((text4) => ({ text: text4, style: run.style })));
   const lines = [];
   let line = [];
   const flush = () => {
