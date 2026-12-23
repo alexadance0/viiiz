@@ -4,7 +4,7 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "functions": {
-    "api/mcp.js": { "includeFiles": "{dist/mcp-preview/**,public/fonts/**,node_modules/@sparticuz/chromium/bin/**}", "maxDuration": 60 }
+    "api/mcp.js": { "includeFiles": "{dist/mcp-preview/**,public/fonts/**,public/examples/*.png,node_modules/@sparticuz/chromium/bin/**}", "maxDuration": 60 }
   },
   "rewrites": [
     {

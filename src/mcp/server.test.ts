@@ -248,3 +248,11 @@ describe('Column bindings', () => {
     await expect(create('sankey', { x: 'Город', target: 'Город', y: ['План'] })).rejects.toThrow('sankeyTargetField')
   })
 })
+
+it('finds gallery compositions and reads an actual preview by catalog ID', async () => {
+  const results = await client.callTool({name:'search_examples',arguments:{group:'Композиции',kind:'scatter'}})
+  expect(JSON.stringify(results.content)).toContain('paired-scatter')
+  const preview = await client.callTool({name:'get_example',arguments:{id:'paired-scatter'}})
+  expect(preview.content).toMatchObject([{type:'text'},{type:'image',mimeType:'image/png'}])
+  expect((await client.callTool({name:'get_example',arguments:{id:'../test'}})).isError).toBe(true)
+})

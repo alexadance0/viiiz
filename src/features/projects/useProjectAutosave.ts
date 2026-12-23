@@ -3,6 +3,7 @@ import { parseProject, type EditorProject } from './project'
 import { clearActiveProject, loadSession, projectInfo, projectName, saveProject, saveProjectPreview, type SavedProject, type SavedProjectInfo } from './storage'
 
 export function useProjectAutosave(project: EditorProject | null, restore: (project: EditorProject) => void, reset: () => void, thumbnail: () => Promise<string | undefined>) {
+  const [example] = useState(() => typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('example'))
   const [snapshotKey] = useState(() => typeof window !== 'undefined' && window.location.hash.startsWith('#viiiz=') ? window.location.hash.slice(7) : null)
   const [ready, setReady] = useState(false)
   const [status, setStatus] = useState('')
@@ -42,6 +43,22 @@ export function useProjectAutosave(project: EditorProject | null, restore: (proj
   useEffect(() => {
     mounted.current = true
     let alive = true
+    if (example !== null && snapshotKey === null) {
+      const controller = new AbortController()
+      const loadExample = async () => {
+        if (!/^[a-z0-9-]{1,64}$/.test(example)) throw Error()
+        const response = await fetch('/examples/' + example + '.viiiz', { signal: controller.signal, redirect: 'error' })
+        if (!response.ok) throw Error()
+        const snapshot = parseProject(await response.text())
+        if (!alive) return
+        await openProject(snapshot)
+        if (alive) window.history.replaceState(window.history.state, '', window.location.pathname)
+      }
+      void loadExample().catch(() => {
+        if (alive) setError('Не удалось открыть пример. Вернитесь в галерею и попробуйте ещё раз.')
+      }).finally(() => { if (alive) setReady(true) })
+      return () => { alive = false; mounted.current = false; controller.abort(); requestSave() }
+    }
     if (snapshotKey !== null) {
       window.history.replaceState(window.history.state, '', window.location.pathname + window.location.search)
       const controller = new AbortController()

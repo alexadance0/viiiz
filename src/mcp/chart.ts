@@ -11,11 +11,13 @@ import { highlight, emphasis } from './guidance'
 import { autoDesign } from './design'
 import { createDefaultChartConfig } from '../entities/chart/model/defaultChartConfig'
 import { createKinds, validateSettings } from './settings'
+import { examples } from './library/catalog'
 import { serializeProject, validateProject } from '../features/projects/project'
 
 const measure = z.union([z.number().finite(), z.string().trim().min(1).max(100)]).nullable()
 
 export const chartInput = {
+  exampleId: z.string().min(1).max(64).nullable().optional().describe('Matching kind from search_examples. Applies palette and basic styling only. Supply your own emphasis, composition, roles and annotations. Null clears the reference.'),
   elements, callouts, composition, emphasis,
   period: z.strictObject({from:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),to:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),label:z.string().max(100).optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional()}).nullable().optional().describe('Shade an inclusive date range on a time line or vertical bar chart, e.g. 2020 through 2022. Specify actual observed dates or years. Never guess event bounds.'),
   title: z.string().trim().min(1).max(120).describe('Chart title and project name'),
@@ -57,6 +59,13 @@ export function normalizeInput(input: ChartInput) {
 }
 
 function buildChart(input: ChartInput) {
+  if (input.exampleId) {
+    const ref = examples.find(item => item.id === input.exampleId)?.input
+    if (!ref || ref.kind !== input.kind) throw Error('Choose an example with the same kind or clear exampleId')
+    const transferable = ['showZeroLine', 'showDirectLabels', 'showValues', 'heatmapScaleMode', 'heatmapLowColor', 'heatmapHighColor']
+    const style = Object.entries(ref.settings ?? {}).filter(([key]) => transferable.includes(key))
+    input = { ...input, colors: input.colors ?? ref.colors, settings: { ...Object.fromEntries(style), ...input.settings } }
+  }
   const { data, roles } = normalizeInput(input)
   const { table, types, units } = readTable(input.title, data, roles.x)
   const typed = { ...data, columns: data.columns.map(c => ({ name: c.name, type: types[c.name] })) }

@@ -1,0 +1,149 @@
+.example-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 26px;
+}
+.example-filters button {
+  background: white;
+  color: inherit;
+  border: 1px solid #d5d5da;
+  border-radius: 22px;
+  padding: 9px 15px;
+  font: inherit;
+  font-weight: 600;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.example-filters button:hover {
+  border-color: currentColor;
+}
+.example-filters button[aria-pressed='true'] {
+  background: var(--navy);
+  color: white;
+  border-color: var(--navy);
+}
+.example-filters sup {
+  margin-left: 4px;
+  font-size: 10px;
+}
+.example-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 22px;
+}
+.example-card {
+  min-width: 0;
+}
+.example-art {
+  display: grid;
+  place-items: center;
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1.48;
+  padding: 6px;
+  border: 1px solid #dedee3;
+  background: white;
+  cursor: zoom-in;
+  overflow: hidden;
+}
+.example-art img {
+  position: absolute;
+  width: 97%;
+  height: 97%;
+  object-fit: contain;
+}
+.example-art svg {
+  position: absolute;
+  bottom: 8px;
+  right: 8px;
+  box-sizing: content-box;
+  padding: 8px;
+  background: #fff;
+  color: var(--navy);
+  opacity: 0;
+}
+.example-art:is(:hover, :focus-visible) svg {
+  opacity: 1;
+}
+.example-art:hover {
+  border-color: var(--navy);
+}
+.example-card footer,
+.example-detail footer,
+.example-actions,
+.example-actions a {
+  display: flex;
+  align-items: center;
+}
+.example-card footer,
+.example-detail footer {
+  justify-content: space-between;
+  font-size: 14px;
+  gap: 8px;
+}
+.example-card footer {
+  padding-top: 6px;
+  color: #686870;
+}
+.example-actions {
+  gap: 8px;
+  flex-shrink: 0;
+}
+.example-actions a {
+  gap: 5px;
+  color: var(--navy);
+  font-weight: 600;
+  min-height: 40px;
+  text-decoration: none;
+}
+.example-actions a:hover {
+  text-decoration: underline;
+}
+.example-actions a[download] {
+  width: 40px;
+  justify-content: center;
+}
+.example-actions a[download]:hover {
+  background: #eeeef2;
+}
+.example-detail {
+  max-width: 1080px;
+}
+.example-detail img {
+  background: white;
+  width: 100%;
+  object-fit: contain;
+  max-height: calc(100dvh - 200px);
+}
+.example-detail footer {
+  background: white;
+  width: 100%;
+  padding: 10px 18px;
+  flex-wrap: wrap;
+}
+.example-detail p {
+  margin: 0;
+  max-width: 64ch;
+  line-height: 1.4;
+}
+.example-archive {
+  margin: 72px 0 24px;
+  font-size: 24px;
+}
+@media (max-width: 760px) {
+  .example-grid {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .example-filters button {
+    padding: 7px 11px;
+  }
+  .example-card footer {
+    font-size: 13px;
+  }
+  .example-detail img {
+    max-height: 55dvh;
+  }
+}
