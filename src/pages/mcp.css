@@ -1,4 +1,6 @@
-.mcp-intro { width: 48%; padding-block: 0 16px; }
+.mcp-intro { display: grid; grid-template-columns: 44% 54%; column-gap: 2%; align-content: start; }
+.mcp-ribbon { width: 100%; aspect-ratio: 1.5; align-self: center; margin-block: -44px -12px; }
+
 .mcp-intro p { margin-top: 14px; font-size: 17px; }
 .mcp-section {
   scroll-margin-top: calc(var(--site-header-height) + 12px);
@@ -99,7 +101,8 @@
   .mcp-slides { grid-template-columns: 52%; }
 }
 @media (max-width: 760px) {
-  .mcp-intro { width: 100%; }
+  .mcp-intro { display: flex; flex-direction: column; }
+  .mcp-ribbon { order: 1; margin: 20px auto 0; max-width: 470px; }
   .mcp-section { display: block; }
   .mcp-clients { flex-flow: row wrap; gap: 4px 16px; margin-bottom: 24px; }
   .mcp-clients button { font-size: 14px; }

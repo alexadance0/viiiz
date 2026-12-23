@@ -42,3 +42,27 @@ test('MCP guide switches clients and copies connection details', async ({ page, 
     expect(await page.evaluate(() => document.documentElement.scrollWidth), String(width)).toBe(width)
   }
 })
+
+test('MCP ribbon animates only when motion is enabled and fits mobile screens', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/mcp')
+  const ribbon = page.locator('.mcp-ribbon')
+  const snapshot = () => ribbon.evaluate((canvas: HTMLCanvasElement) => canvas.toDataURL())
+  const painted = () => ribbon.evaluate((canvas: HTMLCanvasElement) => {
+    const { width, height } = canvas
+    const pixels = canvas.getContext('2d')!.getImageData(0, 0, width, height).data
+    let count = 0
+    for (let i = 3; i < pixels.length; i += 4) if (pixels[i]) count++
+    return count > width * height * 0.1
+  })
+  await expect.poll(painted).toBe(true)
+  const still = await snapshot()
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await expect.poll(async () => (await snapshot()) !== still).toBe(true)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect.poll(async () => (await snapshot()) === still).toBe(true)
+  await page.setViewportSize({ width: 375, height: 812 })
+  await expect.poll(painted).toBe(true)
+  await expect(ribbon).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+})

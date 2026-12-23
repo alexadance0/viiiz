@@ -1,3 +1,4 @@
+import { MobiusRibbon } from '../components/MobiusRibbon'
 import { useEffect, useRef, useState } from 'react'
 import { Check, ChevronLeft, ChevronRight, Copy } from 'lucide-react'
 import { SiteHeader } from '../components/SiteHeader'
@@ -147,9 +148,12 @@ export default function McpPage() {
     <SiteHeader />
     <main className="site-list-main">
       <header className="site-list-heading mcp-intro">
-        <h1>Виииз MCP</h1>
-        <p>Подключите Виииз к ИИ-ассистенту, чтобы строить и редактировать графики прямо в чате.</p>
-        <p>Отправьте таблицу, выберите один из предложенных вариантов и уточните детали сообщением. Готовый проект можно открыть в редакторе Виииз.</p>
+        <div>
+          <h1>Виииз MCP</h1>
+          <p>Подключите Виииз к ИИ-ассистенту, чтобы строить и редактировать графики прямо в чате.</p>
+          <p>Отправьте таблицу, выберите один из предложенных вариантов и уточните детали сообщением. Готовый проект можно открыть в редакторе Виииз.</p>
+        </div>
+        <MobiusRibbon />
       </header>
       <section id="connect" className="mcp-section">
         <h2>Как подключить</h2>
