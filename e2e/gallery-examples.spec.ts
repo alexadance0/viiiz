@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test'
 
-test('gallery filters and opens an editable composition that survives reload', async ({ page }) => {
+test('gallery shows only editor links and opens an editable composition that survives reload', async ({ page }) => {
   await page.goto('/gallery')
   await expect(page.locator('.example-card')).toHaveCount(25)
-  await expect(page.locator('.example-card a[download]')).toHaveCount(25)
+  await expect(page.locator('.example-filters, .example-card a[download]')).toHaveCount(0)
+  await expect(page.locator('.example-card footer')).toHaveText(Array(25).fill('Открыть в редакторе'))
   await page
     .locator('.example-art img')
     .first()
@@ -11,10 +12,10 @@ test('gallery filters and opens an editable composition that survives reload', a
   await page.screenshot({ path: 'test-results/examples.png' })
   await page.setViewportSize({ width: 390, height: 844 })
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBe(390)
-  await page.getByRole('button', { name: 'Композиции', exact: true }).click()
-  await expect(page.locator('.example-card')).toHaveCount(4)
-  await page.locator('.example-art').first().click()
+  await page.locator('.example-card').filter({ has: page.locator('a[href="/editor?example=markets"]') }).locator('.example-art').click()
   const modal = page.getByRole('dialog')
+  await expect(modal).toHaveText('Открыть в редакторе')
+  await expect(modal.locator('a[download]')).toHaveCount(0)
   await expect(modal.getByRole('link', { name: /Открыть в редакторе/ })).toBeInViewport()
   await page.setViewportSize({ width: 1280, height: 850 })
   await modal.getByRole('link', { name: /Открыть в редакторе/ }).click()
