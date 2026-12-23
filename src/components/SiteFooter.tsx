@@ -14,6 +14,7 @@ export function SiteFooter() {
         <nav className="footer-nav" aria-label="Навигация в подвале">
           <Link to="/gallery">Галерея</Link>
           <Link to="/blog">Блог</Link>
+          <Link to="/mcp">MCP</Link>
         </nav>
         <a className="footer-top" href="#top" aria-label="Наверх">Наверх ↑</a>
       </div>

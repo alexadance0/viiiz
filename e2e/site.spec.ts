@@ -122,7 +122,7 @@ test('gallery page exposes examples and animated navigation states', async ({ pa
     expect(await page.evaluate(() => scrollY)).toBe(scrollBefore)
   }
   const navigation = page.getByRole('navigation', { name: 'Основная навигация' })
-  await expect(navigation.getByRole('link')).toHaveCount(3)
+  await expect(navigation.getByRole('link')).toHaveCount(4)
   const galleryLink = navigation.getByRole('link', { name: 'Галерея' })
   const blogLink = navigation.getByRole('link', { name: 'Блог' })
   await expect(galleryLink).toHaveClass(/active/)

@@ -8,6 +8,7 @@ const HomePage = lazy(() => import('./pages/HomePage').then(({ HomePage }) => ({
 const GalleryPage = lazy(() => import('./pages/GalleryPage').then(({ GalleryPage }) => ({ default: GalleryPage })))
 const ProjectsPage = lazy(() => import('./pages/ProjectsPage').then(({ ProjectsPage }) => ({ default: ProjectsPage })))
 const SupportPage = lazy(() => import('./pages/SupportPage').then(({ SupportPage }) => ({ default: SupportPage })))
+const McpPage = lazy(() => import('./pages/McpPage'))
 const BlogPage = lazy(() => import('./pages/BlogPage').then(({ BlogPage }) => ({ default: BlogPage })))
 const BlogArticlePage = lazy(() => import('./pages/BlogArticlePage').then(({ BlogArticlePage }) => ({ default: BlogArticlePage })))
 const enteredThroughHome = window.location.pathname === '/'
@@ -43,6 +44,7 @@ export default function Site() {
         <Route path="/gallery" element={<Suspense fallback={<RouteFallback/>}><GalleryPage /></Suspense>} />
         <Route path="/projects" element={<Suspense fallback={<RouteFallback/>}><ProjectsPage /></Suspense>} />
         <Route path="/support" element={<Suspense fallback={<RouteFallback/>}><SupportPage /></Suspense>} />
+        <Route path="/mcp" element={<Suspense fallback={<RouteFallback/>}><McpPage /></Suspense>} />
         <Route path="/blog" element={<Suspense fallback={<RouteFallback/>}><BlogPage /></Suspense>} />
         <Route path="/blog/:slug" element={<Suspense fallback={<RouteFallback/>}><BlogArticlePage /></Suspense>} />
         <Route path="/editor" element={<Suspense fallback={<RouteFallback/>}><EditorApp /></Suspense>} />

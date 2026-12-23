@@ -14,6 +14,7 @@ export function SiteHeader() {
         <NavLink className="projects-nav-link" to="/projects">Мои проекты</NavLink>
         <NavLink className="gallery-nav-link" to="/gallery">Галерея</NavLink>
         <NavLink className="blog-nav-link" to="/blog">Блог</NavLink>
+        <NavLink className="mcp-nav-link" to="/mcp">MCP</NavLink>
       </nav>
       <NavLink className="site-button small header-support" to="/support" aria-label="Поддержать проект">
         <Heart size={17} fill="currentColor" aria-hidden="true"/>
