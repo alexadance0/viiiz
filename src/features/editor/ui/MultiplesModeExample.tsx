@@ -1,3 +1,4 @@
+import { gridDefaults } from '../../../core/chartKinds'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowLeft, ArrowRight } from 'lucide-react'
 import type { ChartCanvasHandle } from '../../../components/ChartCanvas'
@@ -171,7 +172,7 @@ function ExampleResult({ example, panelIndex, flight }: { example: typeof exampl
     grid.panels = grid.panels.map((panel) => panel && { ...panel, config: {
       ...panel.config, showLegend: false, showValues: request.kind === 'bar', showXTicks: false,
       valueText: { ...panel.config.valueText, color: '#293968' },
-      showHorizontalGrid: request.kind !== 'butterfly', showVerticalGrid: false, xAxisLabelRotate: 0,
+      ...gridDefaults({ kind: request.kind }), xAxisLabelRotate: 0,
       headerPlotGap: 9, titleText: { ...panel.config.titleText, size: 20 },
       xAxisLabelText: { ...(panel.config.xAxisLabelText ?? panel.config.axisLabelText), size: 14 },
       yAxisLabelText: { ...(panel.config.yAxisLabelText ?? panel.config.axisLabelText), size: 14 },

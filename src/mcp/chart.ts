@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isDistributionChart, isScatterChart } from '../core/chartKinds'
+import { axisDefaults, gridDefaults, isBarChart, isPointComparisonChart, isDistributionChart, isScatterChart } from '../core/chartKinds'
 import { getChartPlugin } from '../core/chartRegistry'
 import { slopePositionKey } from '../core/chartScale'
 import type { ChartConfig } from '../core/types'
@@ -96,9 +96,14 @@ function buildChart(input: ChartInput) {
     ...(roles.label && isDistributionChart(input.kind) && { distributionShowLabels: true }),
     ...binding,
   }
+  const orientation = { ...base, ...settings, kind: input.kind }
+  const axes = axisDefaults(orientation, types[xField])
+  const oriented = isBarChart(input.kind) || isPointComparisonChart(input.kind) || isDistributionChart(input.kind)
   const design = autoDesign(table, base, measures, multiple, settings)
   const config: ChartConfig = {
-    ...base, ...design,
+    ...base,
+    ...(oriented ? { ...axes, ...gridDefaults(orientation) } : { showXTicks: axes.showXTicks }),
+    ...design,
     ...(input.xStep ? { xAxisStep: input.xStep, xAxisLabelRotate: 0 } : {}),
     ...(suffix !== undefined ? { numberSuffix: suffix } : {}),
     ...(colors ? { palette: colors, color: colors[0], paletteName: 'custom' } : {}),

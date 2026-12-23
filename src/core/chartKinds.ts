@@ -1,5 +1,5 @@
 import { isMapChart } from '../features/chart-types/map/catalog'
-import type { ChartConfig, ChartKind } from './types'
+import type { ChartConfig, ChartKind, ColumnType } from './types'
 
 export const heatmapGridDefaults = { showHorizontalGrid: false, showVerticalGrid: false } as const
 export const heatmapAxisLineDefaults = { showXAxisLine: false, showYAxisLine: false, showXTicks: false, showYTicks: false } as const
@@ -56,3 +56,31 @@ export const chartUsesAggregation = (kind: ChartKind) => !isMapChart(kind) && !i
 export const isPieChart = (kind: ChartKind): kind is 'pie' | 'donut' => kind === 'pie' || kind === 'donut'
 
 export const isCompositionChart = (kind: ChartKind) => isPieChart(kind) || kind === 'waffle'
+
+// Bar and line charts bind X to the category even when rotated.
+// Distribution charts bind X and Y to the physical screen axes.
+type AxisConfig = Pick<ChartConfig, 'kind' | 'barOrientation' | 'dumbbellOrientation' | 'distributionOrientation'>
+export function gridDefaults(config: AxisConfig) {
+  const { kind } = config
+  if (kind === 'heatmap' || kind === 'stream-graph') return heatmapGridDefaults
+  if (isScatterChart(kind)) return { showHorizontalGrid: true, showVerticalGrid: true }
+  // Histograms and density curves encode frequency perpendicular to the sample axis.
+  const horizontal = kind === 'histogram' || kind === 'kde-plot' ? !usesHorizontalAxes(config) : usesHorizontalAxes(config)
+  if (isMarimekkoChart(kind) && !horizontal) return heatmapGridDefaults
+  return { showHorizontalGrid: !horizontal, showVerticalGrid: horizontal }
+}
+
+export function axisDefaults(config: AxisConfig, xType?: ColumnType) {
+  const { kind } = config
+  if (kind === 'heatmap') return heatmapAxisLineDefaults
+  if (isDistributionChart(kind)) {
+    const horizontal = usesHorizontalAxes(config)
+    return { showXAxisLine: horizontal, showYAxisLine: !horizontal, showXTicks: horizontal, showYTicks: !horizontal }
+  }
+  const continuous = xType === 'date' || xType === 'number'
+  return {
+    showXAxisLine: true, showYAxisLine: isScatterChart(kind),
+    showXTicks: isScatterChart(kind) || (continuous && !isMarimekkoChart(kind)),
+    showYTicks: false,
+  }
+}

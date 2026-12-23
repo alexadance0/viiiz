@@ -1,5 +1,5 @@
 import { chartDataValueKey, chartTableForConfig } from '../../../core/chartData'
-import { isNormalizedStackedChart } from '../../../core/chartKinds'
+import { axisDefaults, gridDefaults, isNormalizedStackedChart } from '../../../core/chartKinds'
 import { calendarDay } from '../../chart-types/heatmap/calendar'
 import { getChartPlugin } from '../../../core/chartRegistry'
 import type { ChartConfig, ChartKind, DataTable, DataValue } from '../../../core/types'
@@ -108,7 +108,7 @@ export function createGridFromData(table: DataTable, base: ChartConfig, request:
     const [yField] = panel.measures
     const fields = { xField: histogram ? yField : xField, yField, yFields: panel.measures, seriesField: '' }
     const config: ChartConfig = {
-      ...createPanelConfig({ ...base, multiples: undefined }, panel.title), ...plugin.defaultConfig, ...modeDefaults,
+      ...createPanelConfig({ ...base, multiples: undefined }, panel.title), ...plugin.defaultConfig, ...axisDefaults({ kind }), ...gridDefaults({ kind }), ...modeDefaults,
       ...fields, kind, preferredDataSelection: { ...fields }, facetFilters: panel.filters,
       elementStyles: {}, seriesOrder: [], categoryOrder: undefined, categoryLabelOverrides: undefined, barCategorySort: 'none',
       directLabelPositions: undefined, canvasTextOverrides: undefined, minimumPlotInsets: undefined,

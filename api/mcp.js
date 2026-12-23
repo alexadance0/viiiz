@@ -309,6 +309,29 @@ var isNormalizedStackedChart = (kind) => kind === "marimekko" || kind === "norma
 var chartUsesAggregation = (kind) => !isMapChart(kind) && !isScatterChart(kind) && !isDistributionChart(kind);
 var isPieChart = (kind) => kind === "pie" || kind === "donut";
 var isCompositionChart = (kind) => isPieChart(kind) || kind === "waffle";
+function gridDefaults(config) {
+  const { kind } = config;
+  if (kind === "heatmap" || kind === "stream-graph") return heatmapGridDefaults;
+  if (isScatterChart(kind)) return { showHorizontalGrid: true, showVerticalGrid: true };
+  const horizontal2 = kind === "histogram" || kind === "kde-plot" ? !usesHorizontalAxes(config) : usesHorizontalAxes(config);
+  if (isMarimekkoChart(kind) && !horizontal2) return heatmapGridDefaults;
+  return { showHorizontalGrid: !horizontal2, showVerticalGrid: horizontal2 };
+}
+function axisDefaults(config, xType) {
+  const { kind } = config;
+  if (kind === "heatmap") return heatmapAxisLineDefaults;
+  if (isDistributionChart(kind)) {
+    const horizontal2 = usesHorizontalAxes(config);
+    return { showXAxisLine: horizontal2, showYAxisLine: !horizontal2, showXTicks: horizontal2, showYTicks: !horizontal2 };
+  }
+  const continuous = xType === "date" || xType === "number";
+  return {
+    showXAxisLine: true,
+    showYAxisLine: isScatterChart(kind),
+    showXTicks: isScatterChart(kind) || continuous && !isMarimekkoChart(kind),
+    showYTicks: false
+  };
+}
 
 // src/core/timeFrequency.ts
 var LABELS = {
@@ -11351,7 +11374,7 @@ function createDefaultChartConfig() {
     axisLineColor: "#55515e",
     axisLineWidth: 1,
     axisLineType: "solid",
-    showXTicks: true,
+    showXTicks: false,
     showYTicks: false,
     tickLength: spacing.tickLength,
     yAxisScaleType: "linear",
@@ -22053,9 +22076,13 @@ function buildChart(input) {
     ...roles.label && isDistributionChart(input.kind) && { distributionShowLabels: true },
     ...binding
   };
+  const orientation2 = { ...base, ...settings, kind: input.kind };
+  const axes = axisDefaults(orientation2, types[xField]);
+  const oriented = isBarChart(input.kind) || isPointComparisonChart(input.kind) || isDistributionChart(input.kind);
   const design = autoDesign(table2, base, measures, multiple, settings);
   const config = {
     ...base,
+    ...oriented ? { ...axes, ...gridDefaults(orientation2) } : { showXTicks: axes.showXTicks },
     ...design,
     ...input.xStep ? { xAxisStep: input.xStep, xAxisLabelRotate: 0 } : {},
     ...suffix !== void 0 ? { numberSuffix: suffix } : {},

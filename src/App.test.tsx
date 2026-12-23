@@ -61,7 +61,7 @@ describe('editor startup', () => {
   })
 
   it.each(['horizontal-bar', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'horizontal-lollipop', 'butterfly', 'dumbbell'] as const)('%s starts with a vertical value grid', (kind) => {
-    expect(chartModeDefaults(kind)).toMatchObject({ showHorizontalGrid: false, showVerticalGrid: true })
+    expect(chartModeDefaults(kind)).toMatchObject({ showXTicks: false, showHorizontalGrid: false, showVerticalGrid: true })
   })
 
   it('keeps chart-specific preview settings isolated by chart type', () => {
@@ -77,7 +77,7 @@ describe('editor startup', () => {
     const heatmapDefaults = { showYAxisTitle: false, showHorizontalGrid: false, showVerticalGrid: false, showXAxisLine: false, showYAxisLine: false, showXTicks: false, showYTicks: false }
     expect(chartModeDefaults('heatmap')).toMatchObject(heatmapDefaults)
     expect(chartRegistry.find(({ id }) => id === 'heatmap')?.defaultConfig).toMatchObject(heatmapDefaults)
-    expect(chartModeDefaults('jitter-plot')).toMatchObject({ showXAxisLine: true, showYAxisLine: false, showXTicks: true, showYTicks: false, showHorizontalGrid: true, showVerticalGrid: false })
+    expect(chartModeDefaults('jitter-plot')).toMatchObject({ showXAxisLine: true, showYAxisLine: false, showXTicks: true, showYTicks: false, showHorizontalGrid: false, showVerticalGrid: true })
 
     const customized = createDefaultChartConfig()
     customized.showValues = true
@@ -174,4 +174,13 @@ describe('editor startup', () => {
     expect(designChangeKey(nextColor, label)).toBe('elementStyles:block:showLabel')
     expect(designChangeKey(initial, { ...initial, barCategorySort: 'value-desc' })).toBe('barCategorySort')
   })
+})
+
+it('distinguishes category labels from continuous axes when selecting a chart', () => {
+  for (const kind of ['bar', 'line', 'stacked-bar', 'horizontal-bar'] as const) {
+    expect(chartModeDefaults(kind, 'text').showXTicks).toBe(false)
+    expect(chartModeDefaults(kind, 'date').showXTicks).toBe(true)
+  }
+  expect(chartModeDefaults('scatter', 'number').showXTicks).toBe(true)
+  expect(chartModeDefaults('histogram')).toMatchObject({ showHorizontalGrid: true, showVerticalGrid: false })
 })

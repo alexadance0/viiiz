@@ -18,7 +18,7 @@ import { detachDecorationText } from './components/decorationGeometry'
 import { samePlotConfig } from './core/chartPlotConfig'
 import { AnnotationSettings, type AnnotationTool, type AnnotationPlacement } from './components/AnnotationSettings'
 import { WaffleSettings } from './components/WaffleSettings'
-import { heatmapAxisLineDefaults, heatmapGridDefaults, isScatterChart, isPairedComparisonChart, isCompositionChart, isHorizontalChart, isMarimekkoChart, isPieChart, supportsDateLineInset, usesHorizontalAxes } from './core/chartKinds'
+import { heatmapAxisLineDefaults, heatmapGridDefaults, isScatterChart, isPairedComparisonChart, isCompositionChart, axisDefaults, gridDefaults, isMarimekkoChart, isPieChart, supportsDateLineInset, usesHorizontalAxes } from './core/chartKinds'
 import { PieSettings } from './components/PieSettings'
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction, type Ref } from 'react'
 import './App.css'
@@ -112,18 +112,11 @@ type CopiedStyle = { kind: 'series'; style: ChartConfig['seriesStyles'][string] 
 type ChartModeState = Pick<ChartConfig, 'showXAxisTitle' | 'showYAxisTitle' | 'showXAxisLine' | 'showYAxisLine' | 'showXTicks' | 'showYTicks' | 'showHorizontalGrid' | 'showVerticalGrid' | 'showValues' | 'showLegend' | 'showDirectLabels'>
 const chartModeKeys = ['showXAxisTitle', 'showYAxisTitle', 'showXAxisLine', 'showYAxisLine', 'showXTicks', 'showYTicks', 'showHorizontalGrid', 'showVerticalGrid', 'showValues', 'showLegend', 'showDirectLabels'] as const
 export const chartModeState = (config: ChartConfig) => Object.fromEntries(chartModeKeys.map((key) => [key, config[key]])) as ChartModeState
-const axisGridDefaults = (kind: ChartKind): Partial<ChartModeState> => isScatterChart(kind)
-  ? { showXAxisLine: true, showYAxisLine: true, showHorizontalGrid: true, showVerticalGrid: true }
-  : isHorizontalChart(kind)
-  ? { showXAxisLine: true, showYAxisLine: false, showHorizontalGrid: false, showVerticalGrid: true }
-  : isDistributionKind(kind)
-  ? { showXAxisLine: true, showYAxisLine: false, showXTicks: true, showYTicks: false, showHorizontalGrid: true, showVerticalGrid: false }
-  : { showXAxisLine: true, showYAxisLine: false, showHorizontalGrid: true, showVerticalGrid: false }
 const defaultChartMode = chartModeState(createDefaultChartConfig())
 const createInitialChartConfig = (): ChartConfig => ({ ...createDefaultChartConfig(), kind: 'line' })
-export const chartModeDefaults = (kind: ChartKind): ChartModeState => ({
+export const chartModeDefaults = (kind: ChartKind, xType?: ColumnType): ChartModeState => ({
   ...defaultChartMode,
-  ...axisGridDefaults(kind),
+  ...axisDefaults({ kind }, xType), ...gridDefaults({ kind }),
   ...(kind === 'dual-axis' ? { showLegend: true, showDirectLabels: false, showYAxisTitle: true } : {}),
   ...(kind === 'histogram' || kind === 'kde-plot' ? { showLegend: true } : {}),
   ...(kind === 'slope' ? { showValues: true, showLegend: false, showDirectLabels: false, showYAxisTitle: false, showYAxisLabels: true, showYAxisLine: false, showYTicks: false } : {}),
@@ -818,8 +811,9 @@ function App() {
       : initialKind && isDistributionKind(initialKind) ? numericColumns : [numeric]
     const config = initialConfig ?? {
       ...createInitialChartConfig(),
+      ...chartModeDefaults(initialKind ?? 'line', nextTypes[xField]),
       ...(initialKind ? {
-        kind: initialKind, ...chartModeDefaults(initialKind), ...(isDistributionKind(initialKind) ? distributionVisualDefaults(initialKind) : {}),
+        kind: initialKind, ...(isDistributionKind(initialKind) ? distributionVisualDefaults(initialKind) : {}),
         ...(initialKind && isMapChart(initialKind) ? { heatmapScaleMode: 'sequential' as const, heatmapLowColor: '#edf2f7', heatmapHighColor: '#1923e3', aggregation: 'sum' as const, mapShowNames: isTileMapChart(initialKind), title: mapChartPresets.find((preset) => preset.kind === initialKind)?.label ?? 'Карта', subtitle: 'Сравнение территорий · условные данные', note: '', source: initialKind === 'tilemap-world' ? 'Раскладка: Jon Schwabish / Mustafa Saifee · CC BY-SA 4.0' : initialKind.startsWith('tilemap-') ? '' : 'Геометрия: Natural Earth' } : {}),
         ...(initialKind === 'marimekko' ? { aggregation: 'sum' as const, yAxisScaleType: 'linear' as const, xAxisLabelRotate: 0 as const, xAxisLabelOverflow: 'wrap' as const, title: 'Размер рынков и доли брендов', subtitle: 'Ширина — объём рынка · высота — доля бренда', note: '', source: 'Условные данные' } : {}),
         ...(initialKind === 'bump' ? { bumpMode: 'value' as const, title: 'Как менялись позиции брендов', subtitle: 'Рейтинг по продажам · условные данные', note: '', source: '' } : {}),
@@ -1026,11 +1020,11 @@ function App() {
       const triple = [...preservedMeasures, ...measures].filter((field, index, fields) => fields.indexOf(field) === index).slice(0, 3)
       const bubbleSizeField = inferBubbleSizeField(mappingTable, targetXField, preservedMeasures, value.scatterSizeField)
       const roleDefaults = isMapChart(kind)
-        ? { ...chartModeDefaults(kind), mapShowNames: isTileMapChart(kind), xField: targetXField, yFields: [preservedMeasures[0]], yField: preservedMeasures[0], seriesField: '', aggregation: 'sum' as const, heatmapScaleMode: isMapChart(value.kind) || value.kind === 'heatmap' ? value.heatmapScaleMode ?? 'sequential' as const : 'sequential' as const, heatmapLowColor: isMapChart(value.kind) || value.kind === 'heatmap' ? value.heatmapLowColor ?? '#edf2f7' : '#edf2f7', heatmapHighColor: isMapChart(value.kind) || value.kind === 'heatmap' ? value.heatmapHighColor ?? '#1923e3' : '#1923e3' }
+        ? { ...chartModeDefaults(kind, types[targetXField]), mapShowNames: isTileMapChart(kind), xField: targetXField, yFields: [preservedMeasures[0]], yField: preservedMeasures[0], seriesField: '', aggregation: 'sum' as const, heatmapScaleMode: isMapChart(value.kind) || value.kind === 'heatmap' ? value.heatmapScaleMode ?? 'sequential' as const : 'sequential' as const, heatmapLowColor: isMapChart(value.kind) || value.kind === 'heatmap' ? value.heatmapLowColor ?? '#edf2f7' : '#edf2f7', heatmapHighColor: isMapChart(value.kind) || value.kind === 'heatmap' ? value.heatmapHighColor ?? '#1923e3' : '#1923e3' }
         : isMarimekkoChart(kind)
-        ? { ...chartModeDefaults(kind), marimekkoWidthField: previous.marimekkoWidthField && measures.includes(previous.marimekkoWidthField) ? previous.marimekkoWidthField : undefined, xField: targetXField, yFields: preferred.seriesField ? preservedMeasures.slice(0, 1) : preservedMeasures.length >= 2 ? preservedMeasures : pair, yField: preservedMeasures[0], seriesField: preferred.seriesField && mappingTable.columns.includes(preferred.seriesField) ? preferred.seriesField : '', aggregation: 'sum' as const, yAxisScaleType: 'linear' as const, xAxisLabelRotate: 0 as const, xAxisLabelOverflow: 'wrap' as const }
+        ? { ...chartModeDefaults(kind, types[targetXField]), marimekkoWidthField: previous.marimekkoWidthField && measures.includes(previous.marimekkoWidthField) ? previous.marimekkoWidthField : undefined, xField: targetXField, yFields: preferred.seriesField ? preservedMeasures.slice(0, 1) : preservedMeasures.length >= 2 ? preservedMeasures : pair, yField: preservedMeasures[0], seriesField: preferred.seriesField && mappingTable.columns.includes(preferred.seriesField) ? preferred.seriesField : '', aggregation: 'sum' as const, yAxisScaleType: 'linear' as const, xAxisLabelRotate: 0 as const, xAxisLabelOverflow: 'wrap' as const }
         : kind === 'bump'
-        ? { ...chartModeDefaults(kind), yFields: preferred.seriesField ? preservedMeasures.slice(0, 1) : preservedMeasures.length >= 2 ? preservedMeasures : pair, yField: preservedMeasures[0], seriesField: preferred.seriesField && mappingTable.columns.includes(preferred.seriesField) ? preferred.seriesField : '' }
+        ? { ...chartModeDefaults(kind, types[targetXField]), yFields: preferred.seriesField ? preservedMeasures.slice(0, 1) : preservedMeasures.length >= 2 ? preservedMeasures : pair, yField: preservedMeasures[0], seriesField: preferred.seriesField && mappingTable.columns.includes(preferred.seriesField) ? preferred.seriesField : '' }
         : kind === 'calendar-heatmap'
         ? { xField: targetXField, yFields: preservedMeasures.slice(0, 1), yField: preservedMeasures[0], seriesField: '', showXAxisLabels: true, showYAxisLabels: true, calendarHeatmapLayout: resolveCalendarLayout(mappingTable, targetXField, preservedMeasures[0]) }
         : kind === 'seasonal-line'
@@ -1050,7 +1044,7 @@ function App() {
         : isCompositionChart(kind)
         ? { yFields: [preservedMeasures[0]], yField: preservedMeasures[0], seriesField: '', aggregation: 'sum' as const, showValues: true, showLegend: kind === 'waffle', showDirectLabels: false }
         : kind === 'sankey'
-        ? { ...chartModeDefaults(kind), yFields: [preservedMeasures[0]], yField: preservedMeasures[0], seriesField: '', aggregation: 'sum' as const, sankeyTargetField: value.sankeyTargetField && mappingTable.columns.includes(value.sankeyTargetField) && value.sankeyTargetField !== targetXField && value.sankeyTargetField !== preservedMeasures[0] ? value.sankeyTargetField : mappingTable.columns.find((column) => column !== targetXField && column !== preservedMeasures[0]) }
+        ? { ...chartModeDefaults(kind, types[targetXField]), yFields: [preservedMeasures[0]], yField: preservedMeasures[0], seriesField: '', aggregation: 'sum' as const, sankeyTargetField: value.sankeyTargetField && mappingTable.columns.includes(value.sankeyTargetField) && value.sankeyTargetField !== targetXField && value.sankeyTargetField !== preservedMeasures[0] ? value.sankeyTargetField : mappingTable.columns.find((column) => column !== targetXField && column !== preservedMeasures[0]) }
         : kind === 'treemap'
         ? { yFields: [preservedMeasures[0]], yField: preservedMeasures[0], aggregation: 'sum' as const, showValues: true, showLegend: false, showDirectLabels: false, treemapSubcategoryField: value.treemapSubcategoryField && mappingTable.columns.includes(value.treemapSubcategoryField) && value.treemapSubcategoryField !== value.xField ? value.treemapSubcategoryField : undefined }
         : distributionKind
@@ -1071,7 +1065,7 @@ function App() {
         ...value,
         ...plugin.defaultConfig,
         kind,
-        ...chartModeDefaults(kind),
+        ...chartModeDefaults(kind, types[targetXField]),
         xField: targetXField,
         ...roleDefaults,
         preferredDataSelection: { ...preferred, adaptedFor: kind },

@@ -223,7 +223,7 @@
 | axisLineColor | Цвет осей | settings | string maxLength 1000000 | "#55515e" |
 | axisLineWidth | Толщина осей | settings | number minimum 0.5 maximum 8 | 1 |
 | axisLineType | Штрих осей | settings | solid, dashed, dotted | "solid" |
-| showXTicks | Деления X | settings | boolean | true |
+| showXTicks | Деления X | settings | boolean | false |
 | showYTicks | Деления Y | settings | boolean | false |
 | tickLength | Длина делений | settings | number minimum 1 maximum 20 | 6 |
 | categoryAxisInverse | Обратный порядок оси категорий | settings | boolean | — |

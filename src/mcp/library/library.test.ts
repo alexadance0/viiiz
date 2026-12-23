@@ -41,3 +41,11 @@ it('only transfers compatible style and respects overrides', () => {
   expect(file).toContain('"showDirectLabels":false')
   expect(() => createChartFile({ ...input, kind: 'bar' })).toThrow(/same kind/)
 })
+
+it.each(['survey', 'rank-focus', 'mirror', 'paired', 'aligned'])('uses a vertical grid for %s and allows overrides', id => {
+  const input = examples.find(item => item.id === id)!.input
+  const config = parseProject(createChartFile(input)).config
+  expect(config).toMatchObject({ showXTicks: false, showHorizontalGrid: false, showVerticalGrid: true })
+  const manual = { showXTicks: true, showHorizontalGrid: true, showVerticalGrid: false }
+  expect(parseProject(createChartFile({ ...input, settings: manual })).config).toMatchObject(manual)
+})
