@@ -55,8 +55,8 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
       try {
         const rendered = await renderChart(base, { arrange: Boolean(arrange), period: input.period, image: Boolean(storeId) })
         file = Buffer.from(rendered.file)
-        // Leave headroom for the binary attachment, widget metadata and JSON envelope.
-        if (rendered.image && rendered.image.length + file.length * 8 / 3 < 4200000) image = rendered.image
+        // Leave headroom for widget metadata and JSON envelope.
+        if (rendered.image && rendered.image.length + 4 * Math.ceil(file.length / 3) < 4200000) image = rendered.image
       } catch (error) {
         if (arrange) throw error
         console.warn('MCP preview unavailable', error instanceof Error ? error.name : 'unknown')
@@ -91,7 +91,6 @@ function chartCard(file: Buffer, draft: Draft, projectId: string | undefined, ac
   return { structuredContent: { filename, bytes: file.length, ...state },
     _meta: { viiiz: { openKey, filename, sha256, blob, title: input.title, revision: projectId ? revision : undefined } }, content: [
       { type: 'text' as const, text: action + ' project. Widget display is not confirmed. Summarize briefly without technical details, extra charts or links. Never repeat an accepted edit.' + check + hint },
-      { type: 'resource' as const, resource: { uri: 'file:///' + filename, mimeType: 'application/octet-stream', blob } },
       ...(image ? [{ type: 'image' as const, mimeType: 'image/png', data: image }] : []),
     ] }
 }
@@ -103,7 +102,7 @@ export async function showChart(storeId: string, projectId: string) {
     if (stored?.statusCode !== 200) return failure(expired)
     const draft: Draft = await new Response(stored.stream).json()
     if (draft.expires <= Date.now()) return failure(expired)
-    if (!draft.snapshot) return failure('No saved snapshot. Use the original attachment.')
+    if (!draft.snapshot) return failure('No saved snapshot. Use a previously downloaded project if available.')
     const snapshot = await get(draft.snapshot, options)
     if (snapshot?.statusCode !== 200) return failure(expired)
     const bytes = Buffer.from(await new Response(snapshot.stream).arrayBuffer())
@@ -146,9 +145,9 @@ export async function getEditorLink(storeId: string, projectId: string, origin: 
     if (stored?.statusCode !== 200) return failure(expired)
     const draft: Draft = await new Response(stored.stream).json()
     if (draft.expires <= Date.now()) return failure(expired)
-    if (!draft.snapshot) return failure('This revision has no saved snapshot. Use the original attachment.')
+    if (!draft.snapshot) return failure('This revision has no saved snapshot. Use a previously downloaded project if available.')
     const ticket = await issueTicket(storeId, draft.snapshot)
-    if (!ticket) return failure('Saved snapshot unavailable. Use the original attachment.')
+    if (!ticket) return failure('Saved snapshot unavailable. Use a previously downloaded project if available.')
     const url = origin + '/editor#viiiz=' + ticket
     return {
       structuredContent: { url, revision: draft.revision, singleUse: true, expiresInSeconds: 600 },

@@ -62,6 +62,9 @@ it('edits the same currency project across requests without losing data or neste
   const card = await showChart('store', projectId!)
   expect(card).toMatchObject({ _meta: updated._meta, structuredContent: updated.structuredContent })
   expect(JSON.stringify(card.content)).not.toContain(updated._meta.viiiz.openKey!)
+  for (const result of [created, updated, card]) {
+    expect(result.content).not.toContainEqual(expect.objectContaining({ type: 'resource' }))
+  }
   expect(card.content.some(item => item.type === 'image')).toBe(false)
   expect(put).toHaveBeenCalledTimes(4)
 })

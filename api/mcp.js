@@ -22370,7 +22370,7 @@ async function saveChart(storeId, request) {
       try {
         const rendered = await renderChart(base, { arrange: Boolean(arrange), period: input.period, image: Boolean(storeId) });
         file = Buffer.from(rendered.file);
-        if (rendered.image && rendered.image.length + file.length * 8 / 3 < 42e5) image = rendered.image;
+        if (rendered.image && rendered.image.length + 4 * Math.ceil(file.length / 3) < 42e5) image = rendered.image;
       } catch (error) {
         if (arrange) throw error;
         console.warn("MCP preview unavailable", error instanceof Error ? error.name : "unknown");
@@ -22406,7 +22406,6 @@ function chartCard(file, draft, projectId, action, image) {
     _meta: { viiiz: { openKey, filename, sha256, blob, title: input.title, revision: projectId ? revision : void 0 } },
     content: [
       { type: "text", text: action + " project. Widget display is not confirmed. Summarize briefly without technical details, extra charts or links. Never repeat an accepted edit." + check + hint },
-      { type: "resource", resource: { uri: "file:///" + filename, mimeType: "application/octet-stream", blob } },
       ...image ? [{ type: "image", mimeType: "image/png", data: image }] : []
     ]
   };
@@ -22418,7 +22417,7 @@ async function showChart(storeId, projectId) {
     if (stored?.statusCode !== 200) return failure(expired);
     const draft = await new Response(stored.stream).json();
     if (draft.expires <= Date.now()) return failure(expired);
-    if (!draft.snapshot) return failure("No saved snapshot. Use the original attachment.");
+    if (!draft.snapshot) return failure("No saved snapshot. Use a previously downloaded project if available.");
     const snapshot = await get2(draft.snapshot, options);
     if (snapshot?.statusCode !== 200) return failure(expired);
     const bytes = Buffer.from(await new Response(snapshot.stream).arrayBuffer());
@@ -22458,9 +22457,9 @@ async function getEditorLink(storeId, projectId, origin) {
     if (stored?.statusCode !== 200) return failure(expired);
     const draft = await new Response(stored.stream).json();
     if (draft.expires <= Date.now()) return failure(expired);
-    if (!draft.snapshot) return failure("This revision has no saved snapshot. Use the original attachment.");
+    if (!draft.snapshot) return failure("This revision has no saved snapshot. Use a previously downloaded project if available.");
     const ticket = await issueTicket(storeId, draft.snapshot);
-    if (!ticket) return failure("Saved snapshot unavailable. Use the original attachment.");
+    if (!ticket) return failure("Saved snapshot unavailable. Use a previously downloaded project if available.");
     const url = origin + "/editor#viiiz=" + ticket;
     return {
       structuredContent: { url, revision: draft.revision, singleUse: true, expiresInSeconds: 600 },
@@ -22794,7 +22793,12 @@ function registerExampleTools(server) {
 // src/mcp/server.ts
 function createServer(storeId = process.env.MCP_STORE_ID) {
   const resources = [previewOrigin, "https://fonts.googleapis.com", "https://fonts.gstatic.com"];
-  const server = new McpServer({ name: "viiiz", version: "1.10.0" });
+  const server = new McpServer({
+    name: "viiiz",
+    title: "\u0412\u0438\u0438\u0438\u0437",
+    version: "1.11.0",
+    icons: [{ src: previewOrigin + "/viiiz-mcp.png", mimeType: "image/png", sizes: ["256x256"] }]
+  });
   registerExampleTools(server);
   server.registerResource("viiiz-download", downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{
@@ -22828,7 +22832,7 @@ function createServer(storeId = process.env.MCP_STORE_ID) {
   }, async (input) => ({ content: [{ type: "text", text: JSON.stringify(lookupSettings(input)) }] }));
   server.registerTool("create_chart", {
     title: "Create a \u0412\u0438\u0438\u0438\u0437 chart",
-    description: (storeId ? "For edits to an existing project always use update_chart. New projects are saved privately for seven days after the last edit. " : "") + "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. Use plan_chart when type is unspecified. Prefer basic charts unless editorial emphasis helps. For editorial requests use search_examples and get_example before creating. Choose by task: ranking \u2192 horizontal-bar, two snapshots \u2192 dumbbell or slope, relationship \u2192 scatter, distribution \u2192 histogram or boxplot, parts of a verified total \u2192 normalized-stacked-bar, many overlapping trends \u2192 composition with shared scales. Use step-line for policy rates that change at discrete dates. Avoid dual scales and pie with many slices. Use emphasis for top N or numeric color, period for date bands. Highlight only the focal observation using elements, annotate supported events with callouts. For trends including web data prefer a line with actual dates, never text or row indices. Use year for years, YYYY-MM or YYYY-Qn for periods, YYYY-MM-DD for dates. Keep gaps, verify source units, use ySuffix % for percentage points. For unordered categories with long labels prefer horizontal-bar. Use a concise informative title and short verified attribution. Automatic styling adapts colors, markers, labels, legend and ticks. Omit styling overrides unless requested or needed for a specific emphasis. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. Deliver the original binary attachment directly with the client download button. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.",
+    description: (storeId ? "For edits to an existing project always use update_chart. New projects are saved privately for seven days after the last edit. " : "") + "Create a new editable \u0412\u0438\u0438\u0438\u0437 project for the supplied data, including all requested series and a short source. Call list_chart_types(kind) for a typed table and roles example. Use either table + roles or the compact rows format, never both. Use plan_chart when type is unspecified. Prefer basic charts unless editorial emphasis helps. For editorial requests use search_examples and get_example before creating. Choose by task: ranking \u2192 horizontal-bar, two snapshots \u2192 dumbbell or slope, relationship \u2192 scatter, distribution \u2192 histogram or boxplot, parts of a verified total \u2192 normalized-stacked-bar, many overlapping trends \u2192 composition with shared scales. Use step-line for policy rates that change at discrete dates. Avoid dual scales and pie with many slices. Use emphasis for top N or numeric color, period for date bands. Highlight only the focal observation using elements, annotate supported events with callouts. For trends including web data prefer a line with actual dates, never text or row indices. Use year for years, YYYY-MM or YYYY-Qn for periods, YYYY-MM-DD for dates. Keep gaps, verify source units, use ySuffix % for percentage points. For unordered categories with long labels prefer horizontal-bar. Use a concise informative title and short verified attribution. Automatic styling adapts colors, markers, labels, legend and ticks. Omit styling overrides unless requested or needed for a specific emphasis. For additional supported editor settings call get_chart_settings first. Use yLabels and rows.values for multiple series. The widget provides the original project via its download button. Do not attach a file separately. Do not rewrite, copy, or regenerate the project, run Python, invent a link or draw another chart.",
     inputSchema: chartInput,
     _meta: { ui: { resourceUri: downloadUri }, "openai/outputTemplate": downloadUri }
   }, async (input) => saveChart(storeId, input));
