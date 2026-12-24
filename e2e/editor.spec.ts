@@ -110,7 +110,7 @@ test('editor uses clean previews and category accents', async ({ page }) => {
   await expect(page.getByText('Загрузка типов графиков…')).toHaveCount(0)
   const bars = page.getByRole('button', { name: /^Столбцы$/ })
   await bars.click()
-  await expect(page.locator('.stepper button[aria-current=step] span')).toHaveCSS('color', 'rgb(189, 75, 18)')
+  await expect(page.locator('.stepper button[aria-current=step] span')).toHaveCSS('color', 'rgb(245, 96, 0)')
   await expect(bars).toHaveCSS('background-color', 'rgb(255, 255, 255)')
   await expect(bars).toHaveCSS('border-top-color', 'rgb(25, 35, 227)')
   await expect(page.locator('.chart-category')).toHaveCount(13)

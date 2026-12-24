@@ -14,7 +14,7 @@ try {
   await page.goto('http://127.0.0.1:5175/editor')
   await page.getByRole('heading', { name: 'Добавьте данные' }).waitFor()
   await capture('upload')
-  await page.locator('input[type="file"]').setInputFiles({
+  await page.locator('input[accept*=".csv"]').setInputFiles({
     name: 'Выручка по месяцам.csv',
     mimeType: 'text/csv',
     buffer: Buffer.from('Месяц,Выручка,План\nЯнварь,128,140\nФевраль,145,140\nМарт,138,150\nАпрель,167,160\nМай,182,175\nИюнь,174,180\nИюль,196,190\nАвгуст,214,200\nСентябрь,207,210\nОктябрь,238,230\nНоябрь,256,240\nДекабрь,284,260'),

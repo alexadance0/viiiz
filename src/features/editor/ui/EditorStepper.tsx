@@ -1,14 +1,8 @@
 import type { CSSProperties } from 'react'
 import { CompletionCheck } from '../../../components/CompletionCheck'
+import { editorSteps as steps, type EditorStep } from '../model/editorSteps'
 
-export type EditorStep = 'source' | 'data' | 'chart' | 'design'
-
-const steps: { id: EditorStep; number: string; label: string; accent: string }[] = [
-  { id: 'source', number: '1', label: 'Загрузка', accent: '#36a476' },
-  { id: 'data', number: '2', label: 'Проверка данных', accent: '#e033ab' },
-  { id: 'chart', number: '3', label: 'Тип графика', accent: '#bd4b12' },
-  { id: 'design', number: '4', label: 'Настройка', accent: '#4568e1' },
-]
+export type { EditorStep }
 
 interface Props {
   step: EditorStep

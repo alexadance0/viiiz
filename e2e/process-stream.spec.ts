@@ -10,6 +10,12 @@ test('stream remains fixed to the cards while scrolling and adapts to mobile', a
   await expect(page.locator('.home-intro')).toHaveCount(0)
   await expect(page.getByText('Весь путь — в одном редакторе, без кода и переключения между инструментами.')).toHaveCount(0)
   await page.evaluate(() => document.fonts.ready)
+  const colors = ['rgb(54, 164, 118)', 'rgb(224, 51, 171)', 'rgb(245, 96, 0)', 'rgb(69, 104, 225)']
+  for (const [index, color] of colors.entries()) {
+    const number = page.locator('.process-number').nth(index)
+    await expect(number).toHaveCSS('color', color)
+    expect(await number.evaluate(el => getComputedStyle(el, '::after').content)).toBe('none')
+  }
   const screenshots = page.locator('.process-preview img')
   await expect(screenshots).toHaveCount(4)
   for (const screenshot of await screenshots.all()) {

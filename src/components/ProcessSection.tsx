@@ -1,36 +1,31 @@
+import { editorSteps } from '../features/editor/model/editorSteps'
 import { ProcessStream } from './ProcessStream'
 import './ProcessSection.css'
 
-const stages = [
-  {
-    number: '1',
+const previews = {
+  source: {
     title: 'Загрузите данные',
     description: 'Добавьте CSV, XLSX, Parquet или публичную Google-таблицу. Файл обрабатывается прямо в браузере.',
     kind: 'upload',
-    color: '#18aeda',
   },
-  {
-    number: '2',
+  data: {
     title: 'Проверьте и подготовьте данные',
     description: 'Просмотрите таблицу, переименуйте столбцы, исправьте типы данных и уберите строки, которые не нужны в графике.',
     kind: 'table',
-    color: '#e033ab',
   },
-  {
-    number: '3',
+  chart: {
     title: 'Выберите подходящий график',
     description: 'Сравните варианты и выберите форму, которая точнее всего раскрывает структуру ваших данных.',
     kind: 'charts',
-    color: '#e4a52c',
   },
-  {
-    number: '4',
+  design: {
     title: 'Настройте визуализацию',
-    description: 'Уточните оси, подписи, цвета и легенду. Результат сразу виден на холсте и готов к экспорту.',
+    description: 'Настройте оси, подписи, цвета и легенду. Результат сразу виден на холсте и готов к экспорту.',
     kind: 'settings',
-    color: '#4568e1',
   },
-] as const
+} as const
+
+const stages = editorSteps.map(({ id, number, accent }) => ({ number, accent, ...previews[id] }))
 
 export function ProcessSection() {
   return (
@@ -45,7 +40,7 @@ export function ProcessSection() {
             className={`process-stage ${index % 2 ? 'is-reversed' : ''}`}
             data-process-stage
             key={stage.number}
-            style={{ '--stage-color': stage.color } as React.CSSProperties}
+            style={{ '--stage-color': stage.accent } as React.CSSProperties}
           >
             <div className="process-copy">
               <div className="process-stage-heading">

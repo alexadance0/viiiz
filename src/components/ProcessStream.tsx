@@ -87,7 +87,7 @@ export function ProcessStream() {
           const stacked = sectionBox.width <= 900
           const trunk = stacked ? Math.floor((sectionBox.width - CELL_WIDTH / 2) / CELL_WIDTH) : card.column
           const join = Math.min(last - 4, Math.floor((introBox.bottom - sectionBox.top - top) / CELL_HEIGHT) - 2)
-          const roots = ['#e033ab', '#e4a52c', '#4568e1']
+          const roots = cards.slice(1).map(({ color }) => color)
           const collector = Math.round((titleBox.left - sectionBox.left + titleBox.width * 0.64) / CELL_WIDTH)
           const rootCell = (column: number, row: number, strength = 1) => {
             const x = column * CELL_WIDTH
