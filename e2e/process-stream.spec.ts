@@ -32,14 +32,27 @@ test('stream remains fixed to the cards while scrolling and adapts to mobile', a
     }))
     expect(centered).toBe(true)
     await page.locator('.process-preview').first().scrollIntoViewIfNeeded()
-    const before = await stream.evaluate((node) => node.innerHTML)
+    // Animation can change glyphs and fills, but never the SVG coordinates.
+    const geometry = () => stream.evaluate(node => [...node.querySelectorAll('rect, text')].map(el =>
+      ['x', 'y', 'width', 'height'].map(attr => el.getAttribute(attr))))
+    const before = await geometry()
+    const gaps = await page.locator('.process-preview').evaluateAll(cards => {
+      const tiles = [...document.querySelectorAll('.process-stream rect')].map(tile => tile.getBoundingClientRect())
+      return cards.flatMap((card, i) => {
+        const { top, bottom } = card.getBoundingClientRect()
+        const incoming = Math.min(...tiles.map(tile => Math.abs(tile.bottom - top)))
+        const outgoing = Math.min(...tiles.map(tile => Math.abs(tile.top - bottom)))
+        return i === cards.length - 1 ? [incoming] : [incoming, outgoing]
+      })
+    })
+    expect(Math.max(...gaps)).toBeLessThan(0.1)
     const position = await stream.locator('text').first().evaluate((node) => {
       const box = node.getBoundingClientRect()
       return { x: box.x, y: box.y + scrollY }
     })
     await page.evaluate(() => window.scrollBy(0, 137))
     await page.waitForTimeout(150)
-    expect(await stream.evaluate((node) => node.innerHTML)).toBe(before)
+    expect(await geometry()).toEqual(before)
     expect(await stream.locator('text').first().evaluate((node) => {
       const box = node.getBoundingClientRect()
       return { x: box.x, y: box.y + scrollY }
@@ -74,4 +87,42 @@ test('hero trail responds to the pointer with the same typography as the stream'
     return pixels.some((value, index) => index % 4 === 3 && value > 0)
   })).toBe(true)
   await page.screenshot({ path: '/tmp/unified-hero-symbols.png' })
+})
+
+test('scroll reverses the stream pulse and the pointer lights nearby cells', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.goto('/')
+  const stream = page.locator('.process-stream-symbols')
+  await expect(stream.locator('text').first()).toBeAttached()
+  await page.evaluate(() => document.fonts.ready)
+  const center = await page.locator('.process-preview').evaluateAll(cards =>
+    (cards[0].getBoundingClientRect().bottom + cards[1].getBoundingClientRect().top) / 2 + scrollY)
+  const scroll = (offset: number) => page.evaluate(y => window.scrollTo(0, y - innerHeight * 0.56), center + offset)
+  const pulseCenter = () => stream.evaluate(svg => {
+    const active = [...svg.querySelectorAll('rect')].filter(el => el.style.fill)
+    if (!active.length) return -1
+    return active.reduce((sum, tile) => sum + tile.getBoundingClientRect().x + 11, 0) / active.length
+  })
+  await scroll(-80)
+  await expect(stream.locator('rect[style*="fill"]')).toHaveCount(0)
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await scroll(-35)
+  await expect.poll(pulseCenter).toBeGreaterThan(640)
+  await scroll(35)
+  await expect.poll(pulseCenter).toBeGreaterThan(0)
+  await expect.poll(pulseCenter).toBeLessThan(640)
+  await scroll(-35)
+  await expect.poll(pulseCenter).toBeGreaterThan(640)
+  await expect(stream.locator('rect[style*="fill"]')).toHaveCount(0)
+  const tile = await stream.evaluate(svg => [...svg.querySelectorAll('rect')].map(el => el.getBoundingClientRect())
+    .find(r => Math.abs(r.x - innerWidth / 2) < 15 && r.top > 80 && r.bottom < innerHeight)!)
+  await page.mouse.move(tile.x + 11, tile.y + 11)
+  await expect.poll(pulseCenter).toBeGreaterThan(0)
+  // Holding the pointer still must not start a travelling wave.
+  const highlights = () => stream.evaluate(svg => [...svg.querySelectorAll('rect')].map(el => el.style.fill))
+  const local = await highlights()
+  await page.waitForTimeout(450)
+  expect(await highlights()).toEqual(local)
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(stream.locator('rect[style*="fill"]')).toHaveCount(0)
 })

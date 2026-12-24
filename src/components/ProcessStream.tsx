@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { FLOW_SYMBOLS, SYMBOL_GRID } from './symbolGrid'
+import { animateStream, streamPath, type StreamCell, type StreamPath } from './processMotion'
 
 const { cellWidth: CELL_WIDTH, cellHeight: CELL_HEIGHT } = SYMBOL_GRID
 const BINARY = '00000111001001101'
@@ -9,12 +10,11 @@ const fade = (distance: number) => {
   return weight * weight * (3 - 2 * weight)
 }
 
-type Cell = { x: number; y: number; height: number; symbol: string; color: string; background: string; source: boolean }
-type Layout = { width: number; height: number; cells: Cell[] }
+type Layout = { width: number; height: number; paths: StreamPath[] }
 
 export function ProcessStream() {
   const hostRef = useRef<HTMLDivElement>(null)
-  const [layout, setLayout] = useState<Layout>({ width: 0, height: 0, cells: [] })
+  const [layout, setLayout] = useState<Layout>({ width: 0, height: 0, paths: [] })
 
   useEffect(() => {
     const section = hostRef.current?.closest<HTMLElement>('.process-section')
@@ -42,7 +42,7 @@ export function ProcessStream() {
           color: getComputedStyle(stages[index]).getPropertyValue('--stage-color').trim(),
         }
       })
-      const cells: Cell[] = []
+      const paths: StreamPath[] = []
       cards.forEach((card, index) => {
         const previous = cards[index - 1]
         const rows = previous ? Math.max(1, Math.floor((card.top - previous.bottom) / CELL_HEIGHT)) : Math.max(1, Math.floor((card.top - (titleBox.bottom - sectionBox.top)) / CELL_HEIGHT))
@@ -52,7 +52,7 @@ export function ProcessStream() {
         const bend = Math.floor(last / 2)
         const from = previous?.column ?? card.column
         const direction = Math.sign(card.column - from)
-        const grid = new Map<string, Cell>()
+        const grid = new Map<string, StreamCell>()
         const add = (column: number, row: number, horizontal = false) => {
           const x = column * CELL_WIDTH
           const y = top + (row + 0.5) * rowHeight
@@ -68,7 +68,13 @@ export function ProcessStream() {
           const background = `color-mix(in srgb, ${accent} ${Math.max(arrival, departure) * 42}%, transparent)`
           const alphabet = horizontal ? FLOW_SYMBOLS : BINARY
           const seed = ((column * 5 + row * 11 + index * 3) % alphabet.length + alphabet.length) % alphabet.length
-          grid.set(`${column}:${row}`, { x, y, height: rowHeight, symbol: alphabet[seed], color, background, source: !previous && row < 3 })
+          const progress = Math.min(1, (row + Math.abs(column - from)) / Math.max(1, last + Math.abs(card.column - from)))
+          const motionColor = previous
+            ? `color-mix(in srgb, ${card.color} ${100 * progress}%, ${previous.color})`
+            : accent
+          grid.set(`${column}:${row}`, {
+            x, y, accent: motionColor, symbol: alphabet[seed], color, background, source: !previous && row < 3,
+          })
         }
         const vertical = (column: number, start: number, end: number, arriving: boolean) => {
           for (let row = start; row <= end; row++) {
@@ -94,7 +100,7 @@ export function ProcessStream() {
             const accent = `color-mix(in srgb, ${card.color} ${blend * 100}%, ${hue})`
             const seed = ((column * 5 + row * 11) % FLOW_SYMBOLS.length + FLOW_SYMBOLS.length) % FLOW_SYMBOLS.length
             grid.set(`${column}:${row}`, {
-              x, y, height: CELL_HEIGHT, symbol: FLOW_SYMBOLS[seed], source: true,
+              x, y, accent, symbol: FLOW_SYMBOLS[seed], source: true,
               color: `color-mix(in srgb, ${accent} ${strength * 100}%, #202027)`,
               background: `color-mix(in srgb, ${accent} ${strength * 28}%, transparent)`,
             })
@@ -142,10 +148,16 @@ export function ProcessStream() {
           }
           vertical(card.column, bend + 3, last, true)
         }
-        // Rectangles share edges, producing a continuous highlight instead of scattered tiles.
-        cells.push(...grid.values())
+        if (previous) {
+          // A whole number of rows rarely spans the exact space between cards.
+          // Extend only the first row's background, keeping glyphs on the grid.
+          for (const cell of grid.values()) {
+            if (cell.y < top + CELL_HEIGHT) cell.extend = Math.max(0, top - previous.bottom)
+          }
+        }
+        paths.push(streamPath(grid, last, top))
       })
-      setLayout({ width: sectionBox.width, height: sectionBox.height, cells })
+      setLayout({ width: sectionBox.width, height: sectionBox.height, paths })
     }
 
     const observer = new ResizeObserver(measure)
@@ -156,12 +168,16 @@ export function ProcessStream() {
     return () => { mounted = false; observer.disconnect() }
   }, [])
 
+  useLayoutEffect(() => {
+    if (layout.paths.length && hostRef.current) return animateStream(hostRef.current, layout.paths)
+  }, [layout])
+
   return (
     <div ref={hostRef} className="process-stream" aria-hidden="true">
       <svg className="process-stream-symbols" width={layout.width} height={layout.height} style={{ font: SYMBOL_GRID.font }}>
-        {layout.cells.map((cell, index) => (
+        {layout.paths.flatMap(path => path.cells).map((cell, index) => (
           <g key={index} className={cell.source ? 'process-stream-source' : undefined}>
-            <rect x={cell.x - CELL_WIDTH / 2} y={cell.y - cell.height / 2} width={CELL_WIDTH} height={cell.height} fill={cell.background} />
+            <rect x={cell.x - CELL_WIDTH / 2} y={cell.y - CELL_HEIGHT / 2 - (cell.extend ?? 0)} width={CELL_WIDTH} height={CELL_HEIGHT + (cell.extend ?? 0)} fill={cell.background} />
             <text x={cell.x} y={cell.y + SYMBOL_GRID.baselineOffset} fill={cell.color}>{cell.symbol}</text>
           </g>
         ))}
