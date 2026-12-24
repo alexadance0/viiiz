@@ -101,7 +101,7 @@ function buildChart(input: ChartInput) {
   const orientation = { ...base, ...settings, kind: input.kind }
   const axes = axisDefaults(orientation, types[xField])
   const oriented = isBarChart(input.kind) || isPointComparisonChart(input.kind) || isDistributionChart(input.kind)
-  const design = autoDesign(table, base, measures, multiple, settings)
+  const design = autoDesign(table, base, measures, multiple, settings, !!input.composition)
   const config: ChartConfig = {
     ...base,
     ...(oriented ? { ...axes, ...gridDefaults(orientation) } : { showXTicks: axes.showXTicks }),

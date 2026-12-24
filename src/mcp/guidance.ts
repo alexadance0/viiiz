@@ -23,7 +23,7 @@ export function planChart(input: z.infer<z.ZodObject<typeof planning>>) {
   return {
     options, ask: input.goal === 'uncertain' || input.presentation === 'explore',
     advice: [
-      'Respect explicit chart choices. Ask only if the task is unclear or options requested. Offer two options in the user language with a recommended default and what each reveals.',
+      'Respect explicit chart choices. For new charts without an explicit type, selection, delegation or reference use analyze_data and wait for the user.',
       input.presentation === 'editorial' ? 'Use a supported finding as title. Highlight the evidence with one accent, muted context and a short nearby annotation. Preserve contrary observations.' : 'Default to the simplest readable view. Use a neutral descriptive title. Omit decoration and unsupported conclusions.',
       ...(input.presentation === 'editorial' ? [annotationGuide] : []),
       crowded && input.goal === 'trend' ? 'Consider small multiples with consistent axes and colors.' : 'Prefer direct labels if they fit. Keep zero for bars and chronological order for time.',

@@ -318,3 +318,12 @@ it('offers endpoint comparisons and can go straight to accents for an explicit c
   expect(direct.structuredContent).toMatchObject({direct:true,choices:[{kind:'line'}]})
   expect(direct._meta?.preview).toBeTruthy()
 })
+
+it('routes full, cited examples through plan_chart without a new widget',async()=>{
+  const plan=await client.callTool({name:'plan_chart',arguments:{goal:'parts',kind:'pie',principleIds:['addtwo-2','addtwo-9']}})
+  const {principles}=JSON.parse((plan.content as {text:string}[])[0].text)
+  expect(principles.map((r:{id:string})=>r.id)).toEqual(['addtwo-2','addtwo-9'])
+  expect(principles[0].source).toContain('addtwodigital.com/')
+  expect(principles[1].settings).toContain('pieShowNames')
+  expect((await client.callTool({name:'plan_chart',arguments:{goal:'parts',principleIds:['addtwo-99']}})).isError).toBe(true)
+})

@@ -14,7 +14,7 @@ export const prepareInput = {
 
 // Single read-only planning call. Do not echo the original table or example data.
 export function prepareChart(input: z.infer<z.ZodObject<typeof prepareInput>>) {
-  const { x, y, unit, timeline, mixed, measureUnits, warnings, series, whole, numeric, missingX } =
+  const { x, y, unit, rows, timeline, mixed, measureUnits, warnings, series, whole, numeric, missingX } =
     analyzeData(input)
   if (input.goal==='parts' && !whole) warnings.push('Подтвердите, что ряды составляют целое, и проверьте суммы перед нормированием.')
   const numericX=numeric && !missingX
@@ -33,7 +33,7 @@ export function prepareChart(input: z.infer<z.ZodObject<typeof prepareInput>>) {
     .map(({id,technique,avoid})=>({id,technique,avoid})).slice(0,2)
   return {
     create:{kind,...(composition && {composition}),roles:{x,y},...(unit && !kind.startsWith('normalized') && {ySuffix:unit})},
-    skills:designSkills(kind.startsWith('normalized')?'parts':(kind==='line'||index)?'trend':kind==='horizontal-bar'?'comparison':'relationship',input.skills),
+    skills:designSkills(kind.startsWith('normalized')?'parts':(kind==='line'||index)?'trend':kind==='horizontal-bar'?'comparison':'relationship',input.skills,{kind,series:y.length,rows,panels:!!composition}),
     schema:roleSpec(kind), references, warnings, whole, series,
     ...(input.keys?.length && {settings:lookupSettings({kind,keys:input.keys,access:'settings'})}),
     next:'Use create_chart with original table, verified title/source and the proposed fields. Respect explicit choices. Never copy example data.',

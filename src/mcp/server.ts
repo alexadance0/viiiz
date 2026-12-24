@@ -1,3 +1,4 @@
+import { lookupPrinciples, topicCases, topics } from './principles'
 import { pickerInput, pickTypes } from './typePicker'
 import { prepareChart, prepareInput } from './prepare'
 import { designSkills, skillInput } from './skills'
@@ -16,7 +17,7 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   const routing = 'Default for NEW charts: call analyze_data and wait for the user to choose, even for a clear goal like price trends, comparison, or structure. A goal is not a chart type. For data you find online, first verify sources and units, then pass the actual table to analyze_data with sourceMode=research. Never preselect a type on the user’s behalf. Skip only for an explicitly named type, a user selection, reference reproduction or explicit delegation. Edit existing charts directly.'
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
   const server = new McpServer({
-    name: 'viiiz', title: 'Виииз', version: '1.22.0',
+    name: 'viiiz', title: 'Виииз', version: '1.23.0',
     icons: [{ src: previewOrigin + '/viiiz-mcp.png', mimeType: 'image/png', sizes: ['256x256'] }],
   }, {instructions:routing})
   registerExampleTools(server)
@@ -32,7 +33,7 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   }))
   server.registerTool('analyze_data', {
     title:'Виииз · Выбор визуализации и акцентов',
-    description:routing+' For visualization requests or alternatives. One interactive card shows suitable chart types with data previews, then optional evidence-based accents on the chosen chart. Recommend a suitable kind. Pass focus if the user already gave an emphasis. For explicit requests for accent options use accentFor. Skip for a named type without questions, delegated decisions or after selection. Never ask about styling.',
+    description:routing+' For visualization requests or alternatives. For parity vs small differences pass comparison. One interactive card shows suitable chart types with data previews, then optional evidence-based accents on the chosen chart. Recommend a suitable kind. Pass focus if the user already gave an emphasis. For explicit requests for accent options use accentFor. Skip for a named type without questions, delegated decisions or after selection. Never ask about styling.',
     inputSchema:pickerInput, annotations:{readOnlyHint:true,openWorldHint:false},
     _meta:{ui:{resourceUri:choiceUri},'openai/outputTemplate':choiceUri},
   },async input=>pickTypes(input))
@@ -43,11 +44,20 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   }, async input => ({content:[{type:'text',text:JSON.stringify(prepareChart(input))}]}))
   server.registerTool('plan_chart', {
     title: 'Выбрать график и акценты',
-    description: 'Match goal to chart and load relevant skills. For a screenshot use skills [reference,annotations,typography]. With a table and open-ended request use analyze_data instead. Never ask about styling. For new charts without an explicit type use analyze_data. Default to basic for simple requests. For editorial layouts use search_examples and get_example. Request annotationHelp for worked examples of curved leaders, rich text and date bands.',
-    inputSchema: { ...planning, skills: skillInput, annotationHelp: z.boolean().optional() }, annotations: { readOnlyHint:true, openWorldHint:false },
-  }, async input => ({content:[{type:'text',text:JSON.stringify({
-    ...planChart(input), skills:designSkills(input.goal,input.skills), ...(input.annotationHelp && { annotationSkill: designSkills('', ['annotations']).annotations }),
-  })}]}))
+    description: 'Match goal to chart and load design skills. With kind and topic get situational principles, exceptions, examples, sources and setting keys. Use principleIds for specific cases. Respect explicit choices. For a screenshot use skills [reference,annotations,typography]. With a table and open-ended request use analyze_data instead. Never ask about styling. For new charts without an explicit type use analyze_data. Default to basic for simple requests. For editorial layouts use search_examples and get_example. Request annotationHelp for worked examples of curved leaders, rich text and date bands.',
+    inputSchema: { ...planning, kind:createKinds.optional(), rowCount:z.number().int().positive().optional(),
+      topic:z.enum(Object.keys(topics) as [keyof typeof topics,...(keyof typeof topics)[]]).optional(),
+      principleIds:z.array(z.string().max(64)).min(1).max(5).optional().describe('Specific principle IDs, e.g. addtwo-1 through addtwo-41.'),
+      skills: skillInput, annotationHelp: z.boolean().optional() }, annotations: { readOnlyHint:true, openWorldHint:false },
+  }, async input => {
+    const situation={kind:input.kind,goal:input.goal,series:input.seriesCount,rows:input.rowCount,reference:input.skills?.includes('reference')}
+    const cases=input.principleIds?lookupPrinciples(input.principleIds):input.topic?topicCases(input.topic,situation):undefined
+    return {content:[{type:'text' as const,text:JSON.stringify({
+      ...planChart(input),...(input.kind && {options:[input.kind]}),skills:designSkills(input.goal,input.skills,situation),
+      ...(cases && {principles:cases}),
+      ...(input.annotationHelp && { annotationSkill: designSkills('', ['annotations']).annotations }),
+    })}]}
+  })
   server.registerTool('list_chart_types', {
     title: 'Типы графиков и роли столбцов',
     description: 'List all editor chart kinds. With kind, return required and optional roles, limits, and a working create_chart example. Use exact column names.',
