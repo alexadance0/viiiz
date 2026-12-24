@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import type { ChartConfig, DataTable } from '../core/types'
 
+export const annotationGuide = 'For complex reference matching see plan_chart with annotationHelp=true. Use titleHighlights and text callouts with highlights (exact words, bold and matching series colors). Preserve explicit newlines. Attach arrows to data via to:{row,series}, or arrows for multiple peaks from one note. Use side and at beside the relevant line, curve for arcs or controls for precise bends. Prefer short leaders. For methodology changes use period with visible tint and paired open arrows. Inspect the actual PNG for crossings, obscured tips, faint bands and clipping. Correct using update_chart with the full callouts list.'
+
 export const planning = {
   goal: z.enum(['trend','ranking','change','relationship','distribution','parts','uncertain']),
   presentation: z.enum(['basic','editorial','explore']).optional(),
@@ -23,6 +25,7 @@ export function planChart(input: z.infer<z.ZodObject<typeof planning>>) {
     advice: [
       'Respect explicit chart choices. Ask only if the task is unclear or options requested. Offer two options in the user language with a recommended default and what each reveals.',
       input.presentation === 'editorial' ? 'Use a supported finding as title. Highlight the evidence with one accent, muted context and a short nearby annotation. Preserve contrary observations.' : 'Default to the simplest readable view. Use a neutral descriptive title. Omit decoration and unsupported conclusions.',
+      ...(input.presentation === 'editorial' ? [annotationGuide] : []),
       crowded && input.goal === 'trend' ? 'Consider small multiples with consistent axes and colors.' : 'Prefer direct labels if they fit. Keep zero for bars and chronological order for time.',
       'Check denominator, units, missing periods and source. Never infer causation from timing. Inspect rendered result for overlaps, contrast and clipping.',
     ],

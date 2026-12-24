@@ -50,3 +50,12 @@ describe('attached callouts', () => {
     expect(controls).toEqual({ first: { x: 100, y: 60 }, second: { x: 200, y: 60 } })
   })
 })
+
+it('leaves clearance along the final tangent when an anchored peak moves', () => {
+  for (const x of [300,450]) {
+    const target = {key:'point',label:'Peak',x,y:200}
+    const shape = resolveDecoration({...line,endGap:8,controlPoints:{first:{x:35,y:0},second:{x:0,y:-30}}},[text],[target])
+    expect(shape.x+shape.width).toBe(x)
+    expect(shape.y+shape.height).toBe(192)
+  }
+})

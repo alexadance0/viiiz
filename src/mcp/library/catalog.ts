@@ -202,7 +202,7 @@ export const examples = [
         'Дата',
       ),
       colors: [green],
-      callouts: [{ type: 'text', x: 27, y: 20, text: 'Пик посещаемости', color: orange, to: { row: 48 } }],
+      callouts: [{ type: 'text', x: 34, y: 19, widthPercent: 17, text: 'Пик посещаемости', highlights: [{text: 'Пик', color: orange, bold: true}], side: 'right', curve: -.4, endGap: 11, to: { row: 48 } }],
       elements: [{ row: 48, showLabel: true, markerSize: 13, color: orange }],
     },
   ),

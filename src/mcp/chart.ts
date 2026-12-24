@@ -1,3 +1,4 @@
+import { highlights, styledText } from './accents'
 import { z } from 'zod'
 import { axisDefaults, gridDefaults, isBarChart, isPointComparisonChart, isDistributionChart, isScatterChart } from '../core/chartKinds'
 import { getChartPlugin } from '../core/chartRegistry'
@@ -19,7 +20,8 @@ const measure = z.union([z.number().finite(), z.string().trim().min(1).max(100)]
 export const chartInput = {
   exampleId: z.string().min(1).max(64).nullable().optional().describe('Matching kind from search_examples. Applies palette and basic styling only. Supply your own emphasis, composition, roles and annotations. Null clears the reference.'),
   elements, callouts, composition, emphasis,
-  period: z.strictObject({from:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),to:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),label:z.string().max(100).optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional()}).nullable().optional().describe('Shade an inclusive date range on a time line or vertical bar chart, e.g. 2020 through 2022. Specify actual observed dates or years. Never guess event bounds.'),
+  titleHighlights: highlights,
+  period: z.strictObject({opacity:z.number().min(0).max(1).optional(),from:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),to:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),label:z.string().max(100).optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional()}).nullable().optional().describe('Shade an inclusive date range on a time line, dual-axis or vertical bar chart, e.g. 2020 through 2022. Specify actual observed dates or years. Never guess event bounds.'),
   title: z.string().trim().min(1).max(120).describe('Chart title and project name'),
   kind: createKinds.describe('Chart type'),
   table: tableInput.optional().describe('Typed columns and positional rows. Use with roles instead of xLabel, yLabel(s), xFormat and rows. Use auto for dates and localized numbers. Use text only for literal categories.'),
@@ -121,6 +123,7 @@ function buildChart(input: ChartInput) {
   }
   if (config.kind === 'calendar-heatmap') config.calendarHeatmapLayout = resolveCalendarLayout(table, xField, measures[0], config.calendarHeatmapLayout)
   config.elementStyles = { ...config.elementStyles }
+  config.titleHtml = styledText(config.title, input.titleHighlights)
   config.annotations = [...config.annotations]
   config.decorations = [...(config.decorations ?? [])]
   const ranked = input.emphasis ? highlight(config, table, input.emphasis, settings?.canvasWidth != null) : []

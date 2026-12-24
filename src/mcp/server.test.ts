@@ -258,3 +258,16 @@ it('finds gallery compositions and reads an actual preview by catalog ID', async
   expect(preview.content).toMatchObject([{type:'text'},{type:'image',mimeType:'image/png'}])
   expect((await client.callTool({name:'get_example',arguments:{id:'../test'}})).isError).toBe(true)
 })
+
+it('offers a usable annotation example on demand through plan_chart', async () => {
+  const result = await client.callTool({ name:'plan_chart', arguments:{goal:'trend',annotationHelp:true} })
+  const {annotationSkill} = JSON.parse((result.content as {text:string}[])[0].text)
+  const note = JSON.parse(annotationSkill.split('```json')[1].split('```')[0])
+  const response = await client.callTool({name:'create_chart',arguments:{
+    title:'Пики',kind:'line',xLabel:'Год',yLabels:['Спиннеры','Поп-иты'],
+    rows:[1,70,2,1,1,60,1].map((n,i)=>({x:2016+i,values:[n,i===5?90:1]})),callouts:[note],
+  }})
+  const {config}=parseProject(widgetFile(response).text)
+  expect(config.decorations).toHaveLength(2)
+  expect(config.annotations[0].html).toContain('#B32630')
+})

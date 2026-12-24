@@ -118,3 +118,24 @@ test('MCP saves balanced title breaks and renders the updated normalized area', 
   const manual = createChartFile({ ...input, title: 'Во всех регионах\nпик инвестиций пришёлся на 2021 год' })
   expect((await renderChart(manual, { arrange: false, image: false })).file).toBe(manual)
 })
+
+test('MCP renders a shared two-peak note and a dated background band', async () => {
+  const { renderChart } = await import('../src/mcp/render')
+  const base = createChartFile({
+    title: 'Два пика', kind: 'line', xFormat: 'year', xLabel: 'Год', yLabel: 'Спрос',
+    rows: [1,70,2,1,2,60,1].map((y,i)=>({x:2016+i,y})),
+    callouts: [{type:'text', text:'Первый и второй пики', highlights:[{text:'второй',bold:true,color:'#123456'}],
+      arrows:[{side:'left',curve:.35,to:{row:2}},{side:'right',curve:-.35,to:{row:6}}]}],
+  })
+  const {file,image} = await renderChart(base, {arrange:true, image:true, period:{from:'2016',to:'2018',opacity:.25}})
+  const {annotations,decorations} = JSON.parse(file).config
+  expect(image).toMatch(/^iVBOR/)
+  expect(annotations[0].name).toBeUndefined()
+  expect(annotations[0].html).toContain('#123456')
+  expect(decorations[0]).toMatchObject({type:'area',opacity:.25,fitToPlot:true})
+  expect(decorations[0].width).toBeGreaterThan(100)
+  for(const arrow of decorations.slice(1)) {
+    expect(arrow).toMatchObject({type:'curved-line',startAnchor:{annotationId:annotations[0].id},endArrow:true})
+  }
+  expect(decorations[1].endAnchor).not.toEqual(decorations[2].endAnchor)
+})

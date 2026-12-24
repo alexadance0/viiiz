@@ -203,6 +203,7 @@ export interface ChartDecoration {
   opacity: number
   lineWidth: number
   lineType: 'solid' | 'dashed' | 'dotted'
+  endGap?: number
   endArrow?: boolean
   arrowPlacement?: 'none' | 'start' | 'end' | 'both'
   arrowHead?: 'open' | 'filled' | 'circle' | 'bar'

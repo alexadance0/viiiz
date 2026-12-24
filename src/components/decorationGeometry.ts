@@ -52,7 +52,19 @@ export function resolveDecoration(decoration: ChartDecoration, annotations: Char
   const initialStart = { x: decoration.x, y: decoration.y }, initialEnd = { x: decoration.x + decoration.width, y: decoration.y + decoration.height }
   const end = resolve(decoration.endAnchor, initialEnd, initialStart)
   const start = resolve(decoration.startAnchor, initialStart, end)
-  return { ...decoration, x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y }
+  const resolved = { ...decoration, x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y }
+  // Keep the data anchor intact. Back the tip away along the arrival tangent.
+  if (decoration.endGap && decoration.endAnchor?.elementKey && end !== initialEnd) {
+    const tangent = decoration.type === 'curved-line' ? decorationControls(resolved).second : start
+    const dx = end.x - tangent.x, dy = end.y - tangent.y
+    const gap = Math.min(decoration.endGap, Math.hypot(resolved.width, resolved.height) / 3)
+    const length = Math.hypot(dx, dy)
+    if (length) {
+      resolved.width -= gap * dx / length
+      resolved.height -= gap * dy / length
+    }
+  }
+  return resolved
 }
 
 // Control handles are offsets from their endpoints, so attachments can move independently.

@@ -4466,6 +4466,11 @@
                 "dotted"
               ]
             },
+            "endGap": {
+              "minimum": 0,
+              "maximum": 100,
+              "type": "number"
+            },
             "endArrow": {
               "type": "boolean"
             },

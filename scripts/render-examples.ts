@@ -8,7 +8,8 @@ for (const { id, input } of examples) {
   if (process.argv.length > 2 && !process.argv.includes(id)) continue
   try {
     const file = createChartFile(z.strictObject(chartInput).parse(input))
-    const png = await renderChart(file)
+    const { image: png } = await renderChart(file)
+    if (!png) throw Error('Missing chart preview')
     writeFileSync('public/examples/' + id + '.png', Buffer.from(png, 'base64'))
     writeFileSync('public/examples/' + id + '.viiiz', file + '\n')
     console.log(id)

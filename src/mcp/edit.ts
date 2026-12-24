@@ -3,7 +3,7 @@ import { chartInput, normalizeInput, type ChartInput } from './chart'
 import { tableInput } from './roles'
 
 export const changes = z.strictObject({
-  title: chartInput.title.optional(),
+  title: chartInput.title.optional(), titleHighlights: chartInput.titleHighlights,
   source: chartInput.source.unwrap().or(z.literal('')).optional().describe('Empty string removes the source'),
   kind: chartInput.kind.optional(),
   exampleId: chartInput.exampleId,
@@ -58,6 +58,7 @@ export function applyChanges(input: ChartInput, patch: z.infer<typeof changes>):
     exampleId: patch.kind && patch.kind !== input.kind ? null : input.exampleId,
     emphasis: input.emphasis, period: input.period,
     elements: input.elements, callouts: input.callouts, composition: input.composition,
+    titleHighlights: patch.title && patch.title !== input.title ? undefined : input.titleHighlights,
     title: input.title, kind: input.kind, colors: input.colors,
     xStep: input.xStep, ySuffix: input.ySuffix, roles, ...fields, table,
     source: fields.source === '' ? undefined : fields.source ?? input.source,

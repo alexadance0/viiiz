@@ -62,3 +62,35 @@ it('respects explicit legend visibility for color intervals', () => {
     expect(parseProject(file).config.showLegend).toBe(showLegend)
   }
 })
+
+it('keeps styled text and two independent editable curves on one note after an edit', () => {
+  const titleHighlights = [{ text:'Рост', color:'#0044aa' }]
+  const next = applyChanges(input,{ titleHighlights, callouts:[{
+    type:'text', text:'Рост & <рост>\nРост', align:'center',
+    highlights:[{ text:'Рост', occurrence:2, bold:true, color:'#0055aa', italic:true }],
+    arrows:[
+      {to:{row:1},side:'left',at:.25,curve:-.4,head:'open',color:'#112233'},
+      {to:{row:2},side:'right',at:.75,controls:{first:{x:30,y:0},second:{x:0,y:-30}},endGap:12},
+    ],
+  }] })
+  const { config } = parseProject(createChartFile(applyChanges(next,{cells:[{row:2,column:'Сумма',value:42}]})))
+  expect(config.titleHtml).toContain('#0044aa')
+  expect(config.annotations[0].html).toBe('Рост &amp; &lt;рост&gt;<br><span style="color:#0055aa;font-weight:700;font-style:italic">Рост</span>')
+  const [a,b] = config.decorations!
+  expect(a).toMatchObject({type:'curved-line',curvature:-.4,arrowHead:'open',color:'#112233',startAnchor:{annotationId:config.annotations[0].id,position:{x:0,y:.25}}})
+  expect(b).toMatchObject({type:'curved-line',endGap:12,controlPoints:{second:{x:0,y:-30}},startAnchor:{annotationId:config.annotations[0].id,position:{x:1,y:.75}}})
+  expect(a.endAnchor).not.toEqual(b.endAnchor)
+  expect(applyChanges(next,{title:'Новый заголовок'}).titleHighlights).toBeUndefined()
+})
+
+it('rejects ambiguous rich text and honors explicit band opacity and straight arrows', () => {
+  expect(()=>applyChanges(input,{titleHighlights:[{text:'Рост',color:'red;position:absolute'}]})).toThrow()
+  expect(()=>createChartFile({...input,titleHighlights:[{text:'Рост'},{text:'ост'}]})).toThrow('Overlapping')
+  expect(()=>createChartFile({...input,titleHighlights:[{text:'Спад'}]})).toThrow('not found')
+  const {config}=parseProject(createChartFile({...input,callouts:[
+    {type:'area',x:10,y:15,x2:45,fitToPlot:true,opacity:.08},
+    {type:'arrow',head:'open',x:45,y:25,x2:30,y2:35,curve:0},
+  ]}))
+  expect(config.decorations?.[0]).toMatchObject({fitToPlot:true,opacity:.08,lineWidth:0})
+  expect(config.decorations?.[1]).toMatchObject({type:'arrow',arrowHead:'open'})
+})

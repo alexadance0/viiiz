@@ -98,6 +98,7 @@ const decorationSchema = z.looseObject({
   id: text, type: z.enum(['area', 'line', 'horizontal-line', 'vertical-line', 'arrow', 'curved-line']),
   x: number, y: number, width: number, height: number, color: text, opacity: number.min(0).max(1), lineWidth: number.min(0),
   lineType: z.enum(['solid', 'dashed', 'dotted']), startAnchor: anchorSchema.optional(), endAnchor: anchorSchema.optional(),
+  endGap: number.min(0).max(100).optional(),
   controlPoints: z.object({ first: point, second: point }).optional(),
 })
 const kinds = ['dual-axis', 'bar', 'stacked-bar', 'normalized-stacked-bar', 'waterfall', 'horizontal-bar', 'butterfly', 'horizontal-stacked-bar', 'horizontal-normalized-stacked-bar', 'lollipop', 'horizontal-lollipop', 'dumbbell', 'dot-plot', 'arrow-plot', 'bump', 'line', 'spline', 'step-line', 'indexed-line', 'seasonal-line', 'slope', 'range-line', 'step-range-line', 'confidence-line', 'map-russia', 'map-usa', 'map-europe', 'map-world', 'tilemap-russia', 'tilemap-usa', 'tilemap-europe', 'tilemap-world', 'moving-average-line', 'moving-average-scatter', 'heatmap', 'calendar-heatmap', 'treemap', 'sankey', 'pie', 'donut', 'waffle', 'marimekko', 'marimekko-absolute', 'area', 'stacked-area', 'normalized-stacked-area', 'stream-graph', 'scatter', 'bubble', 'connected-scatter', 'boxplot', 'violinplot', 'raincloud', 'histogram', 'kde-plot', 'ridgeline', 'beeswarm', 'strip-plot', 'jitter-plot', 'counts-plot', 'barcode-plot'] as const
