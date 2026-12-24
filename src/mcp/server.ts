@@ -1,5 +1,5 @@
 import { prepareChart, prepareInput } from './prepare'
-import annotationSkill from '../../skills/viiiz-annotations/SKILL.md?raw'
+import { designSkills, skillInput } from './skills'
 import { getEditorLink, editInput, inspectChart, saveChart, showChart } from './projects'
 import { annotationGuide, planning, planChart } from './guidance'
 import { z } from 'zod'
@@ -15,7 +15,7 @@ import { choiceHtml, choiceUri } from './choices'
 export function createServer(storeId = process.env.MCP_STORE_ID) {
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
   const server = new McpServer({
-    name: 'viiiz', title: 'Виииз', version: '1.17.0',
+    name: 'viiiz', title: 'Виииз', version: '1.18.0',
     icons: [{ src: previewOrigin + '/viiiz-mcp.png', mimeType: 'image/png', sizes: ['256x256'] }],
   })
   registerExampleTools(server)
@@ -47,10 +47,10 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   }, async input => ({content:[{type:'text',text:JSON.stringify(prepareChart(input))}]}))
   server.registerTool('plan_chart', {
     title: 'Выбрать график и акценты',
-    description: 'For a known goal without a data table, match reader goal to chart. With a table and open-ended request use analyze_data instead. Never ask about styling. Ask for preference only if ambiguous or requested. Default to basic for simple requests. For editorial layouts use search_examples and get_example. Request annotationHelp for worked examples of curved leaders, rich text and date bands.',
-    inputSchema: { ...planning, annotationHelp: z.boolean().optional() }, annotations: { readOnlyHint:true, openWorldHint:false },
+    description: 'Match goal to chart and load relevant skills. For a screenshot use skills [reference,annotations,typography]. With a table and open-ended request use analyze_data instead. Never ask about styling. Ask for preference only if ambiguous or requested. Default to basic for simple requests. For editorial layouts use search_examples and get_example. Request annotationHelp for worked examples of curved leaders, rich text and date bands.',
+    inputSchema: { ...planning, skills: skillInput, annotationHelp: z.boolean().optional() }, annotations: { readOnlyHint:true, openWorldHint:false },
   }, async input => ({content:[{type:'text',text:JSON.stringify({
-    ...planChart(input), ...(input.annotationHelp && { annotationSkill: annotationSkill.split('---').slice(2).join('---').trim() }),
+    ...planChart(input), skills:designSkills(input.goal,input.skills), ...(input.annotationHelp && { annotationSkill: designSkills('', ['annotations']).annotations }),
   })}]}))
   server.registerTool('list_chart_types', {
     title: 'Типы графиков и роли столбцов',
@@ -65,10 +65,10 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
     annotations: { readOnlyHint: true },
   }, async input => ({ content: [{ type: 'text', text: JSON.stringify(lookupSettings(input)) }] }))
   const widget = { ui:{resourceUri:downloadUri}, 'openai/outputTemplate':downloadUri }
-  const review = 'Private draft only. Inspect the returned PNG for data fidelity, overlap, contrast and clipping. First render counts as 1 of 3. Correct visible issues with update_chart only while remaining > 0. Stop early when good. Always finish with show_chart(projectId,revision) exactly once. Never show intermediate images or keys.'
+  const review = 'Private draft only. Check quality issues against the returned PNG for data fidelity, overlap, contrast and clipping. First render counts as 1 of 3. Correct visible issues with update_chart only while remaining > 0. Stop early when good. Always finish with show_chart(projectId,revision) exactly once. Never show intermediate images or keys.'
   server.registerTool('create_chart', {
     title: 'Создать график Виииз',
-    description: 'New charts only. For open-ended requests first use analyze_data and wait for a choice. For automatic planning use prepare_chart if needed. Use table + roles or rows with xLabel and yLabel or yLabels. Use typed dates, year for years, ySuffix % for percentage points, short source. Preserve all requested series. Prefer simple charts. Use emphasis for top N and period for date bands. ' + annotationGuide + (storeId ? ' For edits always use update_chart. Private storage for seven days after last edit. ' + review : ' Return the widget.'),
+    description: 'New charts only. For ambiguous requests use analyze_data and wait. For delegated decisions use prepare_chart. For a screenshot use plan_chart with reference skill. For automatic planning use prepare_chart if needed. Use table + roles or rows with xLabel and yLabel or yLabels. Use typed dates, year for years, ySuffix % for percentage points, short source. Preserve all requested series. Prefer simple charts. Use emphasis for top N and period for date bands. ' + annotationGuide + (storeId ? ' For edits always use update_chart. Private storage for seven days after last edit. ' + review : ' Return the widget.'),
     inputSchema: chartInput,
     ...(storeId ? {annotations:{destructiveHint:false,openWorldHint:false}} : {_meta:widget}),
   }, async input => saveChart(storeId, input))

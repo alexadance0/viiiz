@@ -1,3 +1,4 @@
+import type { Quality } from './quality'
 import type { ChartInput } from './chart'
 import { parseProject } from '../features/projects/project'
 
@@ -57,7 +58,11 @@ export async function renderChart(file: string, prepare?: { arrange: boolean; pe
     }
     try {
       await draw(file)
-      return { file, image: (await page.screenshot({ type: 'png', timeout: 5000 })).toString('base64') }
+      const quality = await page.evaluate(() => {
+        const host = document.getElementById('chart') as HTMLElement & { quality(): Quality }
+        return host.quality()
+      }).catch(() => undefined)
+      return { file, quality, image: (await page.screenshot({ type: 'png', timeout: 5000 })).toString('base64') }
     } catch (error) {
       if (!prepare) throw error
       return { file }

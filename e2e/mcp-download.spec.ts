@@ -11,7 +11,7 @@ test.beforeAll(() => { execFileSync(process.execPath, ['scripts/build-mcp-previe
 test('widget verifies and downloads the original project without reserializing', async ({ page }) => {
   const title = 'Май <июнь> & «июль»'
   const original = Buffer.from(createChartFile({ ...chartExample('bubble'), title }))
-  const file = { openKey: 'b'.repeat(64), revision: 1, filename: 'chart-abc.viiiz', title, blob: original.toString('base64'), sha256: createHash('sha256').update(original).digest('hex') }
+  const file = { suggestions:['Подписать крайние точки'], openKey: 'b'.repeat(64), revision: 1, filename: 'chart-abc.viiiz', title, blob: original.toString('base64'), sha256: createHash('sha256').update(original).digest('hex') }
   await page.setViewportSize({ width: 650, height: 660 })
   await page.route('**/mcp-preview/*', route => route.fulfill({ path: 'dist/mcp-preview/' + route.request().url().split('/').pop() }))
   await page.route('**/widget', route => route.fulfill({ contentType: 'text/html', body: downloadHtml }))
@@ -31,6 +31,15 @@ test('widget verifies and downloads the original project without reserializing',
   await page.setViewportSize({ width: 320, height: 640 })
   await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(320)
   await page.locator('body').screenshot({ path: 'test-results/mobile.png' })
+  const idea=page.getByRole('button',{name:'Подписать крайние точки'})
+  await expect(idea).toBeVisible()
+  await page.evaluate(()=>window.addEventListener('message',e=>{
+    if(e.data?.method==='ui/message' && e.data.params.content[0].text.includes('Подписать крайние точки'))
+      window.postMessage({jsonrpc:'2.0',id:e.data.id,result:{}},'*')
+  }))
+  await idea.click()
+  await expect(page.getByRole('status')).toContainText('Запрос передан')
+  await expect(idea).toHaveCount(0)
   const ticket = 'c'.repeat(64)
   await page.route('**/api/snapshot?issue', async route => {
     expect(route.request().headers().authorization).toBe('Bearer ' + file.openKey)
@@ -151,7 +160,10 @@ test('MCP fits a shared note to rendered text and saves perpendicular handles at
     title:'Пики',kind:'line',xLabel:'Год',yLabel:'Спрос',xFormat:'year',
     rows:[1,36,5,9,10,20,90].map((y,i)=>({x:2016+i,y})),callouts,
   })
-  const {file,image}=await renderChart(base,{arrange:true,callouts,image:true})
+  const {file,image,quality}=await renderChart(base,{arrange:true,callouts,image:true})
+  expect(quality?.leaders).toBe(2)
+  expect(quality?.counts.gap).toBeUndefined()
+  expect(quality?.counts.arrowText).toBeUndefined()
   const {annotations:[note],decorations:[left,right]}=JSON.parse(file).config
   expect(image).toMatch(/^iVBOR/)
   expect(note.width).toBeLessThan(300)
@@ -166,4 +178,24 @@ test('MCP fits a shared note to rendered text and saves perpendicular handles at
     expect(arrow.controlPoints.second.x).toBe(0)
     expect(arrow.controlPoints.second.y).toBeLessThan(0)
   }
+})
+
+test('quality reports actual label collisions, crossing arrows and faint areas on the final render', async () => {
+  const { renderChart } = await import('../src/mcp/render')
+  const base=createChartFile({
+    kind:'line',title:'Проверка',xLabel:'Год',yLabel:'Цена',xFormat:'year',
+    rows:[1,3,2].map((y,i)=>({x:2020+i,y})),
+    callouts:[
+      {type:'area',x:10,y:15,x2:45,y2:90,color:'#eeeeee',opacity:.02},
+      {type:'text',x:35,y:40,text:'Текст первый'},
+      {type:'text',x:36,y:40,text:'Текст второй',color:'#efefef'},
+      {type:'arrow',x:20,y:25,x2:70,y2:75},
+      {type:'arrow',x:20,y:72,x2:70,y2:25},
+    ]
+  })
+  const {quality,image}=await renderChart(base)
+  expect(image).toBeTruthy()
+  expect(quality?.counts).toMatchObject({faint:1,arrows:1,contrast:1})
+  expect(quality?.issues.some(i=>i.code==='overlap' && i.items.every(s=>s.includes('Текст')))).toBe(true)
+  expect(quality?.counts.arrowText).toBeGreaterThan(0)
 })

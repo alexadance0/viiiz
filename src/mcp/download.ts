@@ -2,7 +2,7 @@ import { baseStyles, brandMark, footerStyles } from './card'
 const domain = process.env.VERCEL_ENV === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_BRANCH_URL
 export const previewOrigin = domain && /^[a-z0-9.-]+$/i.test(domain) ? 'https://' + domain : 'http://127.0.0.1:5175'
 // The template is static. Project data arrives only through the host bridge.
-export const downloadUri = 'ui://viiiz/download-v4.html'
+export const downloadUri = 'ui://viiiz/download-v5.html'
 export const downloadMime = 'text/html;profile=mcp-app'
 export const downloadHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -21,6 +21,9 @@ ${footerStyles}@media(max-width:530px){
   #actions{width:100%}#actions #open,#actions:has(#open[hidden]) #download{flex:1}
   #brand>svg{width:26px}#brand>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 }
+#ideas:not(:empty){display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 14px}
+#ideas button{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:16px;background:transparent;color:var(--ink);padding:6px 12px;cursor:pointer}
+#ideas button:hover{border-color:currentColor}
 </style></head>
 <body><div id="preview" role="img" aria-busy="true" aria-label="График Виииз"></div>
 <footer>
@@ -29,7 +32,7 @@ ${brandMark}<div><strong>Виииз</strong><small id="status" role="status">П�
 <button id="download" aria-label="Скачать .viiiz" title="Скачать .viiiz" disabled><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></svg><span>Скачать .viiiz</span></button>
 <button id="open" hidden>Открыть в Виииз<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></button>
 </div>
-</footer><script>
+</footer><div id="ideas" role="group" aria-label="Идеи для графика"></div><script>
 const button = document.getElementById('download')
 const editor = document.getElementById('open')
 const info = document.getElementById('status')
@@ -57,6 +60,35 @@ let hostDownload = false
 let current
 let nextId = 2
 let openId
+const ideas = document.getElementById('ideas')
+let pending
+function finishIdea(id,ok){
+  if(!pending || pending.id!==id)return
+  clearTimeout(pending.timer)
+  if(ok)ideas.replaceChildren()
+  else for(const item of ideas.children)item.disabled=false
+  info.textContent=ok?'Запрос передан в чат':'Отправьте в чат вручную. '+pending.prompt
+  pending=undefined
+  resize()
+}
+function offer(data){
+  if(!data.revision || !Array.isArray(data.suggestions))return
+  for(const label of data.suggestions.slice(0,2)){
+    const chip=document.createElement('button')
+    chip.textContent=label
+    chip.onclick=async()=>{
+      if(pending)return
+      const id=nextId++
+      const prompt='Виииз, обнови этот график (версия '+data.revision+'). '+label+'. Сохрани остальные настройки и данные.'
+      pending={id,prompt,timer:setTimeout(()=>finishIdea(id,false),12000)}
+      for(const item of ideas.children)item.disabled=true
+      if(window.openai?.sendFollowUpMessage){
+        try{await window.openai.sendFollowUpMessage({prompt});finishIdea(id,true)}catch{finishIdea(id,false)}
+      }else send({id,method:'ui/message',params:{role:'user',content:[{type:'text',text:prompt}]}})
+    }
+    ideas.append(chip)
+  }
+}
 function resize() {
   send({method:'ui/notifications/size-changed',params:{height:document.body.offsetHeight}})
 }
@@ -64,6 +96,9 @@ async function receive(result) {
   const data = result?._meta?.viiiz ?? result?.viiiz
   if (!data || current === data.sha256) return
   const {blob,filename,sha256,title} = data
+  if(pending)clearTimeout(pending.timer)
+  pending=undefined
+  ideas.replaceChildren()
   current = sha256
   dispose?.()
   dispose = undefined
@@ -78,6 +113,7 @@ async function receive(result) {
     if (current !== sha256) return
     if (Array.from(hash, b => b.toString(16).padStart(2,'0')).join('') !== sha256) throw Error()
     preview.hidden = false
+    offer(data)
     void render(bytes,title,sha256)
     info.textContent = (data.revision ? 'Версия ' + data.revision + ' · ' : '') + (bytes.length/1024).toLocaleString('ru',{maximumFractionDigits:1}) + ' КБ'
     button.onclick = () => {
@@ -136,6 +172,7 @@ window.addEventListener('openai:set_globals',globals)
 window.addEventListener('message', event => {
   if (event.source !== parent || event.data?.jsonrpc !== '2.0') return
   const {method,params,id,result,error} = event.data
+  if (pending && id===pending.id) return finishIdea(id,!error && !result?.isError)
   if (id === 1 && result) {
     hostDownload = !!result.hostCapabilities?.downloadFile
     send({method:'ui/notifications/initialized',params:{}})

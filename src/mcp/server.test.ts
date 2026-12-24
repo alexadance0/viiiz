@@ -294,3 +294,12 @@ it('offers only the final chart and the choices widget when storage is enabled',
     expect(invalid.isError).toBe(true)
   } finally { await session.close(); await service.close() }
 })
+
+it('loads only the requested reference guides through MCP and rejects arbitrary file paths', async()=>{
+  const plan=(skills:string[])=>client.callTool({name:'plan_chart',arguments:{goal:'trend',skills}})
+  const response=await plan(['reference','typography','annotations'])
+  const {skills}=JSON.parse((response.content as {text:string}[])[0].text)
+  expect(Object.keys(skills)).toEqual(['reference','typography','annotations'])
+  expect(skills.reference).toContain('PNG')
+  expect((await plan(['../unknown'])).isError).toBe(true)
+})

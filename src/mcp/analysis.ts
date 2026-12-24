@@ -105,6 +105,7 @@ export function analyzeData(input: Input) {
     if(main.max.value!==main.min.value) add('Выделить максимум · '+main.name,main.max.at+' — '+value(main.max.value),['horizontal-bar','bar'],main.name)
   }
   if (whole && !numeric) add('Состав целого','Сравнить доли всех компонентов',timeline?['normalized-stacked-area','normalized-stacked-bar']:['normalized-stacked-bar'])
+  if (choices.length>4) choices.splice(2,choices.length-4)
   // Only the widget needs these series. Keep chronological spacing and missing cells.
   const preview = { x: rows.map((r,i)=>typeof r.key==='number' ? r.key : i),
     series: y.map(name=>({name,values:rows.map(r=>r.row[name])})), timeline }

@@ -1,3 +1,4 @@
+import { designSkills, skillInput } from './skills'
 import { z } from 'zod'
 import { analysisInput, analyzeData } from './analysis'
 import { examples } from './library/catalog'
@@ -5,7 +6,7 @@ import { roleSpec } from './roles'
 import { lookupSettings, settingsInput } from './settings'
 
 export const prepareInput = {
-  ...analysisInput,
+  ...analysisInput, skills: skillInput,
   goal: z.enum(['auto','trend','comparison','relationship','parts']).optional(),
   keys: settingsInput.keys,
 }
@@ -25,6 +26,7 @@ export function prepareChart(input: z.infer<z.ZodObject<typeof prepareInput>>) {
     .map(({id,technique,avoid})=>({id,technique,avoid})).slice(0,2)
   return {
     create:{kind,roles:{x,y},...(unit && !kind.startsWith('normalized') && {ySuffix:unit})},
+    skills:designSkills(kind.startsWith('normalized')?'parts':kind==='line'?'trend':kind==='horizontal-bar'?'comparison':'relationship',input.skills),
     schema:roleSpec(kind), references, warnings, whole, series,
     ...(input.keys?.length && {settings:lookupSettings({kind,keys:input.keys,access:'settings'})}),
     next:'Use create_chart with original table, verified title/source and the proposed fields. Respect explicit choices. Never copy example data.',

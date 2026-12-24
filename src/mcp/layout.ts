@@ -7,12 +7,12 @@ import { parseProject, serializeProject } from '../features/projects/project'
 import { legacyPointElementKey } from '../features/chart-types/line/compiler'
 
 // Sample the same cubic used by the editor, including user-specified handles.
-function trace(shape: ChartDecoration) {
+export function trace(shape: ChartDecoration, steps=20) {
   const { x, y, width, height } = shape
   const { first, second } = decorationControls(shape)
   const path: DecorationPoint[] = []
-  for (let i=1; i<20; i++) {
-    const t=i/20, u=1-t
+  for (let i=1; i<steps; i++) {
+    const t=i/steps, u=1-t
     if (shape.type !== 'curved-line') path.push({ x:x+width*t, y:y+height*t })
     else path.push({
       x:u**3*x+3*u*u*t*first.x+3*u*t*t*second.x+t**3*(x+width),
