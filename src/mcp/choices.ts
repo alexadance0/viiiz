@@ -1,7 +1,8 @@
+import { previewOrigin } from './download'
 import { baseStyles, brandMark, footerStyles } from './card'
 import { miniatures } from './miniatures'
 
-export const choiceUri = 'ui://viiiz/choices-v6.html'
+export const choiceUri = 'ui://viiiz/choices-v7.html'
 export const choiceHtml = `<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -19,7 +20,8 @@ h2{font-size:18px;line-height:1.25;letter-spacing:-.025em;margin:18px 18px 10px}
 #summary{overflow-wrap:anywhere}
 #actions button:focus-visible,textarea:focus-visible{outline:2px solid var(--ink)}
 input{margin:0;accent-color:var(--accent);width:17px;height:17px;flex:none}
-canvas{width:clamp(62px,17vw,100px);height:auto;flex:none}
+.native{overflow:hidden;position:relative;pointer-events:none;background:white;aspect-ratio:480/228}
+canvas,.native{width:clamp(62px,17vw,100px);height:auto;flex:none}
 #items label span{flex:1;min-width:0}
 strong{display:block;font-weight:600;letter-spacing:-.012em}
 small{display:block;font-size:13px;color:var(--muted);margin-top:2px;font-variant-numeric:tabular-nums}
@@ -57,7 +59,24 @@ const submit=el('#submit'),back=el('#back'),heading=el('h2')
 let choices, selected, active, accents=false, timer, pending, preview, sequence=2, summary, direct
 const plots=[]
 function refresh(){
-  plots.forEach(({canvas,c})=>draw(canvas,c,c.kind,preview))
+  plots.forEach(plot=>{
+    const {canvas,c}=plot
+    const file=preview?.native?.[c.kind]
+    if(!file)return draw(canvas,c,c.kind,preview)
+    if(!canvas.isConnected)return
+    if(!document.getElementById('preview-css')){
+      const css=document.createElement('link')
+      css.id='preview-css';css.rel='stylesheet';css.href='${previewOrigin}/mcp-preview/chart.css'
+      document.head.append(css)
+    }
+    const host=document.createElement('span')
+    host.className='native';host.setAttribute('aria-hidden','true')
+    canvas.replaceWith(host)
+    const fail=()=>{host.hidden=true}
+    import('${previewOrigin}/mcp-preview/chart.js').then(({mount})=>{
+      if(host.isConnected)plot.dispose=mount(host,new TextEncoder().encode(file),fail)
+    }).catch(fail)
+  })
 }
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',refresh)
 function receive(data,source){
@@ -88,6 +107,7 @@ function renderStep(next){
   statusLine.textContent=''
   el('#note').hidden=(!direct && accents)||!el('#note').textContent
   el('#items').replaceChildren()
+  plots.forEach(p=>p.dispose?.())
   plots.length=0
   const options=accents?[{title:'Без дополнительных акцентов',detail:'Показать все данные равнозначно.'},...selected.accents]:choices
   const initial=accents?0:choices.indexOf(selected)

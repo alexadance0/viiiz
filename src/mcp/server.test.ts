@@ -48,6 +48,11 @@ afterAll(async () => { await client?.close(); await server.close(); if (http?.li
 
 describe('MCP chart creation', () => {
   const input = { title: 'Продажи', kind: 'bar', xLabel: 'Месяц', yLabel: 'Продажи', rows: [{ x: 'Январь', y: 12 }, { x: 'Февраль', y: 20 }] }
+  it('redirects an unconfirmed type to the chooser before creating a project',async()=>{
+    const result=await client.callTool({name:'create_chart',arguments:input})
+    expect(result.isError).toBe(true)
+    expect(JSON.stringify(result.content)).toContain('analyze_data')
+  })
   it('advertises the Viiiz brand in server metadata', () => {
     expect(client.getServerVersion()).toMatchObject({ title: 'Виииз',
       icons: [{ src: expect.stringMatching(/[/]viiiz-mcp[.]png$/), mimeType: 'image/png', sizes: ['256x256'] }] })
@@ -62,7 +67,7 @@ describe('MCP chart creation', () => {
   })
   it('returns an editable project over MCP', async () => {
     expect((await client.listTools()).tools.map(tool => tool.name)).toContain('create_chart')
-    const result = await client.callTool({ name: 'create_chart', arguments: input })
+    const result = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', ...input } })
     expect(result.isError).not.toBe(true)
     const resource = widgetFile(result)
     expect(resource.filename).toMatch(/^chart-[a-f0-9-]+\.viiiz$/)
@@ -75,7 +80,7 @@ describe('MCP chart creation', () => {
     const labels = ['Доллар США', 'Евро', 'Фунт стерлингов', 'Японская иена', 'Другие валюты']
     const args = { title: 'Валютная структура банковских обязательств', kind: 'line', xLabel: 'Год', yLabels: labels, source: 'Банк международных расчётов; расчёты ФРС США', xFormat: 'year', xStep: 5, ySuffix: '%', rows: data.map(([x, ...values]) => ({ x, values })) }
     const call = async () => {
-      const result = await client.callTool({ name: 'create_chart', arguments: args })
+      const result = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', ...args } })
       expect(result.isError).not.toBe(true)
       return widgetFile(result)
     }
@@ -95,23 +100,23 @@ describe('MCP chart creation', () => {
     expect(scene.plot.series.map(series => series.stroke.color)).toEqual(['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#7A5A00'])
   })
   it('rejects mismatched series lengths', async () => {
-    const result = await client.callTool({ name: 'create_chart', arguments: { title: 'x', kind: 'line', xLabel: 'x', yLabels: ['a', 'b'], rows: [{ x: 1, values: [2] }] } })
+    const result = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', title: 'x', kind: 'line', xLabel: 'x', yLabels: ['a', 'b'], rows: [{ x: 1, values: [2] }] } })
     expect(result.isError).toBe(true)
   })
   it('applies validated editor settings and rejects invalid settings', async () => {
     const args = { title: 'Настройки', kind: 'line', xLabel: 'Год', yLabel: 'Значение', xFormat: 'year', ySuffix: '%', settings: { showLegend: false, gridColor: '#123456', lineColorDistribution: 'last' }, rows: [{ x: 2020, y: 10 }, { x: 2021, y: 20 }] }
-    const result = await client.callTool({ name: 'create_chart', arguments: args })
+    const result = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', ...args } })
     const resource = widgetFile(result)
     expect(parseProject(resource.text).config).toMatchObject({ gridColor: '#123456', showLegend: false, numberSuffix: '%', lineColorDistribution: 'last' })
-    const unknown = await client.callTool({ name: 'create_chart', arguments: { ...args, settings: { unknownSetting: true } } })
+    const unknown = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', ...args, settings: { unknownSetting: true } } })
     expect(unknown.isError).toBe(true)
-    const invalid = await client.callTool({ name: 'create_chart', arguments: { ...args, settings: { gridColor: 17 } } })
+    const invalid = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', ...args, settings: { gridColor: 17 } } })
     expect(invalid.isError).toBe(true)
-    const badYear = await client.callTool({ name: 'create_chart', arguments: { ...args, rows: [{ x: 20, y: 10 }] } })
+    const badYear = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', ...args, rows: [{ x: 20, y: 10 }] } })
     expect(badYear.isError).toBe(true)
   })
   it('rejects invalid data without returning a project', async () => {
-    const result = await client.callTool({ name: 'create_chart', arguments: { ...input, kind: 'scatter' } })
+    const result = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', ...input, kind: 'scatter' } })
     expect(result.isError).toBe(true)
     expect(JSON.stringify(result)).toContain('numeric x')
   })
@@ -168,7 +173,7 @@ describe('MCP settings reference', () => {
     expect(style.markerSize).toMatchObject({ minimum: 2, maximum: 80 })
     const settings = { seriesStyles: series.example, legendLabelColorByCategory: true, showLegend: true,
       annotations: (await lookup({ keys: ['annotations'] })).items[0].example, legendMarker: 'circle', legendPosition: 'bottom' }
-    const result = await client.callTool({ name: 'create_chart', arguments: { ...chart, settings } })
+    const result = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', ...chart, settings } })
     expect(result.isError).not.toBe(true)
     const resource = widgetFile(result)
     expect(parseProject(resource.text).config).toMatchObject(settings)
@@ -177,7 +182,7 @@ describe('MCP settings reference', () => {
     for (const settings of [{ legendPosition: 'middle' }, { seriesStyles: { USD: { markerShape: 'square' } } },
       { seriesStyles: { USD: { markerSize: 81 } } }, { seriesStyles: { USD: { invented: 1 } } },
       { canvasWidth: 10001 }, { valueLabelCount: 0 }, { kind: 'bar' }, { scatterPointSize: 20 }, { title: 'override' }]) {
-      const result = await client.callTool({ name: 'create_chart', arguments: { ...chart, settings } })
+      const result = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', ...chart, settings } })
       expect(result.isError, JSON.stringify(settings)).toBe(true)
       expect(JSON.stringify(result.content)).toContain(Object.keys(settings)[0])
     }
@@ -194,7 +199,7 @@ describe('Chart registry and data roles', () => {
     expect(items.map((item: { kind: string }) => item.kind)).toEqual(chartRegistry.map(p => p.id))
     for (const plugin of chartRegistry) {
       const { example } = await types({ kind: plugin.id })
-      const response = await client.callTool({ name: 'create_chart', arguments: example })
+      const response = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', ...example } })
       expect(response.isError, plugin.id + ': ' + JSON.stringify(response.content).slice(0, 350)).not.toBe(true)
       const resource = widgetFile(response)
       const { table, config } = parseProject(resource.text)
@@ -212,7 +217,7 @@ describe('Column bindings', () => {
   ]
   const table = { columns, rows: [[2023, 10, 11, 0.3, 'Омск'], [2024, 20, 21, 0.6, 'Томск']] }
   async function create(kind: string, roles: Record<string, unknown>, options: Record<string, unknown> = {}) {
-    const result = await client.callTool({ name: 'create_chart', arguments: { kind, title: 'Проверка', table, roles, ...options } })
+    const result = await client.callTool({ name: 'create_chart', arguments: { decision:'user_named_type', kind, title: 'Проверка', table, roles, ...options } })
     if (result.isError) throw Error(JSON.stringify(result.content))
     return parseProject(widgetFile(result).text)
   }
@@ -263,7 +268,7 @@ it('offers a usable annotation example on demand through plan_chart', async () =
   const result = await client.callTool({ name:'plan_chart', arguments:{goal:'trend',annotationHelp:true} })
   const {annotationSkill} = JSON.parse((result.content as {text:string}[])[0].text)
   const note = JSON.parse(annotationSkill.split('```json')[1].split('```')[0])
-  const response = await client.callTool({name:'create_chart',arguments:{
+  const response = await client.callTool({name:'create_chart',arguments:{decision:'user_named_type',
     title:'Пики',kind:'line',xLabel:'Год',yLabels:['Спиннеры','Поп-иты'],
     rows:[1,70,2,1,1,60,1].map((n,i)=>({x:2016+i,values:[n,i===5?90:1]})),callouts:[note],
   }})

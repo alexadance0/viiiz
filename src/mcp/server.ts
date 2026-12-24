@@ -13,11 +13,12 @@ import { registerExampleTools } from './library/tools'
 import { choiceHtml, choiceUri } from './choices'
 
 export function createServer(storeId = process.env.MCP_STORE_ID) {
+  const routing = 'Default for NEW charts: call analyze_data and wait for the user to choose, even for a clear goal like price trends, comparison, or structure. A goal is not a chart type. For data you find online, first verify sources and units, then pass the actual table to analyze_data with sourceMode=research. Never preselect a type on the user’s behalf. Skip only for an explicitly named type, a user selection, reference reproduction or explicit delegation. Edit existing charts directly.'
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
   const server = new McpServer({
-    name: 'viiiz', title: 'Виииз', version: '1.21.0',
+    name: 'viiiz', title: 'Виииз', version: '1.22.0',
     icons: [{ src: previewOrigin + '/viiiz-mcp.png', mimeType: 'image/png', sizes: ['256x256'] }],
-  })
+  }, {instructions:routing})
   registerExampleTools(server)
   server.registerResource('viiiz-download', downloadUri, { mimeType: downloadMime }, async () => ({
     contents: [{ uri: downloadUri, mimeType: downloadMime, text: downloadHtml,
@@ -27,22 +28,22 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   }))
   server.registerResource('viiiz-choices', choiceUri, { mimeType: downloadMime }, async () => ({
     contents: [{ uri: choiceUri, mimeType: downloadMime, text: choiceHtml,
-      _meta: { ui: { prefersBorder: true }, 'openai/widgetDescription': 'The widget already shows visualization options, previews, warnings and a custom input. Do not repeat them in chat.' } }],
+      _meta: { ui: { prefersBorder: true, csp:{resourceDomains:[previewOrigin]} }, 'openai/widgetCSP':{resource_domains:[previewOrigin]}, 'openai/widgetDescription': 'The widget already shows visualization options, previews, warnings and a custom input. Do not repeat them in chat.' } }],
   }))
   server.registerTool('analyze_data', {
     title:'Виииз · Выбор визуализации и акцентов',
-    description:'For open-ended visualization requests or alternatives. One interactive card shows suitable chart types with data previews, then optional evidence-based accents on the chosen chart. Recommend a suitable kind. Pass focus if the user already gave an emphasis. For explicit requests for accent options use accentFor. Skip for a named type without questions, delegated decisions or after selection. Never ask about styling.',
+    description:routing+' For visualization requests or alternatives. One interactive card shows suitable chart types with data previews, then optional evidence-based accents on the chosen chart. Recommend a suitable kind. Pass focus if the user already gave an emphasis. For explicit requests for accent options use accentFor. Skip for a named type without questions, delegated decisions or after selection. Never ask about styling.',
     inputSchema:pickerInput, annotations:{readOnlyHint:true,openWorldHint:false},
     _meta:{ui:{resourceUri:choiceUri},'openai/outputTemplate':choiceUri},
   },async input=>pickTypes(input))
   server.registerTool('prepare_chart', {
     title: 'Подобрать график по данным',
-    description: 'For automatic planning with data, combine analysis, chart selection, column roles, references and optional settings lookup. No widget. Skip if ready to create. For interactive choices use analyze_data instead.',
+    description: 'Only after explicit delegation. For automatic planning with data, combine analysis, chart selection, column roles, references and optional settings lookup. No widget. Skip if ready to create. For interactive choices use analyze_data instead.',
     inputSchema: prepareInput, annotations:{readOnlyHint:true,openWorldHint:false},
   }, async input => ({content:[{type:'text',text:JSON.stringify(prepareChart(input))}]}))
   server.registerTool('plan_chart', {
     title: 'Выбрать график и акценты',
-    description: 'Match goal to chart and load relevant skills. For a screenshot use skills [reference,annotations,typography]. With a table and open-ended request use analyze_data instead. Never ask about styling. Ask for preference only if ambiguous or requested. Default to basic for simple requests. For editorial layouts use search_examples and get_example. Request annotationHelp for worked examples of curved leaders, rich text and date bands.',
+    description: 'Match goal to chart and load relevant skills. For a screenshot use skills [reference,annotations,typography]. With a table and open-ended request use analyze_data instead. Never ask about styling. For new charts without an explicit type use analyze_data. Default to basic for simple requests. For editorial layouts use search_examples and get_example. Request annotationHelp for worked examples of curved leaders, rich text and date bands.',
     inputSchema: { ...planning, skills: skillInput, annotationHelp: z.boolean().optional() }, annotations: { readOnlyHint:true, openWorldHint:false },
   }, async input => ({content:[{type:'text',text:JSON.stringify({
     ...planChart(input), skills:designSkills(input.goal,input.skills), ...(input.annotationHelp && { annotationSkill: designSkills('', ['annotations']).annotations }),
@@ -63,10 +64,15 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   const review = 'Private draft only. Check quality issues against the returned PNG for data fidelity, overlap, contrast and clipping. First render counts as 1 of 3. Correct visible issues with update_chart only while remaining > 0. Stop early when good. Always finish with show_chart(projectId,revision) exactly once. Never show intermediate images or keys.'
   server.registerTool('create_chart', {
     title: 'Создать график Виииз',
-    description: 'New charts only. For ambiguous requests use analyze_data and wait. For delegated decisions use prepare_chart. For a screenshot use plan_chart with reference skill. For automatic planning use prepare_chart if needed. Use table + roles or rows with xLabel and yLabel or yLabels. Use typed dates, year for years, ySuffix % for percentage points, short source. Preserve all requested series. Prefer simple charts. Use emphasis for top N and period for date bands. ' + annotationGuide + (storeId ? ' For edits always use update_chart. Private storage for seven days after last edit. ' + review : ' Return the widget.'),
-    inputSchema: chartInput,
+    description: routing+' New charts only. For delegated decisions use prepare_chart. For a screenshot use plan_chart with reference skill. For automatic planning use prepare_chart if needed. Use table + roles or rows with xLabel and yLabel or yLabels. Use typed dates, year for years, ySuffix % for percentage points, short source. Preserve all requested series. Prefer simple charts. Use emphasis for top N and period for date bands. ' + annotationGuide + (storeId ? ' For edits always use update_chart. Private storage for seven days after last edit. ' + review : ' Return the widget.'),
+    inputSchema: { ...chartInput, decision:z.enum(['user_named_type','user_selected','user_delegated','match_reference','unspecified']).optional()
+      .describe('Why the user authorized this type. Use unspecified for a goal alone, including trends and researched data. user_selected requires an actual reply. Your own recommendation or prepare_chart does not count.') },
     ...(storeId ? {annotations:{destructiveHint:false,openWorldHint:false}} : {_meta:widget}),
-  }, async input => saveChart(storeId, input))
+  }, async ({decision,...input}) => {
+    if(!decision || decision==='unspecified') return {isError:true,content:[{type:'text' as const,
+      text:'No chart created. Call analyze_data with the source table now and WAIT. Do not retry create_chart by guessing a decision. '+routing}]}
+    return saveChart(storeId,input)
+  })
   if (storeId) server.registerTool('show_chart', {
     title: 'Показать готовый график Виииз',
     description: 'Only chart widget. Finalize once with the exact projectId and revision from the reviewed draft. No edits after this until a new user request. Omit revision ONLY to recover the last published card on explicit request.',

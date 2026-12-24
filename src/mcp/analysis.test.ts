@@ -35,7 +35,7 @@ it('requires explicit parts and checks totals, dates and units', () => {
   expect(analyzeData({table:data}).whole).toBe(false)
   expect(analyzeData({table:data,parts:true}).whole).toBe(true)
   expect(analyzeData({table:table(['Год','А'],[[2020,1],[2020,2]])}).timeline).toBe(false)
-  expect(()=>analyzeData({table:table(['Год','А','Б'],[[2020,'40%','60₽']])})).toThrow()
+  expect(analyzeData({table:table(['Год','А','Б'],[[2020,'40%','60₽']])}).mixed).toBe(true)
 })
 
 it('offers relevant chart families without repeating a chart for each accent',()=>{

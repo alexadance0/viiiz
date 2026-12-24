@@ -79,3 +79,19 @@ test('no extra step on a flat series, free text remains available',async({page})
   await page.getByText('Отправить').click()
   await expect(page).toHaveTitle(/Покажи таблицу/)
 })
+
+test('research prices with different units use indexed and independent previews',async({page})=>{
+  await page.setViewportSize({width:540,height:540})
+  await show(page,{table:table(['Год','Нефть','Газ'],[[2021,60,2],[2022,90,8],[2023,70,3],[2024,80,2]]),
+    units:{Нефть:'USD/bbl',Газ:'USD/MMBtu'},context:'prices',goal:'trend',sourceMode:'research'})
+  await expect(page.getByText('Индексный линейный график')).toBeVisible()
+  expect(new Set(await plots(page)).size).toBe(2)
+  await page.locator('body').screenshot({path:'test-results/energy.png'})
+  await page.getByText('Продолжить').click()
+  await expect(page.getByText('Без дополнительных акцентов')).toBeVisible()
+})
+test('specialized options use the editor renderer',async({page})=>{
+  await page.route('**/mcp-preview/*',route=>route.fulfill({path:'dist/mcp-preview/'+route.request().url().split('/').pop(),headers:{'access-control-allow-origin':'*'}}))
+  await show(page,{table:table(['Год','Ставка'],[[2021,5],[2022,12],[2023,8],[2024,15]]),context:'steps'})
+  await expect(page.locator('.native .chart-canvas-shell').first()).toHaveAttribute('data-render-status','settled')
+})

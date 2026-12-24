@@ -3,6 +3,10 @@
 export const miniatures = `
 function draw(canvas,choice,kind,data){
   if(!data?.series?.length)return
+  if(kind==='indexed-line'){
+    kind='line'
+    data={...data,series:data.series.map(s=>({...s,values:s.values.map(v=>v==null?null:v/s.values[0]*100)}))}
+  }
   const ctx=canvas.getContext('2d')
   canvas.hidden=false
   const dark=matchMedia('(prefers-color-scheme:dark)').matches
@@ -134,13 +138,16 @@ function draw(canvas,choice,kind,data){
       if(panels){ctx.translate(100*j/n,0);ctx.scale(1/n,1)}
       ctx.fillStyle=ctx.strokeStyle=color(j)
       if(kind==='line'||(panels&&data.timeline)){
+        const local=s.values.filter(Number.isFinite)
+        const min=Math.min(...local),span=Math.max(...local)-min
+        const lineY=panels&&data.independent?v=>span?41-38*(v-min)/span:22:y
         ctx.lineWidth=j===focus?2.3:focus<0?1.55:1.15
         ctx.beginPath()
         s.values.forEach((v,i)=>{
           if(v==null)return
-          if(s.values[i-1]==null)ctx.moveTo(x(i),y(v))
-          else ctx.lineTo(x(i),y(v))
-          if(!panels && s.values[i-1]==null && s.values[i+1]==null)ctx.fillRect(x(i)-1,y(v)-1,2,2)
+          if(s.values[i-1]==null)ctx.moveTo(x(i),lineY(v))
+          else ctx.lineTo(x(i),lineY(v))
+          if(!panels && s.values[i-1]==null && s.values[i+1]==null)ctx.fillRect(x(i)-1,lineY(v)-1,2,2)
         })
         ctx.stroke()
         if(j===focus && choice.indices){

@@ -88,7 +88,7 @@ function buildChart(input: ChartInput) {
   const colors = input.colors
   const suffixes = new Set(measures.map(field => units.get(field) ?? ''))
   const unit = suffixes.size === 1 ? units.get(measures[0]) : undefined
-  const suffix = input.ySuffix ?? (unit && (unit === '%' || unit === '‰' ? unit : ' ' + unit))
+  const suffix = input.kind==='indexed-line' ? '' : input.ySuffix ?? (unit && (unit === '%' || unit === '‰' ? unit : ' ' + unit))
   const base: ChartConfig = {
     ...createDefaultChartConfig(), ...plugin.defaultConfig, kind: input.kind, title: input.title,
     showSubtitle: false, showNote: false, source: input.source ? 'Источник: ' + input.source.replace(/^(?:(?:источники?|sources?)\s*:\s*)+/i, '') : '', showSource: Boolean(input.source),
@@ -114,8 +114,12 @@ function buildChart(input: ChartInput) {
   }
   if (config.kind === 'indexed-line' || config.kind === 'slope') {
     const positions = [...new Set(table.rows.filter(row => row[xField] != null).map(row => slopePositionKey(row[xField])))]
-    if (config.kind === 'indexed-line') config.indexBaseXValue ??= positions[0]
-    else {
+    if (config.kind === 'indexed-line') {
+      const dates=table.rows.map(row=>row[xField]).filter((v):v is Date=>v instanceof Date)
+      config.indexBaseXValue ??= dates.length
+        ? slopePositionKey(dates.reduce((a,b)=>a<b?a:b))
+        : positions[0]
+    } else {
       if (positions.length < 2) throw Error('slope requires two distinct X positions')
       config.slopeXValues ??= [positions[0], positions.at(-1)!]
       if (new Set(config.slopeXValues).size !== 2 || config.slopeXValues.length !== 2 || config.slopeXValues.some(p => !positions.includes(p))) throw Error('Invalid slopeXValues')
