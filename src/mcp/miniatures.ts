@@ -6,13 +6,51 @@ function draw(canvas,choice,kind,data){
   const ctx=canvas.getContext('2d')
   canvas.hidden=false
   const dark=matchMedia('(prefers-color-scheme:dark)').matches
-  const palette=dark?['#79b9ff','#ff997c','#56d3bb','#c5a6ff','#f4be5c']:['#0864ad','#cd512a','#188577','#8661b0','#bc8119']
+  const palette=dark?['#c6abff','#ff997c','#56d3bb','#f598c3','#f4be5c']:['#6941c6','#cd512a','#188577','#b03c73','#bc8119']
   const muted=dark?'#73737e':'#c3c8d0'
   const focus=data.series.findIndex(s=>s.name===choice.series)
   const seriesColor=i=>palette[i]??('hsl('+Math.round(i*137.508%360)+' 62% '+(dark?'70%':'41%')+')')
   const color=i=>focus<0||i===focus?seriesColor(i):muted
-  if(choice.transform){
-    const ranked=data.series.map((s,i)=>({i,v:choice.transform==='delta'?s.values.at(-1)-s.values[0]:s.values.at(-1)})).sort((a,b)=>b.v-a.v)
+  if(choice.transform==='delta'){
+    const pairs=data.timeline?data.series.map(s=>[s.values[0],s.values.at(-1)]):
+      data.series[0].values.map((v,i)=>[v,data.series[1].values[i]])
+    const values=pairs.flat()
+    const lo=Math.min(...values,kind==='bar'?0:Infinity),hi=Math.max(...values,kind==='bar'?0:-Infinity)
+    const pct=v=>hi===lo ? .5 : (v-lo)/(hi-lo)
+    ctx.setTransform(3,0,0,3,0,0)
+    ctx.clearRect(0,0,100,44)
+    ctx.lineWidth=1.6;ctx.lineCap='round'
+    const line=(x,y,u,v)=>{ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke()}
+    const point=(x,y,r)=>{ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fill()}
+    const step=38/pairs.length
+    pairs.forEach(([a,b],i)=>{
+      const x=5+90*pct(a),u=5+90*pct(b),y=3+(i+.5)*step
+      ctx.strokeStyle=muted
+      if(kind==='slope'){
+        ctx.strokeStyle=ctx.fillStyle=seriesColor(i)
+        const start=40-36*pct(a),end=40-36*pct(b)
+        line(12,start,88,end);point(12,start,2);point(88,end,2)
+      }else if(kind==='bar'){
+        const w=94/pairs.length
+        ;[a,b].forEach((v,j)=>{
+          ctx.fillStyle=seriesColor(j)
+          ctx.fillRect(3+w*(i+.1+.42*j),41-38*pct(0),.38*w,38*(pct(0)-pct(v)))
+        })
+      }else if(kind==='arrow-plot'){
+        ctx.strokeStyle=ctx.fillStyle=seriesColor(b<a?1:0)
+        const h=Math.min(4,step*.38,Math.abs(u-x)*.6)
+        if(a===b)point(x,y,1.6)
+        else{line(x,y,u,y);for(const d of [-1,1])line(u,y,u-Math.sign(u-x)*h,y+d*h*.8)}
+      }else{
+        line(x,y,u,y)
+        ctx.fillStyle=seriesColor(0);point(x,y,Math.min(2.5,step*.4))
+        ctx.fillStyle=seriesColor(1);point(u,y,Math.min(2.5,step*.4))
+      }
+    })
+    return
+  }
+  if(choice.transform==='latest'){
+    const ranked=data.series.map((s,i)=>({i,v:s.values.at(-1)})).sort((a,b)=>b.v-a.v)
     const lo=Math.min(0,...ranked.map(p=>p.v)),hi=Math.max(0,...ranked.map(p=>p.v))
     const pos=v=>4+92*(v-lo)/(hi-lo||1)
     ctx.setTransform(3,0,0,3,0,0)

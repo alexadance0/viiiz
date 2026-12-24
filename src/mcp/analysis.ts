@@ -13,17 +13,19 @@ type Input = z.infer<z.ZodObject<typeof analysisInput>>
 const round = (n: number) => Number(n.toPrecision(12))
 const fmt = (n: number) => round(n).toLocaleString('ru-RU', { maximumSignificantDigits: 12 })
 const kinds = {
+  dumbbell:'Гантельная диаграмма', slope:'Диаграмма наклонов', 'arrow-plot':'Диаграмма со стрелками',
   line: 'Линии', bar: 'Столбцы', 'horizontal-bar': 'Горизонтальные столбцы',
   'dot-plot': 'Точки по категориям', scatter: 'Диаграмма рассеяния', histogram: 'Гистограмма',
   boxplot: 'Ящик с усами', 'normalized-stacked-area': 'Области до 100%',
   'normalized-stacked-bar': 'Столбцы до 100%', composition: 'Отдельные панели',
 }
 
-export const proposalsInput=z.array(z.strictObject({
+export const proposal=z.strictObject({
   task:z.string().trim().min(1).max(85).optional().describe('Short user-facing task in Russian, e.g. Сравнить выручку компаний за последний год. Match intent and selected columns. No numbers, claims or chart names.'),
   intent:z.enum(['trend','leader','peak','change','latest','delta','parts','relationship','distribution','comparison']),
   series:z.string().max(100).optional().describe('Exact measure name for peak or change.'),
-})).min(1).max(4).optional().describe('Propose distinct analytical tasks in priority order. First supported task is recommended. latest ranks the final date, delta compares end minus start, change highlights a rise or fall from an extreme. Omit if unclear. Never infer parts without confirmation.')
+})
+export const proposalsInput=z.array(proposal).min(1).max(4).optional().describe('Propose distinct analytical tasks in priority order. First supported task is recommended. latest ranks the final date, delta compares end minus start, change highlights a rise or fall from an extreme. Omit if unclear. Never infer parts without confirmation.')
 type Proposal=NonNullable<z.infer<typeof proposalsInput>>[number]
 type Intent=Proposal['intent']
 
@@ -90,6 +92,7 @@ export function analyzeData(input: Input, proposals:Proposal[]=[]) {
   const add = (intent:Intent,title:string,detail:string,options:(keyof typeof kinds)[],reason:string,focus?:string,transform?:Choice['transform']) =>
     candidates.push({intent,title,detail,series:focus,reason:reason.replace(/\.\.$/,'.'),transform,
       charts:options.filter(kind=>kind!=='composition'||y.length<=12).map(kind=>({kind,label:kinds[kind]}))})
+  const paired:(keyof typeof kinds)[]=['dumbbell','slope','bar','arrow-plot']
   const main=series[0]
   const span=rows[0].label+'–'+rows.at(-1)!.label
   const lines:(keyof typeof kinds)[]=many?['line','composition']:['line','bar']
@@ -129,10 +132,10 @@ export function analyzeData(input: Input, proposals:Proposal[]=[]) {
       const best=ranked[0].last!, next=ranked[1].last!
       add('latest','Сравнить результаты за '+best.at,ranked[0].name+' и '+ranked[1].name+' — '+value(best.value)+' и '+value(next.value),
         ['horizontal-bar','dot-plot'],best.value===next.value?'Максимум делят несколько рядов.':'Разрыв между первым и вторым местом — '+gap(best.value-next.value)+'.',undefined,'latest')
-      if(series.every(s=>s.first?.i===0) && series.some(s=>s.delta)){
+      if(series.every(s=>s.first?.i===0) && (series.some(s=>s.delta) || proposals.some(p=>p.intent==='delta'))){
         const largest=series.slice().sort((a,b)=>Math.abs(b.delta!)-Math.abs(a.delta!))[0]
         add('delta','Сравнить изменения за '+span,largest.name+' · '+changeValue(largest.delta!),
-          ['horizontal-bar','dot-plot'],'Разница между началом и концом показывает масштаб изменений у каждого ряда.',undefined,'delta')
+          paired,'Разница между началом и концом показывает масштаб изменений у каждого ряда.',undefined,'delta')
       }
     }
     add('trend',many?'Сравнить динамику всех рядов':'Показать динамику · '+main.name,
@@ -145,6 +148,10 @@ export function analyzeData(input: Input, proposals:Proposal[]=[]) {
     add('distribution','Показать распределение · '+main.name,'От '+value(main.min.value)+' до '+value(main.max.value),
       ['histogram','boxplot'],'Можно увидеть, где сосредоточены наблюдения.',main.name)
   } else {
+    if(y.length===2 && !missing && (y.every(name=>/^\d{4}$/.test(name)) || proposals.some(p=>p.intent==='delta'))){
+      add('delta','Сравнить изменения по категориям',y.join(' → '),paired,
+        'Для каждой категории есть оба значения.',undefined,'delta')
+    }
     add('comparison','Сравнить категории · '+x,many?y.join(', '):main.name+' · от '+value(main.min.value)+' до '+value(main.max.value),
       many?['horizontal-bar','composition']:['horizontal-bar','dot-plot'],'Общая шкала помогает оценить разницу между категориями.')
     const s=series.find(s=>s.name===requested('peak'))??main
