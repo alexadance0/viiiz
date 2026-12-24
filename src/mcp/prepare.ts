@@ -13,10 +13,10 @@ export const prepareInput = {
 
 // Single read-only planning call. Do not echo the original table or example data.
 export function prepareChart(input: z.infer<z.ZodObject<typeof prepareInput>>) {
-  const { x, y, unit, timeline, warnings, series, whole, choices } =
+  const { x, y, unit, timeline, warnings, series, whole, numeric, missingX } =
     analyzeData(input)
   if (input.goal==='parts' && !whole) warnings.push('Подтвердите, что ряды составляют целое, и проверьте суммы перед нормированием.')
-  const numericX=choices.some(c=>c.charts.some(chart=>chart.kind==='scatter'))
+  const numericX=numeric && !missingX
   if (input.goal==='relationship' && !numericX) throw Error('Choose a numeric X column for a scatter plot.')
   if (input.goal==='trend' && !timeline) throw Error('Check dates and duplicate periods before plotting a trend.')
   const kind=whole && (input.goal==='parts' || !input.goal || input.goal==='auto')

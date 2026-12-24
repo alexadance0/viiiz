@@ -1,7 +1,7 @@
 import { baseStyles, brandMark, footerStyles } from './card'
 import { miniatures } from './miniatures'
 
-export const choiceUri = 'ui://viiiz/choices-v5.html'
+export const choiceUri = 'ui://viiiz/choices-v6.html'
 export const choiceHtml = `<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -36,71 +36,87 @@ footer{margin-top:6px;flex-wrap:wrap}
   #items label{gap:9px;padding:9px 7px}small{font-size:12px}
   #actions button{padding:10px 12px}
 }
+#actions #back[hidden]{display:none}
+#actions #back{background:transparent;color:var(--ink);padding-inline:6px}
+h2:focus{outline:none}
+@media(max-width:360px){footer:has(#back:not([hidden])) #brand strong{display:none}}
 </style>
-<body><h2>Что хотите показать?</h2><small id="summary"></small>
+<body><h2 tabindex="-1">Как визуализировать данные?</h2><small id="summary"></small>
 <form hidden>
 <div id="items"></div>
 <textarea hidden maxlength="600" aria-label="Свой вариант" placeholder="Что хотите показать?"></textarea>
 <p id="note" hidden></p>
 <p id="status" role="status"></p>
 <footer>${brandMark}<strong>Виииз</strong></div>
-<div id="actions"><button>Построить</button></div></footer></form>
+<div id="actions"><button type="button" id="back" hidden>Назад</button><button id="submit">Построить</button></div></footer></form>
 <script>
 ${miniatures}
 const el=s=>document.querySelector(s), form=el('form'), custom=el('textarea'), statusLine=el('#status')
 const send=msg=>parent.postMessage({jsonrpc:'2.0',...msg},'*')
-let active, pickingType, choices, timer, pending, preview, sequence=2
+const submit=el('#submit'),back=el('#back'),heading=el('h2')
+let choices, selected, active, accents=false, timer, pending, preview, sequence=2, summary, direct
 const plots=[]
 function refresh(){
-  plots.forEach(({canvas,c})=>draw(canvas,c,c.charts[0].kind,preview))
+  plots.forEach(({canvas,c})=>draw(canvas,c,c.kind,preview))
 }
 matchMedia('(prefers-color-scheme:dark)').addEventListener('change',refresh)
 function receive(data,source){
   if(source && !preview){preview=source;refresh()}
   if(choices || !data?.choices?.length)return
   choices=data.choices
-  pickingType=data.stage==='type'
-  if(pickingType){
-    el('h2').textContent=data.intent==='delta'?'Как показать изменения?':'Какой график выбрать?'
-    el('#summary').textContent=data.task
-    custom.placeholder='Какой график вы хотите построить?'
-  }
+  selected=choices[0]
+  direct=data.direct
   const count=(n,forms)=>n+' '+forms[new Intl.PluralRules('ru').select(n)]
-  if(data.y && data.observations)el('#summary').textContent=[
+  summary=[
     count(data.y.length,{one:'ряд',few:'ряда',many:'рядов'}),
     count(data.rows,data.yearly?{one:'год',few:'года',many:'лет'}:data.timeline?{one:'дата',few:'даты',many:'дат'}:{one:'строка',few:'строки',many:'строк'}),
     count(data.observations,{one:'значение',few:'значения',many:'значений'})
   ].join(' · ')
-  form.hidden=false
-  statusLine.textContent=''
+  if(data.focus)summary+=' · '+data.focus
   if(data.warnings?.length){el('#note').hidden=false;el('#note').textContent=data.warnings.join(' ')}
-  const options=[...choices,{title:'Свой вариант',detail:''}]
-  options.forEach((c,i)=>{
+  form.hidden=false
+  renderStep(direct)
+}
+back.onclick=()=>{renderStep(false);heading.focus()}
+function renderStep(next){
+  accents=next
+  back.hidden=!accents||direct
+  heading.textContent=accents?'На чём сделать акцент?':'Как визуализировать данные?'
+  el('#summary').textContent=accents?selected.title:summary
+  custom.placeholder=accents?'Что выделить на графике?':'Как показать данные?'
+  custom.value=''
+  statusLine.textContent=''
+  el('#note').hidden=(!direct && accents)||!el('#note').textContent
+  el('#items').replaceChildren()
+  plots.length=0
+  const options=accents?[{title:'Без дополнительных акцентов',detail:'Показать все данные равнозначно.'},...selected.accents]:choices
+  const initial=accents?0:choices.indexOf(selected)
+  ;[...options,{title:'Свой вариант',detail:''}].forEach((c,i)=>{
     const label=document.createElement('label'), radio=document.createElement('input'), text=document.createElement('span')
-    radio.type='radio';radio.name='choice';radio.checked=i===0
+    radio.type='radio';radio.name='choice';radio.checked=i===initial
     const title=document.createElement('strong'), detail=document.createElement('small')
     title.textContent=c.title
     detail.textContent=c.detail
-    if(c.reason){
+    if(c.reason && choices.length>1){
       const badge=document.createElement('small'),reason=document.createElement('small')
       badge.className='recommend';badge.textContent='Рекомендуем'
       reason.className='reason';reason.textContent=c.reason
       text.append(badge,title,detail,reason)
     }else text.append(title,detail)
-    if(c.charts){
+    if(i<options.length){
       const canvas=document.createElement('canvas')
       canvas.width=300;canvas.height=132;canvas.hidden=true;canvas.setAttribute('aria-hidden','true')
-      plots.push({canvas,c});label.append(canvas)
+      plots.push({canvas,c:accents?{...c,kind:selected.kind,transform:selected.transform}:c});label.append(canvas)
     }
     label.append(text,radio);el('#items').append(label)
     radio.onchange=()=>{
-      active=choices[i]
+      active=options[i]
+      if(!accents && active)selected=active
       custom.hidden=!!active;custom.required=!active
-      el('button').textContent=!active?'Отправить':!pickingType && active.charts.length>1?'Продолжить':'Построить'
+      submit.textContent=!active?'Отправить':!accents && selected.accents.length?'Продолжить':'Построить'
       if(!active)custom.focus()
-      refresh()
     }
-    if(!i)radio.onchange()
+    if(i===initial)radio.onchange()
   })
   refresh()
 }
@@ -108,19 +124,23 @@ function finish(ok){
   if(!pending)return
   clearTimeout(timer)
   statusLine.textContent=ok?'Выбор передан в чат.':'Отправьте в чат вручную — '+pending
-  el('button').disabled=ok
+  back.disabled=submit.disabled=ok
   form.querySelectorAll('input,textarea').forEach(field=>field.disabled=ok)
   pending=''
 }
 form.onsubmit=async event=>{
   event.preventDefault()
   if(pending || (!active && !custom.value.trim()))return
-  const number=choices.indexOf(active)+1
-  if(!active)pending=(pickingType?'Виииз, для выбранной задачи используй мой тип графика — ':'Виииз, моя задача — ')+custom.value.trim()
-  else if(pickingType)pending='Виииз, построй график для выбранной задачи. Тип графика — '+active.charts[0].label+'.'
-  else pending='Виииз, выбираю задачу №'+number+'. '+(active.charts.length>1?'Предложи подходящие типы графиков отдельной карточкой.':'Построй график по исходной таблице.')
+  if(active && !accents && selected.accents.length){renderStep(true);heading.focus();return}
+  const number=choices.indexOf(selected)+1
+  const chart='Виииз, построй по исходной таблице вариант №'+number+' — '+selected.title+'. '
+  if(!active)pending=accents?chart+'Мой акцент — '+custom.value.trim():'Виииз, мой вариант — '+custom.value.trim()
+  else if(accents){
+    const index=selected.accents.indexOf(active)
+    pending=chart+(index<0?'Без дополнительных акцентов.':'Акцент №'+(index+1)+' — '+active.title.split(' · ')[0]+'.')
+  }else pending=chart.trim()
   form.querySelectorAll('input,textarea').forEach(field=>field.disabled=true)
-  el('button').disabled=true;statusLine.textContent='Передаём выбор…'
+  back.disabled=submit.disabled=true;statusLine.textContent='Передаём выбор…'
   timer=setTimeout(()=>finish(false),12000)
   if(window.openai?.sendFollowUpMessage){
     try{await window.openai.sendFollowUpMessage({prompt:pending});finish(true)}catch{finish(false)}
@@ -139,6 +159,6 @@ const globals=()=>{
   receive(window.openai?.toolOutput,(meta?.mcp_tool_result??meta?.call_tool_result??meta)?.preview)
 }
 window.addEventListener('openai:set_globals',globals)
-send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz-choices',version:'1.3.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
+send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz-choices',version:'1.4.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
 globals()
 </script></body></html>`

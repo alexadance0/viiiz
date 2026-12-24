@@ -1,84 +1,81 @@
-import { test, expect } from '@playwright/test'
+import { test, expect, type Page } from '@playwright/test'
 import { pickTypes } from '../src/mcp/typePicker'
 import { choiceHtml } from '../src/mcp/choices'
-import { analyzeData } from '../src/mcp/analysis'
 import { currencyData } from '../src/mcp/currencyData.fixture'
 import { tableInput } from '../src/mcp/roles'
 
-for (const custom of [false,true]) test('currency choice '+(custom?'free text':'task'), async ({page})=>{
-  const table=tableInput.parse({columns:['Год','Доллар США','Евро','Фунт','Иена','Другие'].map(name=>({name})),rows:currencyData})
-  const {preview,...data}=analyzeData({table,unit:'%'})
+const table=(names:string[],rows:number[][])=>tableInput.parse({columns:names.map(name=>({name})),rows})
+async function show(page:Page,input:Parameters<typeof pickTypes>[0]){
   await page.setContent(choiceHtml)
-  await page.evaluate(({structuredContent,preview})=>{
+  await page.evaluate(params=>{
     window.addEventListener('message',e=>{
       if(e.data.method==='ui/message'){
         document.title=e.data.params.content[0].text
         window.postMessage({jsonrpc:'2.0',id:e.data.id,result:{}},'*')
       }
     })
-    window.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params:{structuredContent,_meta:{preview}}},'*')
-  },{structuredContent:data,preview})
-  await expect(page.getByText(/Показать лидерство/)).toBeVisible()
-  await expect(page.locator('canvas:visible')).toHaveCount(4)
-  const types=page.getByRole('radiogroup',{name:'Тип графика'})
-  await expect(types).toHaveCount(0)
-  await expect(page.getByText('Отдельные панели')).toHaveCount(0)
-  const colors=await page.locator('canvas').evaluateAll(nodes=>nodes.map(node=>{
-    const canvas=node as HTMLCanvasElement
-    const pixels=canvas.getContext('2d')!.getImageData(0,0,canvas.width,canvas.height).data
-    const result=new Set<string>()
-    for(let i=0;i<pixels.length;i+=4){
-      const [r,g,b,a]=pixels.subarray(i,i+4)
-      if(a===255 && Math.max(r,g,b)-Math.min(r,g,b)>50)result.add([r,g,b].join(','))
-    }
-    return [...result]
-  }))
-  const accents=[colors[0][0],colors[2][0]]
-  expect(new Set(accents).size).toBe(2)
-  expect(colors[1]).toEqual(expect.arrayContaining(accents))
-  expect(colors[3]).toEqual(expect.arrayContaining(accents))
+    window.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params},'*')
+  },pickTypes(input))
+  await expect(page.locator('form')).toBeVisible()
+}
+const plots=(page:Page)=>page.locator('canvas:visible').evaluateAll(nodes=>nodes.map(c=>(c as HTMLCanvasElement).toDataURL()))
+const sample=table(['Год','А','Б','В','Г'],[[2024,10,26,30,17],[2025,23,19,34,10]])
+
+test('one chooser keeps the chart while changing the emphasis',async({page})=>{
+  await page.setViewportSize({width:570,height:560})
+  await show(page,{table:table(['Год','Доллар США','Евро','Фунт','Иена','Другие'],currencyData),unit:'%'})
+  await expect(page.getByRole('heading')).toHaveText('Как визуализировать данные?')
   await expect(page.getByText('Рекомендуем')).toHaveCount(1)
-  await expect(page.getByText(data.choices[0].reason!)).toBeVisible()
+  await expect(page.getByText(/Лидерство/)).toHaveCount(0)
+  const initial=await plots(page)
+  expect(new Set(initial).size).toBe(4)
+  await page.locator('body').screenshot({path:'test-results/visualizations.png'})
+  await page.getByText('Композиция графиков').click()
+  await page.getByText('Продолжить').click()
+  await expect(page).toHaveTitle('')
+  await expect(page.getByRole('heading')).toHaveText('На чём сделать акцент?')
   await expect(page.locator('#items input').first()).toBeChecked()
-  await page.setViewportSize({width:custom?320:768,height:720})
-  await expect(page.getByRole('heading')).toHaveText('Что хотите показать?')
-  expect(await page.evaluate(()=>document.body.scrollWidth <= window.innerWidth)).toBe(true)
-  await page.screenshot({path:'test-results/choice-'+custom+'.png',fullPage:true})
-  if(custom){
-    await page.getByText('Свой вариант').click()
-    await expect(types).toBeHidden()
-    await page.getByRole('textbox').fill('Сравни иену и фунт')
-  }else{
-    await page.getByText(/снижение · Евро/).click()
-    await expect(page.getByRole('button')).toHaveText('Продолжить')
-    await page.emulateMedia({colorScheme:'dark'})
-    await page.screenshot({path:'test-results/choice-dark.png'})
-  }
-  await page.getByRole('button').click()
-  await expect(page).toHaveTitle(custom?/Сравни иену и фунт/:/№3.*отдельной карточкой/)
+  expect((await plots(page))[0]).toBe(initial[1])
+  await page.getByText('Назад').click()
+  await expect(page.locator('#items input').nth(1)).toBeChecked()
+  await page.getByText('Линейный график').click()
+  await page.getByText('Продолжить').click()
+  const accents=await plots(page)
+  expect(accents[0]).toBe(initial[0])
+  expect(new Set(accents).size).toBe(accents.length)
+  await page.getByText('Снижение · Евро').click()
+  await page.locator('body').screenshot({path:'test-results/accents.png'})
+  await page.getByText('Построить').click()
+  await expect(page).toHaveTitle(/Линейный график.*Акцент №2.*Снижение/)
   await expect(page.getByRole('status')).toContainText('передан')
 })
-
-test('separate chart picker draws four endpoint comparisons and submits just the selected type',async({page})=>{
-  const table=tableInput.parse({columns:['Год','А','Б','В','Г'].map(name=>({name})),rows:[[2024,10,26,30,17],[2025,23,19,34,10]]})
-  const result=pickTypes({table,task:{intent:'delta',task:'Сравнить продажи за два года'}})
-  await page.setContent(choiceHtml)
-  await page.evaluate(params=>{
-    window.addEventListener('message',e=>{
-      if(e.data.method==='ui/message')document.title=e.data.params.content[0].text
-    })
-    window.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params},'*')
-  },result)
-  await expect(page.getByRole('heading')).toHaveText('Как показать изменения?')
-  await expect(page.getByText('Сравнить продажи за два года')).toBeVisible()
-  await expect(page.locator('canvas:visible')).toHaveCount(4)
-  const plots=await page.locator('canvas').evaluateAll(nodes=>nodes.map(c=>(c as HTMLCanvasElement).toDataURL()))
-  expect(new Set(plots).size).toBe(4)
+test('paired previews, mobile, custom accent',async({page})=>{
+  await show(page,{table:sample,goal:'endpoints'})
+  expect(new Set(await plots(page)).size).toBe(4)
   await page.getByText('Диаграмма со стрелками').click()
-  await page.setViewportSize({width:540,height:450})
-  await page.screenshot({path:'test-results/type-picker.png',fullPage:true})
+  await page.getByText('Продолжить').click()
   await page.setViewportSize({width:320,height:680})
+  await page.emulateMedia({colorScheme:'dark'})
+  await page.getByText('Свой вариант').click()
+  await page.getByRole('textbox').fill('Выделить Г')
   expect(await page.evaluate(()=>document.body.scrollWidth <=window.innerWidth)).toBe(true)
-  await page.getByRole('button',{name:'Построить'}).click()
-  await expect(page).toHaveTitle(/Тип графика — Диаграмма со стрелками/)
+  await page.getByText('Отправить').click()
+  await expect(page).toHaveTitle(/Диаграмма со стрелками.*Выделить Г/)
+})
+test('normalized previews use shares and allow a neutral chart',async({page})=>{
+  await show(page,{table:sample,parts:true,accentFor:'normalized-stacked-bar'})
+  await expect(page.getByText('Назад')).toBeHidden()
+  const views=await plots(page)
+  expect(views.length).toBeGreaterThan(1)
+  expect(new Set(views).size).toBe(views.length)
+  await page.getByText('Построить').click()
+  await expect(page).toHaveTitle(/Нормированные столбцы.*Без дополнительных акцентов/)
+})
+test('no extra step on a flat series, free text remains available',async({page})=>{
+  await show(page,{table:table(['Год','А'],[[2020,3],[2021,3],[2022,3]])})
+  await expect(page.getByText('Построить')).toBeVisible()
+  await page.getByText('Свой вариант').click()
+  await page.getByRole('textbox').fill('Покажи таблицу')
+  await page.getByText('Отправить').click()
+  await expect(page).toHaveTitle(/Покажи таблицу/)
 })

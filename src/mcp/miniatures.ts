@@ -10,6 +10,7 @@ function draw(canvas,choice,kind,data){
   const muted=dark?'#73737e':'#c3c8d0'
   const focus=data.series.findIndex(s=>s.name===choice.series)
   const seriesColor=i=>palette[i]??('hsl('+Math.round(i*137.508%360)+' 62% '+(dark?'70%':'41%')+')')
+  const entityColor=(i,j)=>choice.entity==null || choice.entity===i?seriesColor(j):muted
   const color=i=>focus<0||i===focus?seriesColor(i):muted
   if(choice.transform==='delta'){
     const pairs=data.timeline?data.series.map(s=>[s.values[0],s.values.at(-1)]):
@@ -27,24 +28,24 @@ function draw(canvas,choice,kind,data){
       const x=5+90*pct(a),u=5+90*pct(b),y=3+(i+.5)*step
       ctx.strokeStyle=muted
       if(kind==='slope'){
-        ctx.strokeStyle=ctx.fillStyle=seriesColor(i)
+        ctx.strokeStyle=ctx.fillStyle=entityColor(i,i)
         const start=40-36*pct(a),end=40-36*pct(b)
         line(12,start,88,end);point(12,start,2);point(88,end,2)
       }else if(kind==='bar'){
         const w=94/pairs.length
         ;[a,b].forEach((v,j)=>{
-          ctx.fillStyle=seriesColor(j)
+          ctx.fillStyle=entityColor(i,j)
           ctx.fillRect(3+w*(i+.1+.42*j),41-38*pct(0),.38*w,38*(pct(0)-pct(v)))
         })
       }else if(kind==='arrow-plot'){
-        ctx.strokeStyle=ctx.fillStyle=seriesColor(b<a?1:0)
+        ctx.strokeStyle=ctx.fillStyle=entityColor(i,b<a?1:0)
         const h=Math.min(4,step*.38,Math.abs(u-x)*.6)
         if(a===b)point(x,y,1.6)
         else{line(x,y,u,y);for(const d of [-1,1])line(u,y,u-Math.sign(u-x)*h,y+d*h*.8)}
       }else{
         line(x,y,u,y)
-        ctx.fillStyle=seriesColor(0);point(x,y,Math.min(2.5,step*.4))
-        ctx.fillStyle=seriesColor(1);point(u,y,Math.min(2.5,step*.4))
+        ctx.fillStyle=entityColor(i,0);point(x,y,Math.min(2.5,step*.4))
+        ctx.fillStyle=entityColor(i,1);point(u,y,Math.min(2.5,step*.4))
       }
     })
     return
@@ -58,7 +59,7 @@ function draw(canvas,choice,kind,data){
     ctx.fillStyle=muted;ctx.fillRect(pos(0)-.35,2,.7,40)
     const step=40/ranked.length
     ranked.forEach(({i,v},j)=>{
-      ctx.fillStyle=seriesColor(i)
+      ctx.fillStyle=entityColor(i,i)
       const cy=2+step*(j+.5)
       if(kind==='dot-plot'){
         ctx.beginPath();ctx.arc(pos(v),cy,Math.min(2,step*.42),0,Math.PI*2);ctx.fill()
@@ -81,7 +82,12 @@ function draw(canvas,choice,kind,data){
   const main=data.series[0].values
   if(kind==='scatter'){
     ctx.fillStyle=seriesColor(Math.max(0,focus))
-    main.forEach((v,i)=>{if(v!=null)dot(x(i),y(v),1.7)})
+    main.forEach((v,i)=>{
+      if(v==null)return
+      const chosen=choice.indices?.includes(i)
+      ctx.fillStyle=choice.indices&&!chosen?muted:seriesColor(0)
+      dot(x(i),y(v),chosen?2.8:1.7)
+    })
   }else if(kind==='histogram'||kind==='boxplot'){
     const a=main.filter(Number.isFinite).sort((a,b)=>a-b)
     const pos=v=>(v-a[0])/(a[a.length-1]-a[0]||1)
@@ -98,6 +104,7 @@ function draw(canvas,choice,kind,data){
     }
   }else if(kind.startsWith('normalized')){
     const levels=main.map((_,i)=>data.series.reduce((sum,s)=>sum+s.values[i],0))
+    const points=[]
     data.series.forEach((s,j)=>{
       ctx.fillStyle=color(j)
       const top=s.values.map((_,i)=>41-38*levels[i]/data.series.reduce((sum,a)=>sum+a.values[i],0))
@@ -105,8 +112,18 @@ function draw(canvas,choice,kind,data){
         ctx.beginPath();ctx.moveTo(3,41);top.forEach((v,i)=>ctx.lineTo(x(i),v))
         ctx.lineTo(97,41);ctx.fill()
       }else top.forEach((v,i)=>ctx.fillRect(2+96*i/top.length,v,80/top.length,41-v))
-      s.values.forEach((v,i)=>levels[i]-=v)
+      s.values.forEach((v,i)=>{
+        levels[i]-=v
+        if(j===focus && choice.indices?.includes(i)){
+          const bottom=41-38*levels[i]/data.series.reduce((sum,a)=>sum+a.values[i],0)
+          points.push([kind.endsWith('area')?x(i):2+(96*i+40)/top.length,(top[i]+bottom)/2])
+        }
+      })
     })
+    for(const [a,b] of points){
+      ctx.fillStyle=dark?'#242428':'#fff';dot(a,b,3.2)
+      ctx.fillStyle=seriesColor(focus);dot(a,b,2.1)
+    }
   }else{
     const panels=kind==='composition'
     const n=data.series.length
@@ -126,19 +143,22 @@ function draw(canvas,choice,kind,data){
           if(!panels && s.values[i-1]==null && s.values[i+1]==null)ctx.fillRect(x(i)-1,y(v)-1,2,2)
         })
         ctx.stroke()
-        if(j===focus && (choice.intent==='peak'||choice.intent==='change')){
-          const valid=s.values.filter(Number.isFinite)
-          const indices=choice.intent==='peak'?[s.values.indexOf(Math.max(...valid))]:[s.values.length-1]
-          for(const i of indices)if(s.values[i]!=null)dot(x(i),y(s.values[i]),2.8)
+        if(j===focus && choice.indices){
+          for(const i of choice.indices){
+            ctx.save()
+            ctx.translate(x(i),y(s.values[i]))
+            if(panels)ctx.scale(n,1)
+            dot(0,0,2.8)
+            ctx.restore()
+          }
         }
       }else{
         const horizontal=kind!=='bar'
         const step=(horizontal?38:94)/s.values.length
         const size=step*.8/(panels?1:n)
-        const max=Math.max(...s.values.filter(Number.isFinite))
         s.values.forEach((v,i)=>{
           if(v==null)return
-          if(focus>=0)ctx.fillStyle=j===focus&&v===max?seriesColor(j):muted
+          if(focus>=0)ctx.fillStyle=j===focus&&(!choice.indices||choice.indices.includes(i))?seriesColor(j):muted
           const at=3+step*(i+.1)+(panels?0:j*size)
           if(kind==='dot-plot')dot(3+94*norm(v),at+size/2,1.8)
           else if(horizontal)ctx.fillRect(3+94*norm(0),at,94*(norm(v)-norm(0)),size)

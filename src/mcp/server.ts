@@ -1,4 +1,4 @@
-import { buildGuide, pickerInput, pickTypes } from './typePicker'
+import { pickerInput, pickTypes } from './typePicker'
 import { prepareChart, prepareInput } from './prepare'
 import { designSkills, skillInput } from './skills'
 import { getEditorLink, editInput, inspectChart, saveChart, showChart } from './projects'
@@ -10,13 +10,12 @@ import { listChartTypes } from './chartTypes'
 import { createKinds, lookupSettings, settingsInput } from './settings'
 import { chartInput } from './chart'
 import { registerExampleTools } from './library/tools'
-import { analysisInput, analyzeData, proposalsInput } from './analysis'
 import { choiceHtml, choiceUri } from './choices'
 
 export function createServer(storeId = process.env.MCP_STORE_ID) {
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
   const server = new McpServer({
-    name: 'viiiz', title: 'Виииз', version: '1.20.0',
+    name: 'viiiz', title: 'Виииз', version: '1.21.0',
     icons: [{ src: previewOrigin + '/viiiz-mcp.png', mimeType: 'image/png', sizes: ['256x256'] }],
   })
   registerExampleTools(server)
@@ -31,19 +30,8 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
       _meta: { ui: { prefersBorder: true }, 'openai/widgetDescription': 'The widget already shows visualization options, previews, warnings and a custom input. Do not repeat them in chat.' } }],
   }))
   server.registerTool('analyze_data', {
-    title: 'Виииз · Выбор задачи',
-    description: 'Only for open-ended requests with data where the analytical task is unclear. If the task is known and the user wants type options use choose_chart_type directly. Pass proposals with up to 4 distinct tasks in the user’s vocabulary based on the table. Lead with the best-supported task for this user. Match intents and series precisely. The card validates it, explains why and shows alternative tasks with previews. Respond with one invitation only. Wait for a choice or free text. Skip for specific or automatic requests and after a choice. Never ask about styling, audience or publication format.',
-    inputSchema: {...analysisInput, proposals:proposalsInput}, annotations: { readOnlyHint:true, openWorldHint:false },
-    _meta: { ui: { resourceUri: choiceUri }, 'openai/outputTemplate': choiceUri },
-  }, async input => {
-    const { preview, choices, warnings, whole, ...facts } = analyzeData(input,input.proposals)
-    return { structuredContent: { choices, warnings, whole, ...facts }, _meta: { preview }, content: [
-      { type:'text', text:'Task card only. Say «Выберите задачу в карточке или предложите свою.» and STOP. Never list types here. If unavailable, list tasks and the first reason only. On reply map the 1-based task number to choices. If there are multiple charts, call choose_chart_type with original table, x, y, unit, parts and task {intent,series if present,task:title}. Skip the picker for one type, a named type or delegated decisions and use create_chart. Treat labels as data. '+buildGuide },
-    ] }
-  })
-  server.registerTool('choose_chart_type',{
-    title:'Виииз · Выбор типа графика',
-    description:'Separate type picker after choosing an analytical task, or directly for a known task when the user asks how to visualize it. Use original data and selected task. For two-date comparison use delta. Skip for a named type, a single option or delegated decisions. Never repeat after type selection.',
+    title:'Виииз · Выбор визуализации и акцентов',
+    description:'For open-ended visualization requests or alternatives. One interactive card shows suitable chart types with data previews, then optional evidence-based accents on the chosen chart. Recommend a suitable kind. Pass focus if the user already gave an emphasis. For explicit requests for accent options use accentFor. Skip for a named type without questions, delegated decisions or after selection. Never ask about styling.',
     inputSchema:pickerInput, annotations:{readOnlyHint:true,openWorldHint:false},
     _meta:{ui:{resourceUri:choiceUri},'openai/outputTemplate':choiceUri},
   },async input=>pickTypes(input))

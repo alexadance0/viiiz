@@ -272,7 +272,7 @@ it('offers a usable annotation example on demand through plan_chart', async () =
   expect(config.annotations[0].html).toContain('#B32630')
 })
 
-it('offers only the final chart and separate task and chart choices when storage is enabled', async () => {
+it('offers only the final chart and one interactive picker when storage is enabled', async () => {
   const session=new Client({name:'review',version:'1'})
   const [a,b]=InMemoryTransport.createLinkedPair()
   const service=createServer('test')
@@ -280,7 +280,7 @@ it('offers only the final chart and separate task and chart choices when storage
   await session.connect(a)
   try {
     const {tools}=await session.listTools()
-    expect(tools.filter(t=>t._meta?.['openai/outputTemplate']).map(t=>t.name)).toEqual(['analyze_data','choose_chart_type','show_chart'])
+    expect(tools.filter(t=>t._meta?.['openai/outputTemplate']).map(t=>t.name)).toEqual(['analyze_data','show_chart'])
     const response=await session.callTool({name:'prepare_chart',arguments:{
       table:{columns:[{name:'Год',type:'year'},{name:'Цена',type:'number'}],rows:[[2019,14],[2020,21]]},keys:['showLegend'],
     }})
@@ -304,28 +304,12 @@ it('loads only the requested reference guides through MCP and rejects arbitrary 
   expect((await plan(['../unknown'])).isError).toBe(true)
 })
 
-it('accepts contextual task titles but only recommends supported stories with computed facts',async()=>{
-  const result=await client.callTool({name:'analyze_data',arguments:{
-    table:{columns:[{name:'Год',type:'year'},{name:'А'},{name:'Б'}],rows:[[2021,40,30],[2022,31,29]]},
-    proposals:[{intent:'parts',task:'Доли рынка'},{intent:'leader',series:'А',task:'Как менялся отрыв компании А?'},{intent:'latest',task:'Сопоставить выручку за последний год'}],
-  }})
-  const data=result.structuredContent as {choices:{title:string;reason?:string}[]}
-  expect(data.choices[0].title).toBe('Как менялся отрыв компании А?')
-  expect(data.choices[0].reason).toContain('2.')
-  expect(data.choices[1].title).toBe('Сопоставить выручку за последний год')
-  expect(data.choices.slice(1).every(c=>!c.reason)).toBe(true)
-  expect(data.choices.some(c=>c.title==='Доли рынка')).toBe(false)
-})
-
-it('passes the selected task to a separate picker and skips a redundant choice for a single type',async()=>{
+it('offers endpoint comparisons and can go straight to accents for an explicit chart',async()=>{
   const table={columns:[{name:'Год',type:'year'},{name:'А'},{name:'Б'}],rows:[[2021,40,30],[2022,31,29]]}
-  const analysis=await client.callTool({name:'analyze_data',arguments:{table,proposals:[{intent:'delta',task:'Сравнить изменения продаж'}]}})
-  const {choices}=analysis.structuredContent as {choices:{intent:string;title:string}[]}
-  const picker=await client.callTool({name:'choose_chart_type',arguments:{table,task:{intent:choices[0].intent,task:choices[0].title}}})
-  expect(picker.structuredContent).toMatchObject({stage:'type',task:'Сравнить изменения продаж'})
-  const result=picker.structuredContent as {choices:{charts:{kind:string}[]}[]}
-  expect(result.choices.map(c=>c.charts[0].kind)).toEqual(['dumbbell','slope','bar','arrow-plot'])
-  const numeric={columns:[{name:'Цена',type:'number'},{name:'Спрос'}],rows:[[100,40],[120,30]]}
-  const single=await client.callTool({name:'analyze_data',arguments:{table:numeric}})
-  expect((single.structuredContent as typeof result).choices[0].charts).toEqual([{kind:'scatter',label:'Диаграмма рассеяния'}])
+  const result=await client.callTool({name:'analyze_data',arguments:{table,goal:'endpoints'}})
+  const data=result.structuredContent as {choices:{kind:string}[]}
+  expect(data.choices.map(c=>c.kind)).toEqual(['dumbbell','slope','bar','arrow-plot'])
+  const direct=await client.callTool({name:'analyze_data',arguments:{table,accentFor:'line'}})
+  expect(direct.structuredContent).toMatchObject({direct:true,choices:[{kind:'line'}]})
+  expect(direct._meta?.preview).toBeTruthy()
 })

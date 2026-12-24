@@ -1,3 +1,4 @@
+import {pickTypes} from './typePicker'
 import { expect, it } from 'vitest'
 import { analyzeData } from './analysis'
 import { currencyData } from './currencyData.fixture'
@@ -10,13 +11,14 @@ it('finds different currency stories without normalizing the source figures', ()
   const data = table(['Год','Доллар США','Евро','Фунт','Иена','Другие'],currencyData)
   const result = analyzeData({table:data,unit:'%',parts:true})
   expect(result.timeline).toBe(true)
-  expect(result.choices.map(c=>c.intent)).toEqual(['leader','trend','change','latest'])
-  expect(result.choices[2].detail).toContain('28,1% → 16,3% · 2004–2024')
+  const {choices}=pickTypes({table:data,unit:'%',parts:true}).structuredContent
+  expect(choices.map(c=>c.kind)).toEqual(['line','composition','dumbbell','horizontal-bar'])
+  expect(choices[0].accents[1].detail).toContain('28,1% → 16,3% · 2004–2024')
   expect(result.series[0].max).toMatchObject({at:'2016',value:63.7})
   expect(result.series[1].largestMove).toMatchObject({from:'2013',to:'2014',delta:-4.2})
   expect(result.whole).toBe(false)
   expect(result.warnings[0]).toContain('26 строках')
-  expect(JSON.stringify(result.choices)).not.toContain('normalized')
+  expect(JSON.stringify(choices)).not.toContain('normalized')
 })
 
 it('preserves gaps, orders dates without mutating input and avoids false leadership', () => {
@@ -24,7 +26,7 @@ it('preserves gaps, orders dates without mutating input and avoids false leaders
   const result=analyzeData({table:data})
   expect(data.rows[0][0]).toBe(2024)
   expect(result.series[0]).toMatchObject({missing:1,delta:2,largestMove:undefined,first:{row:2}})
-  expect(result.choices.some(c=>c.intent==='leader')).toBe(false)
+  expect(pickTypes({table:data}).structuredContent.choices[0].accents.some(a=>a.title.includes('Лидерство'))).toBe(false)
   expect(result.warnings).toHaveLength(2)
 })
 
@@ -36,27 +38,23 @@ it('requires explicit parts and checks totals, dates and units', () => {
   expect(()=>analyzeData({table:table(['Год','А','Б'],[[2020,'40%','60₽']])})).toThrow()
 })
 
-it('distinguishes categories from numeric coordinates', () => {
-  expect(analyzeData({table:table(['Отдел','Заказы'],[['А',1],['Б',3]])}).choices[0].charts[0].kind).toBe('horizontal-bar')
-  expect(analyzeData({table:table(['Цена','Заказы'],[[100,1],[200,3]])}).choices[0].charts[0].kind).toBe('scatter')
+it('offers relevant chart families without repeating a chart for each accent',()=>{
+  const pick=(data:ReturnType<typeof table>)=>pickTypes({table:data}).structuredContent.choices
+  expect(pick(table(['Отдел','Заказы'],[['А',1],['Б',3]]))[0].kind).toBe('horizontal-bar')
+  expect(pick(table(['Цена','Заказы'],[[100,1],[200,3]]))[0].kind).toBe('scatter')
+  const data=table(['Год','А','Б'],[[2020,20,80],[2021,30,120],[2022,40,360]])
+  const choices=pickTypes({table:data,parts:true}).structuredContent.choices
+  expect(choices.map(c=>c.kind)).toEqual(['line','normalized-stacked-bar','normalized-stacked-area','composition'])
+  expect(choices[0].accents.some(a=>a.title==='Рост · А')).toBe(true)
+  expect(choices[1].accents.find(a=>a.series==='А')?.detail).toContain('20% → 10%')
+  expect(choices.filter(c=>c.reason)).toHaveLength(1)
 })
-
-it('recommends one valid story and calculates endpoint differences in percentage points',()=>{
-  const data=table(['Год','А','Б'],[[2024,35,65],[2020,20,80]])
-  const result=analyzeData({table:data,unit:'%',parts:true},[{intent:'delta'}])
-  expect(result.choices.filter(c=>c.reason)).toHaveLength(1)
-  expect(result.choices[0]).toMatchObject({intent:'delta',transform:'delta',detail:'А · +15 п. п.'})
-  expect(result.choices.map(c=>c.intent)).toContain('parts')
-  expect(result.choices.length).toBeLessThanOrEqual(4)
-  expect(result.observations).toBe(4)
-})
-it('avoids invalid recommendations and distinguishes a tie from a leader',()=>{
-  const incomplete=table(['Год','А','Б'],[[2020,10,4],[2021,null,9]])
-  const {choices}=analyzeData({table:incomplete},[{intent:'latest'}])
-  expect(choices.map(c=>c.intent)).not.toContain('latest')
-  expect(choices[0].reason).toBeTruthy()
+it('skips redundant accents for ties, flat data, missing endpoints and explicit focus',()=>{
+  const flat=table(['Год','А'],[[2020,5],[2021,5],[2022,5]])
+  expect(pickTypes({table:flat}).structuredContent.choices.every(c=>!c.accents.length)).toBe(true)
   const data=table(['Год','А','Б'],[[2020,10,4],[2021,9,9]])
-  const result=analyzeData({table:data},[{intent:'latest'}])
-  expect(result.choices[0].reason).toContain('делят')
-  expect(result.choices.some(c=>c.intent==='leader'||c.intent==='parts')).toBe(false)
+  expect(pickTypes({table:data,goal:'latest'}).structuredContent.choices[0].accents).toEqual([])
+  expect(pickTypes({table:data,focus:'Выдели А'}).structuredContent.choices.every(c=>!c.accents.length)).toBe(true)
+  const incomplete=table(['Год','А','Б'],[[2020,10,4],[2021,null,9]])
+  expect(pickTypes({table:incomplete}).structuredContent.choices.some(c=>c.transform)).toBe(false)
 })
