@@ -271,3 +271,26 @@ it('offers a usable annotation example on demand through plan_chart', async () =
   expect(config.decorations).toHaveLength(2)
   expect(config.annotations[0].html).toContain('#B32630')
 })
+
+it('offers only the final chart and the choices widget when storage is enabled', async () => {
+  const session=new Client({name:'review',version:'1'})
+  const [a,b]=InMemoryTransport.createLinkedPair()
+  const service=createServer('test')
+  await service.connect(b)
+  await session.connect(a)
+  try {
+    const {tools}=await session.listTools()
+    expect(tools.filter(t=>t._meta?.['openai/outputTemplate']).map(t=>t.name)).toEqual(['analyze_data','show_chart'])
+    const response=await session.callTool({name:'prepare_chart',arguments:{
+      table:{columns:[{name:'Год',type:'year'},{name:'Цена',type:'number'}],rows:[[2019,14],[2020,21]]},keys:['showLegend'],
+    }})
+    const plan=JSON.parse((response.content as {text:string}[])[0].text)
+    expect(plan.create).toEqual({kind:'line',roles:{x:'Год',y:['Цена']}})
+    expect(plan.references.length).toBeGreaterThan(0)
+    expect(plan.settings.items[0].key).toBe('showLegend')
+    const invalid=await session.callTool({name:'update_chart',arguments:{
+      projectId:'550e8400-e29b-41d4-a716-446655440000',revision:1,changes:{unknown:true},
+    }})
+    expect(invalid.isError).toBe(true)
+  } finally { await session.close(); await service.close() }
+})

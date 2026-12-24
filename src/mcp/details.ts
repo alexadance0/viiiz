@@ -49,10 +49,10 @@ export const callouts = z.array(z.strictObject({
 export const composition = z.strictObject({
   columns: z.number().int().min(1).max(4), gap: z.number().min(0).max(120).optional(),
   sharedLegend: z.boolean().optional(), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(),
-  panels: z.array(z.strictObject({
+  panels: z.array(z.record(z.string(),z.unknown()).pipe(z.strictObject({
     title: z.string().min(1).max(120), kind: createKinds, roles: rolesInput,
     settings: z.record(z.string(),z.unknown()).optional(), elements, callouts,
-  })).min(2).max(12),
+  }))).min(2).max(12).describe('Each panel requires title, kind and roles, plus optional settings, elements and callouts using the same schema as the parent.'),
 }).nullable().optional().describe('Small multiples on the same table. Supply normal root chart plus panels in reading order. Replace whole composition, null restores single chart.')
 
 export function addDetails(config: ChartConfig, table: DataTable, marks: z.infer<typeof elements>, notes: z.infer<typeof callouts>) {
