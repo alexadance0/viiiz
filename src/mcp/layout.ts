@@ -1,3 +1,4 @@
+import { fitNote, smoothLeader } from './leaders'
 import { decorationControls, resolveDecoration, type DecorationPoint } from '../components/decorationGeometry'
 import type { ChartDecoration } from '../core/types'
 import type { ChartCanvasHandle } from '../components/ChartCanvas'
@@ -21,14 +22,14 @@ function trace(shape: ChartDecoration) {
   return path
 }
 
-export function placeNotes(file:string, period: ChartInput['period'], chart: ChartCanvasHandle) {
+export function placeNotes(file:string, period: ChartInput['period'], chart: ChartCanvasHandle, lineNumbers:(number|undefined)[][]=[]) {
   const project=parseProject(file)
   const {config,table}=project
   const plot=chart.getPlotBounds?.()
   const marks=chart.getMarkPositions?.()
   if (!plot || !marks?.size) throw Error('Cannot place notes on this chart. Use explicit coordinates.')
   const {left,right,top,bottom}=plot
-  const occupied = [...document.querySelectorAll('.chart-canvas svg text')].map(el=>el.getBoundingClientRect())
+  const occupied = [...document.querySelectorAll('.chart-canvas svg text')].filter(el=>!el.closest('[data-annotation-id]') && el.getAttribute('fill-opacity')!=='0').map(el=>el.getBoundingClientRect())
   const points=[...marks.values()]
   // Mark the space between observations too. A short series can have long
   // diagonals with no markers anywhere near the middle of the segment.
@@ -85,23 +86,33 @@ export function placeNotes(file:string, period: ChartInput['period'], chart: Cha
   }
   const automatic = (a: typeof config.annotations[number]) => a.name === '__auto__' || a.id === 'mcp-period-label'
   const routes: DecorationPoint[] = []
+  const notes: DOMRect[] = []
   // Reserve fixed text first regardless of the order supplied by the caller.
   for (const a of [...config.annotations].sort((a,b) => Number(automatic(a))-Number(automatic(b)))) {
     const node=document.querySelector<HTMLElement>('[data-annotation-id="'+CSS.escape(a.id)+'"]')
-    const height=node?.offsetHeight || 42
     const links=(config.decorations ?? []).filter(d=>d.startAnchor?.annotationId===a.id).map(d=>{
       const key=d.endAnchor?.elementKey
       const point=key && marks.get(key)
       if (!point) throw Error('Annotation target is not visible. Check row and series.')
       return { d, point: { ...point, key, label:'' } }
     })
-    const resolve = (x:number,y:number) => links.map(({d,point}) =>
-      resolveDecoration(d,[{...a,x,y}],[point],{[a.id]:height}))
+    const smooth = links.some(({d})=>d.type==='curved-line' && !d.controlPoints && d.curvature==null)
+    const lines=smooth && node ? fitNote(a,node) : []
+    const height=node?.offsetHeight || 42
+    const requested=lineNumbers[Number(a.id.replace('mcp-note-',''))]
+    if (requested?.some(n=>n && n>lines.length)) throw Error('fromLine exceeds rendered line count. Check line breaks or omit fromLine.')
+    const resolve = (x:number,y:number,commit=false) => links.map(({d,point},i) => {
+      const note={...a,x,y}
+      const shape=smoothLeader(d,note,height,lines,point,requested?.[i])
+      if (commit && shape!==d) Object.assign(d,shape)
+      return resolveDecoration(shape,[note],[point],{[a.id]:height})
+    })
     if (automatic(a)) {
       delete a.name
       let best=Infinity
       const preferX=links.length ? links.reduce((sum,l)=>sum+l.point.x,0)/links.length-a.width/2 : a.x
-      const preferY=links.length ? Math.min(...links.map(l=>l.point.y))-height-40 : a.y
+      const clearance=smooth ? Math.max(40,Math.min(110,height*.95)) : 40
+      const preferY=links.length ? Math.min(...links.map(l=>l.point.y))-height-clearance : a.y
       for(let y=top+4;y+height<=bottom;y+=10) for(let x=left+2;x+a.width<=right;x+=12){
         if(a.id==='mcp-period-label' && Math.abs(x-preferX)>14) continue
         const score=Math.hypot(x-preferX,y-preferY)
@@ -111,23 +122,32 @@ export function placeNotes(file:string, period: ChartInput['period'], chart: Cha
         const inside = (p:DecorationPoint)=>p.x>x && p.x<x+a.width && p.y>y && p.y<y+height
         if(routes.some(inside)) continue
         let penalty=hitsLine(x,y,a.width,height) ? 500 : 0
+        if(notes.some(b=>x<b.right+24 && x+a.width>b.left-24 && y<b.bottom+26 && y+height>b.top-26)) penalty+=48
         if (score+penalty>=best) continue
-        for (const line of resolve(x,y)) {
+        for (const [index,line] of resolve(x,y).entries()) {
           const path=trace(line)
-          if(path.some(p=>inside(p) || p.x<left || p.x>right || p.y<top || p.y>bottom ||
+          if(line.controlPoints && !links[index].d.controlPoints) {
+            const {first,second}=line.controlPoints
+            if (first.x && (first.x*line.width<=0 || Math.abs(line.width)<25)) penalty+=180
+            if (first.y) penalty+=80
+            if (second.y>=0 || line.height<18) penalty+=60
+          }
+          if(path.some(p=>(lines.length ? lines.some(l=>p.x>x+l.left-1 && p.x<x+l.right+1 && p.y>y+l.top && p.y<y+l.bottom) : inside(p)) || p.x<left || p.x>right || p.y<top || p.y>bottom ||
             occupied.some(b=>p.x>b.left-3 && p.x<b.right+3 && p.y>b.top-3 && p.y<b.bottom+3))) {
             penalty=Infinity
             break
           }
-          if(path.some(p=>hitsLine(p.x-4,p.y-4,8,8))) penalty+=160
+          if(path.some(p=>Math.hypot(p.x-links[index].point.x,p.y-links[index].point.y)>12 && hitsLine(p.x-4,p.y-4,8,8))) penalty+=160
           if(path.some(p=>routes.some(q=>Math.abs(p.x-q.x)<6 && Math.abs(p.y-q.y)<6))) penalty+=140
         }
         if(score+penalty<best){best=score+penalty;a.x=x;a.y=y}
       }
       if(!Number.isFinite(best)) throw Error('No space for annotation. Shorten text or enlarge the canvas.')
     }
-    for (const line of resolve(a.x,a.y)) routes.push(...trace(line))
-    occupied.push(new DOMRect(a.x,a.y,a.width,height))
+    for (const line of resolve(a.x,a.y,true)) routes.push(...trace(line))
+    const box=new DOMRect(a.x,a.y,a.width,height)
+    occupied.push(box)
+    notes.push(box)
   }
   return serializeProject(project,true)
 }

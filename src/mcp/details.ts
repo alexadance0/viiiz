@@ -20,13 +20,14 @@ const offset = z.number().min(-4096).max(4096)
 const handle = z.strictObject({ x: offset, y: offset })
 const connector = {
   endGap: z.number().min(0).max(100).optional().describe('Clearance before data point in px, default 7.'),
-  curve: z.number().min(-2).max(2).optional().describe('Signed bend relative to length. Zero for straight or diagonal, ±0.35 for an arc.'),
+  curve: z.number().min(-2).max(2).optional().describe('Omit for automatic smooth text arrows. Zero for straight or diagonal. Signed values override automatic handles.'),
   controls: z.strictObject({ first: handle, second: handle }).optional().describe('Cubic handles in pixels relative to start and end respectively. Positive y points down. Overrides curve.'),
   head: z.enum(['filled','open','circle','bar']).optional(),
   lineWidth: z.number().min(.5).max(12).optional(),
 }
 const attachment = {
   side: z.enum(['auto','left','right','top','bottom']).optional(),
+  fromLine: z.number().int().min(1).max(600).optional().describe('Automatic arc from the edge of this rendered text line (1-based). Use with left/right or auto instead of at.'),
   at: z.number().min(0).max(1).optional().describe('Fraction along explicit side from left or top, e.g. 0.2 for first line.'),
 }
 const leader = z.strictObject({
@@ -44,7 +45,7 @@ export const callouts = z.array(z.strictObject({
   to: z.strictObject(target).optional().describe('Snap arrow end to data element'),
   arrows: z.array(leader).min(1).max(8).optional().describe('Text only. Instead of to, attach one or more arrows from this same text to data points. Choose opposite sides for two peaks.'),
   fitToPlot: z.boolean().optional().describe('Extend area to full plot height.'),
-})).max(80).optional().describe('Replace list. Omit both x and y for automatic text placement on single charts. Coordinates in percent of full canvas from top left. Text accepts explicit newlines and highlights. With to it adds an attached arrow. Use curve and side to follow a reference. Shapes use x,y to x2,y2. Inspect rendered result.')
+})).max(80).optional().describe('Replace list. Omit both x and y for automatic text placement on single charts. Coordinates in percent of full canvas from top left. Text accepts explicit newlines and highlights. With to it adds an attached arrow. For smooth attached arrows omit curve and controls. Use side and fromLine to point from a specific line. Width is a wrap limit for automatic arcs. Shapes use x,y to x2,y2. Inspect rendered result.')
 export const composition = z.strictObject({
   columns: z.number().int().min(1).max(4), gap: z.number().min(0).max(120).optional(),
   sharedLegend: z.boolean().optional(), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(),
@@ -107,7 +108,9 @@ export function addDetails(config: ChartConfig, table: DataTable, marks: z.infer
       if (at != null && side === 'auto') throw Error('Choose a side for at')
       const position = at == null ? undefined : side === 'left' || side === 'right'
         ? { x: side === 'left' ? 0 : 1, y: at } : { x: at, y: side === 'top' ? 0 : 1 }
-      const curved = type === 'curved-line' || (arrow && (controls || curve))
+      const fromLine = note.arrows?.[i].fromLine ?? note.fromLine
+      if (fromLine && (type !== 'text' || at != null || controls || curve != null || side === 'top' || side === 'bottom')) throw Error('fromLine needs an automatic text arc without at, controls or curve')
+      const curved = (type === 'text' && curve == null) || type === 'curved-line' || (arrow && (controls || curve))
       config.decorations.push({
         id: id+'-shape'+(i ? '-'+i : ''), type: curved ? 'curved-line' : arrow ? 'arrow' : type,
         x: area ? Math.min(x,x+dx) : x, y: area ? Math.min(y,y+dy) : y,

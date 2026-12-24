@@ -50,7 +50,7 @@ export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void,
       onSelect={() => {}} onAdd={() => {}}
       renderPanel={(panel,ref) => <ChartCanvas ref={ref} table={table} config={panel} embedded disableViewGestures/>}/>
   </div> : <ChartCanvas ref={ref} table={table} config={config} embedded disableViewGestures/>)
-  if (fullSize) Object.assign(host, { arrange: (period: Parameters<typeof placeNotes>[1]) => placeNotes(new TextDecoder().decode(bytes),period,ref.current!) })
+  if (fullSize) Object.assign(host, { arrange: (period: Parameters<typeof placeNotes>[1], lines: Parameters<typeof placeNotes>[3]) => placeNotes(new TextDecoder().decode(bytes),period,ref.current!,lines) })
   return () => {
     observer.disconnect()
     resize.disconnect()

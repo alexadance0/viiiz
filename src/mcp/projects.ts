@@ -48,12 +48,12 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
   let image: string | undefined
   try {
     const base = createChartFile(input)
-    const arrange = input.period || input.callouts?.some(n=>n.type==='text' && n.x==null)
+    const arrange = input.period || input.callouts?.some(n=>n.type==='text' && (n.x==null || (!input.composition && (n.to || n.arrows))))
     if (arrange && input.composition) return failure('Use explicit callouts inside composition panels.')
     file = Buffer.from(base)
     if (storeId || arrange || input.title.includes(' ')) {
       try {
-        const rendered = await renderChart(base, { arrange: Boolean(arrange), period: input.period, image: Boolean(storeId) })
+        const rendered = await renderChart(base, { arrange: Boolean(arrange), period: input.period, callouts: input.callouts, image: Boolean(storeId) })
         file = Buffer.from(rendered.file)
         // Leave headroom for widget metadata and JSON envelope.
         if (rendered.image && rendered.image.length + 4 * Math.ceil(file.length / 3) < 4200000) image = rendered.image

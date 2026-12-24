@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import type { ChartConfig, DataTable } from '../core/types'
 
-export const annotationGuide = 'For complex reference matching see plan_chart with annotationHelp=true. Use titleHighlights and text callouts with highlights (exact words, bold and matching series colors). Preserve explicit newlines. Attach arrows to data via to:{row,series}, or arrows for multiple peaks from one note. Use side and at beside the relevant line, curve for arcs or controls for precise bends. Prefer short leaders. For methodology changes use period with visible tint and paired open arrows. Inspect the actual PNG for crossings, obscured tips, faint bands and clipping. Correct using update_chart with the full callouts list.'
+export const annotationGuide = 'For complex reference matching see plan_chart with annotationHelp=true. Use titleHighlights and text callouts with highlights (exact words, bold and matching series colors). Preserve explicit newlines. Attach arrows to data via to:{row,series}, or arrows for multiple peaks from one note. For smooth peaks place text above and beside the target. Use side left/right and fromLine (1-based visible text line) when known. Omit curve, at and controls for automatic perpendicular handles, compact width and vertical approach on single charts. Use curve:0 only for straight arrows. For methodology changes use period with visible tint and paired open arrows. Inspect the actual PNG for crossings, obscured tips, faint bands and clipping. Correct using update_chart with the full callouts list.'
 
 export const planning = {
   goal: z.enum(['trend','ranking','change','relationship','distribution','parts','uncertain']),

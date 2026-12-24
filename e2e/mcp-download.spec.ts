@@ -139,3 +139,31 @@ test('MCP renders a shared two-peak note and a dated background band', async () 
   }
   expect(decorations[1].endAnchor).not.toEqual(decorations[2].endAnchor)
 })
+
+test('MCP fits a shared note to rendered text and saves perpendicular handles at both peaks', async () => {
+  const { renderChart } = await import('../src/mcp/render')
+  const callouts = [{
+    type:'text' as const, text:'Первая волна интереса\nВторая', x:35, y:22, widthPercent:42,
+    highlights:[{text:'Вторая',bold:true,color:'#aa4499'}],
+    arrows:[{side:'left' as const,fromLine:1,to:{row:2}},{side:'right' as const,fromLine:2,to:{row:6}}],
+  }]
+  const base=createChartFile({
+    title:'Пики',kind:'line',xLabel:'Год',yLabel:'Спрос',xFormat:'year',
+    rows:[1,36,5,9,10,20,90].map((y,i)=>({x:2016+i,y})),callouts,
+  })
+  const {file,image}=await renderChart(base,{arrange:true,callouts,image:true})
+  const {annotations:[note],decorations:[left,right]}=JSON.parse(file).config
+  expect(image).toMatch(/^iVBOR/)
+  expect(note.width).toBeLessThan(300)
+  expect(note.x).toBeCloseTo(350)
+  expect(left.startAnchor.position.y).toBeCloseTo(.25,1)
+  expect(right.startAnchor.position.y).toBeCloseTo(.75,1)
+  expect(right.startAnchor.position.x).toBeLessThan(.6)
+  expect(left.controlPoints.first.x).toBeLessThan(0)
+  expect(right.controlPoints.first.x).toBeGreaterThan(0)
+  for(const arrow of [left,right]) {
+    expect(arrow.controlPoints.first.y).toBe(0)
+    expect(arrow.controlPoints.second.x).toBe(0)
+    expect(arrow.controlPoints.second.y).toBeLessThan(0)
+  }
+})

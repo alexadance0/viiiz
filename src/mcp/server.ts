@@ -14,7 +14,7 @@ import { choiceHtml, choiceUri } from './choices'
 export function createServer(storeId = process.env.MCP_STORE_ID) {
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
   const server = new McpServer({
-    name: 'viiiz', title: 'Виииз', version: '1.15.0',
+    name: 'viiiz', title: 'Виииз', version: '1.16.0',
     icons: [{ src: previewOrigin + '/viiiz-mcp.png', mimeType: 'image/png', sizes: ['256x256'] }],
   })
   registerExampleTools(server)
