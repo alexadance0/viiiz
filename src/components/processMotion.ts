@@ -1,4 +1,4 @@
-import { FLOW_SYMBOLS, SYMBOL_GRID } from './symbolGrid'
+import { CENTERED_SYMBOLS, SYMBOL_GRID } from './symbolGrid'
 
 const { cellWidth: step } = SYMBOL_GRID
 
@@ -63,7 +63,7 @@ export function animateStream(host: HTMLElement, paths: StreamPath[]) {
       const group = groups[index++]
       const rect = group.querySelector('rect')!
       const text = group.querySelector('text')!
-      const alternate = cell.symbol === '1' ? '0' : cell.symbol === '0' ? '1' : FLOW_SYMBOLS[(i + 5) % FLOW_SYMBOLS.length]
+      const alternate = cell.symbol === '1' ? '0' : cell.symbol === '0' ? '1' : CENTERED_SYMBOLS[(i + 5) % CENTERED_SYMBOLS.length]
       text.textContent = cell.symbol
       let level = 0
       return {

@@ -1,4 +1,4 @@
-import { FLOW_SYMBOLS, SYMBOL_GRID } from './symbolGrid'
+import { CENTERED_SYMBOLS, SYMBOL_GRID } from './symbolGrid'
 
 type Triple = readonly [number, number, number]
 export interface RibbonSettings {
@@ -140,7 +140,7 @@ function colorAt(palette: RibbonSettings['palette'], position: number, strength:
   return 'rgb(' + channel(0) + ',' + channel(1) + ',' + channel(2) + ')'
 }
 
-const alphabets = ['.1-+', FLOW_SYMBOLS, '002349#$']
+const alphabets = ['=1−+', CENTERED_SYMBOLS, '002349#$']
 function glyph(index: number, shade: number, wave: number) {
   const hash = Math.imul(index + 1, 2654435761)
   const seed = (hash ^ (hash >>> 16)) >>> 0

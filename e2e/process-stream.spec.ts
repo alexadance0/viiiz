@@ -36,6 +36,7 @@ test('stream remains fixed to the cards while scrolling and adapts to mobile', a
     const geometry = () => stream.evaluate(node => [...node.querySelectorAll('rect, text')].map(el =>
       ['x', 'y', 'width', 'height'].map(attr => el.getAttribute(attr))))
     const before = await geometry()
+    expect(await stream.textContent()).not.toMatch(/[._]/)
     const gaps = await page.locator('.process-preview').evaluateAll(cards => {
       const tiles = [...document.querySelectorAll('.process-stream rect')].map(tile => tile.getBoundingClientRect())
       return cards.flatMap((card, i) => {
@@ -121,6 +122,7 @@ test('scroll reverses the stream pulse and the pointer lights nearby cells', asy
   // Holding the pointer still must not start a travelling wave.
   const highlights = () => stream.evaluate(svg => [...svg.querySelectorAll('rect')].map(el => el.style.fill))
   const local = await highlights()
+  expect(await stream.textContent()).not.toMatch(/[._]/)
   await page.waitForTimeout(450)
   expect(await highlights()).toEqual(local)
   await page.emulateMedia({ reducedMotion: 'reduce' })

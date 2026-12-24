@@ -7,6 +7,8 @@ export const SYMBOL_GRID = {
 
 export const FLOW_SYMBOLS = '1110120100100#1200102=410110010101#932-34_+$.010'
 
+export const CENTERED_SYMBOLS = FLOW_SYMBOLS.replaceAll('_', '−').replaceAll('.', '+')
+
 const textColors = {
   left: [224, 51, 171],
   center: [22, 119, 166],

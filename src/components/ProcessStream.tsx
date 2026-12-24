@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { FLOW_SYMBOLS, SYMBOL_GRID } from './symbolGrid'
+import { CENTERED_SYMBOLS, SYMBOL_GRID } from './symbolGrid'
 import { animateStream, streamPath, type StreamCell, type StreamPath } from './processMotion'
 
 const { cellWidth: CELL_WIDTH, cellHeight: CELL_HEIGHT } = SYMBOL_GRID
@@ -66,7 +66,7 @@ export function ProcessStream() {
             : card.color
           const color = `color-mix(in srgb, ${accent} ${Math.max(arrival, departure) * 100}%, #202027)`
           const background = `color-mix(in srgb, ${accent} ${Math.max(arrival, departure) * 42}%, transparent)`
-          const alphabet = horizontal ? FLOW_SYMBOLS : BINARY
+          const alphabet = horizontal ? CENTERED_SYMBOLS : BINARY
           const seed = ((column * 5 + row * 11 + index * 3) % alphabet.length + alphabet.length) % alphabet.length
           const progress = Math.min(1, (row + Math.abs(column - from)) / Math.max(1, last + Math.abs(card.column - from)))
           const motionColor = previous
@@ -98,9 +98,9 @@ export function ProcessStream() {
             const hue = `color-mix(in srgb, ${roots[stop + 1]} ${amount * 100}%, ${roots[stop]})`
             const blend = row >= join && column >= collector ? 1 : fade(Math.hypot((column - collector) * CELL_WIDTH, (row - join) * CELL_HEIGHT))
             const accent = `color-mix(in srgb, ${card.color} ${blend * 100}%, ${hue})`
-            const seed = ((column * 5 + row * 11) % FLOW_SYMBOLS.length + FLOW_SYMBOLS.length) % FLOW_SYMBOLS.length
+            const seed = ((column * 5 + row * 11) % CENTERED_SYMBOLS.length + CENTERED_SYMBOLS.length) % CENTERED_SYMBOLS.length
             grid.set(`${column}:${row}`, {
-              x, y, accent, symbol: FLOW_SYMBOLS[seed], source: true,
+              x, y, accent, symbol: CENTERED_SYMBOLS[seed], source: true,
               color: `color-mix(in srgb, ${accent} ${strength * 100}%, #202027)`,
               background: `color-mix(in srgb, ${accent} ${strength * 28}%, transparent)`,
             })
