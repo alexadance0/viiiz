@@ -19,7 +19,15 @@ const kinds = {
   'normalized-stacked-bar': 'Столбцы до 100%', composition: 'Отдельные панели',
 }
 
-export function analyzeData(input: Input) {
+export const proposalsInput=z.array(z.strictObject({
+  task:z.string().trim().min(1).max(85).optional().describe('Short user-facing task in Russian, e.g. Сравнить выручку компаний за последний год. Match intent and selected columns. No numbers, claims or chart names.'),
+  intent:z.enum(['trend','leader','peak','change','latest','delta','parts','relationship','distribution','comparison']),
+  series:z.string().max(100).optional().describe('Exact measure name for peak or change.'),
+})).min(1).max(4).optional().describe('Propose distinct analytical tasks in priority order. First supported task is recommended. latest ranks the final date, delta compares end minus start, change highlights a rise or fall from an extreme. Omit if unclear. Never infer parts without confirmation.')
+type Proposal=NonNullable<z.infer<typeof proposalsInput>>[number]
+type Intent=Proposal['intent']
+
+export function analyzeData(input: Input, proposals:Proposal[]=[]) {
   const x = input.x ?? input.table.columns[0].name
   const { table, types, units } = readTable('Анализ', input.table, x)
   if (!table.columns.includes(x)) throw Error('Unknown X column')
@@ -73,41 +81,97 @@ export function analyzeData(input: Input) {
     warnings.push('Сумма долей отличается от 100% в ' + invalid.length + ' строках из ' + totals.length + '.')
   }
   if (input.parts && (negative || (!percent && invalid.length))) warnings.push('Проверьте отрицательные значения и неположительные суммы перед расчётом долей.')
-  const choices: {title:string; detail:string; series?:string; charts:{kind:string;label:string}[]}[] = []
-  const add = (title:string,detail:string,options:(keyof typeof kinds)[],focus?:string) =>
-    choices.push({title,detail,series:focus,charts:options.filter(kind=>kind!=='composition'||y.length<=12).map(kind=>({kind,label:kinds[kind]}))})
-  const main = series[0]
-  if (timeline) {
-    const leader = many && !missing ? series.find(s=>rows.every(({row})=>y.every(k=>k===s.name || Number(row[s.name])>Number(row[k])))) : undefined
-    const distance = (s:typeof main) => s.last ? Math.max(s.max.value-s.last.value,s.last.value-s.min.value) : 0
-    const movement = series.filter(s=>distance(s)>0).sort((a,b)=>distance(b)-distance(a))
-    const peak = leader || movement[0] || main
-    if (leader) add(leader.name + ' · лидер периода', 'Пик ' + value(leader.max.value) + ' (' + leader.max.at + ')',['line','composition'],leader.name)
-    const change = movement.find(s=>s!==leader)
-    if (change) {
-      const falling = change.max.value-change.last!.value > change.last!.value-change.min.value
-      const start = falling ? change.max : change.min
-      const end = change.last!
-      add(change.name + (falling?' · снижение':' · рост'),
-        value(start.value) + ' → ' + value(end.value) + ' · ' + start.at + '–' + end.at, many?['line','composition']:['line','bar'],change.name)
-    }
-    const record = series.find(s=>s!==leader && s!==change && !s.missing && s.max.i===rows.length-1)
-    if (record) add(record.name+' · максимум', record.max.at+' — '+value(record.max.value),['line','composition'],record.name)
-    if (!leader && peak!==change && peak.count>1 && peak.max.value!==peak.min.value && peak.max.i!==peak.first?.i && peak.max.i!==peak.last?.i)
-      add('Максимум · '+peak.name, peak.max.at+' — '+value(peak.max.value),many?['line','composition']:['line','bar'],peak.name)
-    add(many?'Все ряды':'Весь период', rows[0].label+'–'+rows[rows.length-1].label,
-      many ? (y.length>5?['composition','line']:['line','composition']):['line','bar'])
-  } else if (numeric || missingX || duplicateX) {
-    if (numeric && !missingX) add('Связь показателей', x+' и '+main.name,['scatter'],main.name)
-    add('Распределение · '+main.name,'Диапазон от '+value(main.min.value)+' до '+value(main.max.value),['histogram','boxplot'],main.name)
-  } else {
-    add('Сравнить категории',x,many?['horizontal-bar','composition']:['horizontal-bar','dot-plot'])
-    if(main.max.value!==main.min.value) add('Выделить максимум · '+main.name,main.max.at+' — '+value(main.max.value),['horizontal-bar','bar'],main.name)
+  type Choice = {
+    intent: Intent; title:string; detail:string; series?:string; reason?:string
+    charts:{kind:string;label:string}[]
+    transform?: 'latest'|'delta'
   }
-  if (whole && !numeric) add('Состав целого','Сравнить доли всех компонентов',timeline?['normalized-stacked-area','normalized-stacked-bar']:['normalized-stacked-bar'])
-  if (choices.length>4) choices.splice(2,choices.length-4)
+  const candidates:Choice[]=[]
+  const add = (intent:Intent,title:string,detail:string,options:(keyof typeof kinds)[],reason:string,focus?:string,transform?:Choice['transform']) =>
+    candidates.push({intent,title,detail,series:focus,reason:reason.replace(/\.\.$/,'.'),transform,
+      charts:options.filter(kind=>kind!=='composition'||y.length<=12).map(kind=>({kind,label:kinds[kind]}))})
+  const main=series[0]
+  const span=rows[0].label+'–'+rows.at(-1)!.label
+  const lines:(keyof typeof kinds)[]=many?['line','composition']:['line','bar']
+  const requested=(intent:Intent)=>proposals.find(p=>p.intent===intent)?.series
+  const gap=(n:number)=>percent?fmt(n)+' п. п.':value(n)
+  const changeValue=(v:number)=>(v>0?'+':'')+gap(v)
+  if (timeline && series.every(s=>s.count===1)) {
+    add('comparison','Показать доступные значения',span,['bar'],'Для каждого ряда есть только одно наблюдение. Оценить динамику пока нельзя.')
+  } else if (timeline) {
+    const leader=many && !missing && series.find(s=>rows.every(({row})=>y.every(k=>k===s.name || Number(row[s.name])>Number(row[k]))))
+    if(leader){
+      const margin=Math.min(...rows.map(({row})=>Number(row[leader.name])-Math.max(...y.filter(k=>k!==leader.name).map(k=>Number(row[k])))))
+      add('leader','Показать лидерство · '+leader.name,
+        'Максимум за период — '+value(leader.max.value)+' ('+leader.max.at+')',lines,
+        'Минимальный отрыв от второго места — '+gap(margin)+'.',leader.name)
+    }
+    const changes=series.flatMap(s=>{
+      if(!s.last || s.last.i!==rows.length-1)return []
+      const start=s.max.value-s.last.value>s.last.value-s.min.value?s.max:s.min
+      const delta=round(s.last.value-start.value)
+      return delta?[{s,start,end:s.last,delta}]:[]
+    }).sort((a,b)=>Math.abs(b.delta)-Math.abs(a.delta))
+    const focus=changes.find(c=>c.s.name===requested('change')) ?? changes.find(c=>c.s!==leader) ?? changes[0]
+    if(focus && (rows.length>2 || !many || proposals.some(p=>p.intent==='change'))){
+      const {s,start,end,delta}=focus
+      add('change',(delta>0?'Показать рост':'Показать снижение')+' · '+s.name,
+        value(start.value)+' → '+value(end.value)+' · '+start.at+'–'+end.at,lines,
+        'От '+(delta>0?'минимума':'максимума')+' до конца периода изменение составило '+changeValue(delta)+'.',s.name)
+    }
+    const peak=series.filter(s=>s.first && s.last && s.max.i>s.first.i && s.max.i<s.last.i && s.max.value>s.first.value && s.max.value>s.last.value)
+      .sort((a,b)=>(b.max.value-b.min.value)-(a.max.value-a.min.value))
+    const top=peak.find(s=>s.name===requested('peak'))??peak[0]
+    if(top && (top!==leader || proposals.some(p=>p.intent==='peak'))) add('peak','Выделить пик · '+top.name,
+      top.max.at+' — '+value(top.max.value),lines,'После максимума значение снизилось до '+value(top.last!.value)+' ('+top.last!.at+').',top.name)
+    if(many && series.every(s=>s.last?.i===rows.length-1)){
+      const ranked=series.slice().sort((a,b)=>b.last!.value-a.last!.value)
+      const best=ranked[0].last!, next=ranked[1].last!
+      add('latest','Сравнить результаты за '+best.at,ranked[0].name+' и '+ranked[1].name+' — '+value(best.value)+' и '+value(next.value),
+        ['horizontal-bar','dot-plot'],best.value===next.value?'Максимум делят несколько рядов.':'Разрыв между первым и вторым местом — '+gap(best.value-next.value)+'.',undefined,'latest')
+      if(series.every(s=>s.first?.i===0) && series.some(s=>s.delta)){
+        const largest=series.slice().sort((a,b)=>Math.abs(b.delta!)-Math.abs(a.delta!))[0]
+        add('delta','Сравнить изменения за '+span,largest.name+' · '+changeValue(largest.delta!),
+          ['horizontal-bar','dot-plot'],'Разница между началом и концом показывает масштаб изменений у каждого ряда.',undefined,'delta')
+      }
+    }
+    add('trend',many?'Сравнить динамику всех рядов':'Показать динамику · '+main.name,
+      many?span:main.first?value(main.first.value)+' → '+value(main.last!.value)+' · '+main.first.at+'–'+main.last!.at:span,
+      many && y.length>5?['composition','line']:lines,
+      many?'На общей шкале можно сопоставить уровни и направление изменений.':'Виден весь путь между первым и последним наблюдением.')
+  } else if (numeric || missingX || duplicateX) {
+    if(numeric && !missingX && main.count>1) add('relationship','Проверить связь показателей',x+' и '+main.name,['scatter'],
+      'Каждая точка показывает пару значений из одной строки.',main.name)
+    add('distribution','Показать распределение · '+main.name,'От '+value(main.min.value)+' до '+value(main.max.value),
+      ['histogram','boxplot'],'Можно увидеть, где сосредоточены наблюдения.',main.name)
+  } else {
+    add('comparison','Сравнить категории · '+x,many?y.join(', '):main.name+' · от '+value(main.min.value)+' до '+value(main.max.value),
+      many?['horizontal-bar','composition']:['horizontal-bar','dot-plot'],'Общая шкала помогает оценить разницу между категориями.')
+    const s=series.find(s=>s.name===requested('peak'))??main
+    if(s.max.value!==s.min.value) add('peak','Выделить максимум · '+s.name,s.max.at+' — '+value(s.max.value),
+      ['horizontal-bar','bar'],'Будет видно, как максимум соотносится с остальными значениями.',s.name)
+  }
+  if(whole && !numeric) add('parts',timeline?'Показать динамику долей':'Сравнить состав по категориям',
+    timeline?span:x,timeline?['normalized-stacked-area','normalized-stacked-bar']:['normalized-stacked-bar'],
+    'Доли можно сравнить даже при разных общих объёмах.')
+  const find=(intent:Intent)=>candidates.find(c=>c.intent===intent)
+  // The model supplies context and order. The server owns eligibility,
+  // calculations and the explanation, including when a proposal is invalid.
+  const proposed:Choice[]=[]
+  for(const proposal of proposals){
+    const c=find(proposal.intent)
+    if(!c || proposed.includes(c) || (proposal.series && proposal.series!==c.series)) continue
+    if(proposal.task)c.title=proposal.task
+    proposed.push(c)
+  }
+  const recommended=proposed[0] ?? find('parts') ?? find('leader') ??
+    (timeline && !many ? find('peak') : undefined) ?? candidates[0]
+  const choices=[...new Set([recommended,...proposed,find('trend'),find('parts'),percent && !whole?find('change'):find('delta'),find('latest'),...candidates]
+    .filter((c):c is Choice=>!!c))].slice(0,4)
+  for(const choice of choices) if(choice!==recommended) delete choice.reason
+  const yearly=timeline && rows.every(r=>/^\d{4}$/.test(r.label))
   // Only the widget needs these series. Keep chronological spacing and missing cells.
   const preview = { x: rows.map((r,i)=>typeof r.key==='number' ? r.key : i),
     series: y.map(name=>({name,values:rows.map(r=>r.row[name])})), timeline }
-  return {preview,x,y,unit,rows:rows.length,timeline,series,warnings,whole,invalidTotals:invalid.slice(0,5),choices}
+  return {preview,x,y,unit,yearly,observations:rows.length*y.length-missing,rows:rows.length,timeline,series,warnings,whole,invalidTotals:invalid.slice(0,5),choices}
 }

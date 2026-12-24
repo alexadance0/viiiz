@@ -303,3 +303,16 @@ it('loads only the requested reference guides through MCP and rejects arbitrary 
   expect(skills.reference).toContain('PNG')
   expect((await plan(['../unknown'])).isError).toBe(true)
 })
+
+it('accepts contextual task titles but only recommends supported stories with computed facts',async()=>{
+  const result=await client.callTool({name:'analyze_data',arguments:{
+    table:{columns:[{name:'Год',type:'year'},{name:'А'},{name:'Б'}],rows:[[2021,40,30],[2022,31,29]]},
+    proposals:[{intent:'parts',task:'Доли рынка'},{intent:'leader',series:'А',task:'Как менялся отрыв компании А?'},{intent:'latest',task:'Сопоставить выручку за последний год'}],
+  }})
+  const data=result.structuredContent as {choices:{title:string;reason?:string}[]}
+  expect(data.choices[0].title).toBe('Как менялся отрыв компании А?')
+  expect(data.choices[0].reason).toContain('2.')
+  expect(data.choices[1].title).toBe('Сопоставить выручку за последний год')
+  expect(data.choices.slice(1).every(c=>!c.reason)).toBe(true)
+  expect(data.choices.some(c=>c.title==='Доли рынка')).toBe(false)
+})

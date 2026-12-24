@@ -11,6 +11,23 @@ function draw(canvas,choice,kind,data){
   const focus=data.series.findIndex(s=>s.name===choice.series)
   const seriesColor=i=>palette[i]??('hsl('+Math.round(i*137.508%360)+' 62% '+(dark?'70%':'41%')+')')
   const color=i=>focus<0||i===focus?seriesColor(i):muted
+  if(choice.transform){
+    const ranked=data.series.map((s,i)=>({i,v:choice.transform==='delta'?s.values.at(-1)-s.values[0]:s.values.at(-1)})).sort((a,b)=>b.v-a.v)
+    const lo=Math.min(0,...ranked.map(p=>p.v)),hi=Math.max(0,...ranked.map(p=>p.v))
+    const pos=v=>4+92*(v-lo)/(hi-lo||1)
+    ctx.setTransform(3,0,0,3,0,0)
+    ctx.clearRect(0,0,100,44)
+    ctx.fillStyle=muted;ctx.fillRect(pos(0)-.35,2,.7,40)
+    const step=40/ranked.length
+    ranked.forEach(({i,v},j)=>{
+      ctx.fillStyle=seriesColor(i)
+      const cy=2+step*(j+.5)
+      if(kind==='dot-plot'){
+        ctx.beginPath();ctx.arc(pos(v),cy,Math.min(2,step*.42),0,Math.PI*2);ctx.fill()
+      }else ctx.fillRect(pos(0),cy-step*.34,pos(v)-pos(0),step*.68)
+    })
+    return
+  }
   const values=data.series.flatMap(s=>s.values.filter(Number.isFinite))
   const low=Math.min(0,...values),high=Math.max(0,...values)
   const norm=v=>(v-low)/(high-low||1)
@@ -71,6 +88,11 @@ function draw(canvas,choice,kind,data){
           if(!panels && s.values[i-1]==null && s.values[i+1]==null)ctx.fillRect(x(i)-1,y(v)-1,2,2)
         })
         ctx.stroke()
+        if(j===focus && (choice.intent==='peak'||choice.intent==='change')){
+          const valid=s.values.filter(Number.isFinite)
+          const indices=choice.intent==='peak'?[s.values.indexOf(Math.max(...valid))]:[s.values.length-1]
+          for(const i of indices)if(s.values[i]!=null)dot(x(i),y(s.values[i]),2.8)
+        }
       }else{
         const horizontal=kind!=='bar'
         const step=(horizontal?38:94)/s.values.length

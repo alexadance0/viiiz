@@ -1,18 +1,23 @@
 import { baseStyles, brandMark, footerStyles } from './card'
 import { miniatures } from './miniatures'
 
-export const choiceUri = 'ui://viiiz/choices-v3.html'
+export const choiceUri = 'ui://viiiz/choices-v4.html'
 export const choiceHtml = `<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 ${baseStyles}
 ${footerStyles}
 h2{font-size:18px;line-height:1.25;letter-spacing:-.025em;margin:18px 18px 10px}
+#summary{margin:-4px 18px 14px}
 #items{padding:0 10px}
 #items label{cursor:pointer;display:flex;align-items:center;gap:15px;min-height:44px;padding:10px;border-radius:10px;overflow-wrap:anywhere}
 #items label:hover{background:color-mix(in srgb,var(--ink) 4%,var(--paper))}
-#items label:has(:checked){background:color-mix(in srgb,var(--ink) 7%,var(--paper))}
-input{margin:0;accent-color:var(--ink);width:17px;height:17px;flex:none}
+#items label:has(:checked){background:color-mix(in srgb,var(--accent) 8%,var(--paper))}
+#items .recommend{font-size:12px;font-weight:650;color:var(--accent);margin-bottom:3px}
+#items .reason{color:var(--ink);margin-top:4px}
+:root{--accent:#0864ad}
+@media(prefers-color-scheme:dark){:root{--accent:#8cc9ff}}
+input{margin:0;accent-color:var(--accent);width:17px;height:17px;flex:none}
 canvas{width:clamp(62px,17vw,100px);height:auto;flex:none}
 #items label span{flex:1;min-width:0}
 strong{display:block;font-weight:600;letter-spacing:-.012em}
@@ -42,7 +47,7 @@ footer:has(#types:not([hidden])) #brand{margin-right:auto}
   #actions button{padding:10px 12px}
 }
 </style>
-<body><h2>Варианты визуализации</h2>
+<body><h2>Что хотите показать?</h2><small id="summary"></small>
 <form hidden>
 <div id="items"></div>
 <textarea hidden maxlength="600" aria-label="Свой вариант" placeholder="Что хотите показать?"></textarea>
@@ -61,7 +66,7 @@ function refresh(){
 }
 function updateTypes(){
   types.replaceChildren()
-  types.hidden=!active || active.charts.length<2
+  types.hidden=!active
   if(!active)return
   selected=active.charts.find(k=>k.kind===selected?.kind) ?? active.charts[0]
   for(const chart of active.charts){
@@ -77,6 +82,12 @@ function receive(data,source){
   if(source && !preview){preview=source;refresh()}
   if(choices || !data?.choices?.length)return
   choices=data.choices
+  const count=(n,forms)=>n+' '+forms[new Intl.PluralRules('ru').select(n)]
+  if(data.y && data.observations)el('#summary').textContent=[
+    count(data.y.length,{one:'ряд',few:'ряда',many:'рядов'}),
+    count(data.rows,data.yearly?{one:'год',few:'года',many:'лет'}:data.timeline?{one:'дата',few:'даты',many:'дат'}:{one:'строка',few:'строки',many:'строк'}),
+    count(data.observations,{one:'значение',few:'значения',many:'значений'})
+  ].join(' · ')
   form.hidden=false
   statusLine.textContent=''
   if(data.warnings?.length){el('#note').hidden=false;el('#note').textContent=data.warnings.join(' ')}
@@ -87,7 +98,12 @@ function receive(data,source){
     const title=document.createElement('strong'), detail=document.createElement('small')
     title.textContent=c.title
     detail.textContent=c.detail
-    text.append(title,detail)
+    if(c.reason){
+      const badge=document.createElement('small'),reason=document.createElement('small')
+      badge.className='recommend';badge.textContent='Рекомендуем'
+      reason.className='reason';reason.textContent=c.reason
+      text.append(badge,title,detail,reason)
+    }else text.append(title,detail)
     if(c.charts){
       const canvas=document.createElement('canvas')
       canvas.width=300;canvas.height=132;canvas.hidden=true;canvas.setAttribute('aria-hidden','true')
@@ -137,6 +153,6 @@ const globals=()=>{
   receive(window.openai?.toolOutput,(meta?.mcp_tool_result??meta?.call_tool_result??meta)?.preview)
 }
 window.addEventListener('openai:set_globals',globals)
-send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz-choices',version:'1.1.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
+send({id:1,method:'ui/initialize',params:{appInfo:{name:'viiiz-choices',version:'1.2.0'},appCapabilities:{},protocolVersion:'2026-01-26'}})
 globals()
 </script></body></html>`
