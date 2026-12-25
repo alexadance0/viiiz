@@ -129,9 +129,9 @@ describe('native ECharts line and area adapter', () => {
     const source = lineAreaFixtures[16]
     const scene = getChartPlugin(source.config.kind).compile(source.table, source.config)
     const resolved = resolveNativeCartesianScene(scene)
-    const option = renderScene(resolved) as { grid: Record<string, number | boolean>; xAxis: { boundaryGap: boolean }; series: Array<{ areaStyle?: unknown }> }
+    const option = renderScene(resolved) as { grid: Record<string, number | boolean>; xAxis: { boundaryGap: boolean | number[] }; series: Array<{ areaStyle?: unknown }> }
     expect(option.grid).toEqual({ left: resolved.geometry.plot.x, top: resolved.geometry.plot.y, right: resolved.geometry.canvas.width - resolved.geometry.plot.x - resolved.geometry.plot.width, bottom: resolved.geometry.canvas.height - resolved.geometry.plot.y - resolved.geometry.plot.height, containLabel: false, outerBoundsMode: resolved.plot.categories.every((category) => typeof category.value === 'string') ? 'none' : 'auto' })
-    expect(option.xAxis.boundaryGap).toBe(false)
+    expect(option.xAxis).toMatchObject({ type: 'value', boundaryGap: [0, 0] })
     expect(option.series[0].areaStyle).toBeTruthy()
   })
 

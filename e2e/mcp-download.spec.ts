@@ -199,3 +199,21 @@ test('quality reports actual label collisions, crossing arrows and faint areas o
   expect(quality?.issues.some(i=>i.code==='overlap' && i.items.every(s=>s.includes('Текст')))).toBe(true)
   expect(quality?.counts.arrowText).toBeGreaterThan(0)
 })
+
+test('automatic leaders align over a peak and below a trough', async () => {
+  const {renderChart}=await import('../src/mcp/render')
+  const callouts=[{type:'text' as const,text:'Локальный пик',to:{row:2}},
+    {type:'text' as const,text:'Локальный спад',to:{row:4}}]
+  const file=createChartFile({
+    title:'Проверка направления',kind:'line',xLabel:'Год',yLabel:'Спрос',xFormat:'year',
+    rows:[35,65,50,30,55].map((y,i)=>({x:2020+i,y})),callouts,
+    settings:{yAxisMin:0,yAxisMax:100,canvasHeight:800},
+  })
+  const rendered=await renderChart(file,{arrange:true,callouts,image:true})
+  const [peak,trough]=JSON.parse(rendered.file).config.decorations
+  expect(peak).toMatchObject({type:'arrow',startAnchor:{side:'bottom'}})
+  expect(trough).toMatchObject({type:'arrow',startAnchor:{side:'top'}})
+  expect(rendered.quality?.leaders).toBe(2)
+  expect(rendered.quality?.counts.arrowLine).toBeUndefined()
+  expect(rendered.quality?.counts.arrowText).toBeUndefined()
+})

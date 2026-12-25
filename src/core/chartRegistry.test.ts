@@ -1461,10 +1461,10 @@ describe('chart composition alignment', () => {
   })
 
   it('aligns line-chart grid lines with category ticks without clipping bars', () => {
-    const line = getChartPlugin('line').buildOption(table, base('line')) as { xAxis: { boundaryGap: boolean } }
-    const bar = getChartPlugin('bar').buildOption(table, { ...base('bar'), showVerticalGrid: true }) as { xAxis: { boundaryGap: boolean; splitLine: { show: boolean }; axisTick: { interval: number } }; graphic: Array<{ id?: string }> }
-    expect(line.xAxis.boundaryGap).toBe(false)
-    expect(bar.xAxis.boundaryGap).toBe(true)
+    const line = getChartPlugin('line').buildOption(table, base('line')) as { xAxis: { boundaryGap: boolean | number[] } }
+    const bar = getChartPlugin('bar').buildOption(table, { ...base('bar'), showVerticalGrid: true }) as { xAxis: { type:string; boundaryGap: boolean | number[]; splitLine: { show: boolean }; axisTick: { interval: number } }; graphic: Array<{ id?: string }> }
+    expect(line.xAxis).toMatchObject({ type: 'value', boundaryGap: [0, 0] })
+    expect(bar.xAxis.boundaryGap).toEqual(bar.xAxis.type === 'category' ? true : [0, 0])
     expect(bar.xAxis.splitLine.show).toBe(false)
     expect(bar.graphic.some((item) => item.id?.startsWith('bar-category-grid:'))).toBe(true)
     expect(typeof bar.xAxis.axisTick.interval).toBe('number')

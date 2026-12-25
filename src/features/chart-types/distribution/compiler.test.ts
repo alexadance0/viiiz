@@ -159,3 +159,14 @@ describe('native Distribution compiler', () => {
     }
   })
 })
+
+it('keeps histogram padding on the observed side of zero without moving the bins', () => {
+  const plot=(options:Partial<ChartConfig>,sign=1)=>compileNativeDistributionScene({
+    ...table,rows:table.rows.map(row=>({...row,value:Number(row.value)*sign})),
+  },config('histogram',options)).plot
+  expect(plot({}).valueDomain.min).toBe(0)
+  expect(plot({},-1).valueDomain.max).toBe(0)
+  expect(plot({yAxisMin:-20}).valueDomain.min).toBe(-20)
+  expect(plot({distributionHistogramMin:-5}).valueDomain.min).toBe(-5)
+  expect(plot({}).layers.find(layer=>layer.kind==='histogram')!.groups[0].bins[0].start).toBe(2)
+})

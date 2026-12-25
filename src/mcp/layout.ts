@@ -43,16 +43,23 @@ export function placeNotes(file:string, period: ChartInput['period'], chart: Cha
     const l=Math.max(0,col(x)-1), r=col(x+w), t=Math.max(0,rowAt(y)-1)*cols, b=rowAt(y+h)*cols
     return grid[b+r]-grid[b+l]-grid[t+r]+grid[t+l]>0
   }
+  const troughs=new Set<string>()
   if (config.kind === 'line' && !config.seriesField && config.annotations.length) {
     for (const name of config.yFields) {
+      let previous: DecorationPoint | undefined
+      let lastKey = ''
       let last: DecorationPoint | undefined
       for (const row of table.rows) {
-        const point = marks.get(legacyPointElementKey(name,row[config.xField]))
+        const key=legacyPointElementKey(name,row[config.xField])
+        const point = marks.get(key)
+        if (previous && last && point && last.y>previous.y && last.y>point.y) troughs.add(lastKey)
         if (last && point) {
           const dx=point.x-last.x, dy=point.y-last.y
           const count=Math.min(cols+rows, Math.ceil(Math.hypot(dx,dy)/4))
           for(let i=1;i<count;i++) grid[rowAt(last.y+dy*i/count)*cols+col(last.x+dx*i/count)]=1
         }
+        previous=last
+        lastKey=key
         last=point
       }
     }
@@ -86,6 +93,12 @@ export function placeNotes(file:string, period: ChartInput['period'], chart: Cha
   }
   const automatic = (a: typeof config.annotations[number]) => a.name === '__auto__' || a.id === 'mcp-period-label'
   const routes: DecorationPoint[] = []
+  // Independent arrows and guides already occupy space before notes are placed.
+  const independent=(config.decorations??[]).filter(d=>!d.hidden && d.type!=='area' && !d.startAnchor)
+  if (independent.length) {
+    const targets=Array.from(marks,([key,p])=>({...p,key,label:''}))
+    for(const d of independent) routes.push(...trace(resolveDecoration(d,[],targets,{}),64))
+  }
   const notes: DOMRect[] = []
   // Reserve fixed text first regardless of the order supplied by the caller.
   for (const a of [...config.annotations].sort((a,b) => Number(automatic(a))-Number(automatic(b)))) {
@@ -112,7 +125,8 @@ export function placeNotes(file:string, period: ChartInput['period'], chart: Cha
       let best=Infinity
       const preferX=links.length ? links.reduce((sum,l)=>sum+l.point.x,0)/links.length-a.width/2 : a.x
       const clearance=smooth ? Math.max(40,Math.min(110,height*.95)) : 40
-      const preferY=links.length ? Math.min(...links.map(l=>l.point.y))-height-clearance : a.y
+      const below=links.length>0 && links.every(({point})=>troughs.has(point.key))
+      const preferY=below ? Math.max(...links.map(l=>l.point.y))+clearance : links.length ? Math.min(...links.map(l=>l.point.y))-height-clearance : a.y
       for(let y=top+4;y+height<=bottom;y+=10) for(let x=left+2;x+a.width<=right;x+=12){
         if(a.id==='mcp-period-label' && Math.abs(x-preferX)>14) continue
         const score=Math.hypot(x-preferX,y-preferY)
@@ -124,13 +138,19 @@ export function placeNotes(file:string, period: ChartInput['period'], chart: Cha
         let penalty=hitsLine(x,y,a.width,height) ? 500 : 0
         if(notes.some(b=>x<b.right+24 && x+a.width>b.left-24 && y<b.bottom+26 && y+height>b.top-26)) penalty+=48
         if (score+penalty>=best) continue
+        const siblings:DecorationPoint[]=[]
         for (const [index,line] of resolve(x,y).entries()) {
-          const path=trace(line)
+          const path=trace(line,Math.max(20,Math.min(160,Math.ceil(Math.hypot(line.width,line.height)/4))))
+          const distance=Math.hypot(line.width,line.height)
+          // Discourage stubs, long detours and straight diagonals. A manually
+          // supplied curve or side is never replaced during the search.
+          penalty+=distance*.12 + Math.max(0,24-distance)*6
+          if(line.type==='arrow') penalty+=Math.min(Math.abs(line.width),Math.abs(line.height))*3
           if(line.controlPoints && !links[index].d.controlPoints) {
             const {first,second}=line.controlPoints
             if (first.x && (first.x*line.width<=0 || Math.abs(line.width)<25)) penalty+=180
             if (first.y) penalty+=80
-            if (second.y>=0 || line.height<18) penalty+=60
+            if (troughs.has(links[index].point.key) ? second.y<=0 || line.height> -18 : second.y>=0 || line.height<18) penalty+=60
           }
           if(path.some(p=>(lines.length ? lines.some(l=>p.x>x+l.left-1 && p.x<x+l.right+1 && p.y>y+l.top && p.y<y+l.bottom) : inside(p)) || p.x<left || p.x>right || p.y<top || p.y>bottom ||
             occupied.some(b=>p.x>b.left-3 && p.x<b.right+3 && p.y>b.top-3 && p.y<b.bottom+3))) {
@@ -138,13 +158,15 @@ export function placeNotes(file:string, period: ChartInput['period'], chart: Cha
             break
           }
           if(path.some(p=>Math.hypot(p.x-links[index].point.x,p.y-links[index].point.y)>12 && hitsLine(p.x-4,p.y-4,8,8))) penalty+=160
-          if(path.some(p=>routes.some(q=>Math.abs(p.x-q.x)<6 && Math.abs(p.y-q.y)<6))) penalty+=140
+          const crossesRoute=(route:DecorationPoint[])=>path.some(p=>route.some(q=>Math.abs(p.x-q.x)<6 && Math.abs(p.y-q.y)<6))
+          if(crossesRoute(routes) || crossesRoute(siblings)) penalty+=140
+          if(links.length>1) siblings.push(...path)
         }
         if(score+penalty<best){best=score+penalty;a.x=x;a.y=y}
       }
       if(!Number.isFinite(best)) throw Error('No space for annotation. Shorten text or enlarge the canvas.')
     }
-    for (const line of resolve(a.x,a.y,true)) routes.push(...trace(line))
+    for (const line of resolve(a.x,a.y,true)) routes.push(...trace(line,96))
     const box=new DOMRect(a.x,a.y,a.width,height)
     occupied.push(box)
     notes.push(box)

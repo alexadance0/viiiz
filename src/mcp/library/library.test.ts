@@ -44,8 +44,21 @@ it('only transfers compatible style and respects overrides', () => {
 
 it.each(['survey', 'rank-focus', 'mirror', 'paired', 'aligned'])('uses a vertical grid for %s and allows overrides', id => {
   const input = examples.find(item => item.id === id)!.input
-  const config = parseProject(createChartFile(input)).config
+  const config = parseProject(createChartFile({ ...input, settings: undefined })).config
   expect(config).toMatchObject({ showXTicks: false, showHorizontalGrid: false, showVerticalGrid: true })
   const manual = { showXTicks: true, showHorizontalGrid: true, showVerticalGrid: false }
   expect(parseProject(createChartFile({ ...input, settings: manual })).config).toMatchObject(manual)
+})
+
+it.each(['survey','rank-focus'])('keeps category names when reducing the scale on %s',id=>{
+  const input=examples.find(item=>item.id===id)!.input
+  const config=parseProject(createChartFile(input)).config
+  expect(config.showXAxisLabels).not.toBe(false)
+  expect(config).toMatchObject({showValues:true,showVerticalGrid:false,showYAxisLabels:false})
+})
+
+it('maps the shared values switch to flat treemap leaves unless overridden',()=>{
+  const input=examples.find(item=>item.id==='treemap')!.input
+  expect(parseProject(createChartFile(input)).config.treemapShowLeafValues).toBe(true)
+  expect(parseProject(createChartFile({...input,settings:{showValues:true,treemapShowLeafValues:false}})).config.treemapShowLeafValues).toBe(false)
 })

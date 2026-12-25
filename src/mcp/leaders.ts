@@ -53,6 +53,26 @@ export function smoothLeader(d:ChartDecoration, a:ChartAnnotation, height:number
   const anchor=d.startAnchor
   if (!anchor?.annotationId || d.type!=='curved-line' || d.controlPoints || d.curvature!=null) return d
   const dx=target.x-a.x
+  const dy=target.y-a.y
+  // Project the target onto the middle of the facing edge. Save a relative
+  // anchor so editing the annotation still moves the tail with the text.
+  if (!anchor.position && !fromLine) {
+    const vertical=dy<0 ? 'top' : 'bottom'
+    const horizontal=dx<0 ? 'left' : 'right'
+    const aligned=(v:number,size:number)=>Math.abs(v-size/2)<=Math.min(size*.3,24)
+    const facing=dy<0 ? lines[0] : lines.at(-1)
+    const nearText=!facing || (dx>=facing.left-4 && dx<=facing.right+4)
+    if (nearText && (anchor.side==='auto'||anchor.side===vertical) && aligned(dx,a.width) && (dy<0 || dy>height)){
+      return {...d,type:'arrow' as const,startAnchor:{...anchor,side:vertical as 'top'|'bottom',
+        position:{x:(dx+1)/(a.width+2),y:Number(dy>height)}}}
+    }
+    const adjacent=lines.find(l=>dy>=l.top && dy<=l.bottom)
+    const flush=!lines.length || (adjacent && (dx<0 ? adjacent.left : a.width-adjacent.right)<14)
+    if (flush && (anchor.side==='auto'||anchor.side===horizontal) && aligned(dy,height) && (dx<0 || dx>a.width)){
+      return {...d,type:'arrow' as const,startAnchor:{...anchor,side:horizontal as 'left'|'right',
+        position:{x:Number(dx>a.width),y:(dy+1)/(height+2)}}}
+    }
+  }
   const side=anchor.side!=='auto' ? anchor.side
     : fromLine ? (dx<a.width/2 ? 'left' : 'right')
     : dx<0 ? 'left' : dx>a.width ? 'right' : target.y<a.y ? 'top' : 'bottom'

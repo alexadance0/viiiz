@@ -150,7 +150,7 @@ function categoryAxis(scene: ResolvedCartesianPointRenderModel) {
   const lastNumeric = edgeAffixes ? scene.plot.categories.findLastIndex((category) => typeof category.value === 'number') : -1
   return {
     ...(inset ? { type: 'value', ...extent } : { type: 'category' }),
-    boundaryGap: scene.plot.categoryPlacement === 'band', position: side, data: scene.plot.categories.map((category) => category.coordinate), triggerEvent: true,
+    boundaryGap: inset ? [0, 0] : scene.plot.categoryPlacement === 'band', position: side, data: scene.plot.categories.map((category) => category.coordinate), triggerEvent: true,
     ...(inset ? { axisPointer: { snap: true } } : {}),
     name: axis.title?.visible ? axis.title.text : '', nameLocation: 'middle', nameGap, nameTextStyle: axis.title ? textStyle(axis.title.style) : undefined,
     axisLine: { show: axis.line.visible, onZero: false, lineStyle }, axisTick: { show: axis.ticks.visible, customValues: ticks, inside: false, alignWithLabel: true, interval, length: axis.ticks.length, lineStyle },

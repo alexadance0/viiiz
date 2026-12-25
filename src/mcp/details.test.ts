@@ -94,3 +94,20 @@ it('rejects ambiguous rich text and honors explicit band opacity and straight ar
   expect(config.decorations?.[0]).toMatchObject({fitToPlot:true,opacity:.08,lineWidth:0})
   expect(config.decorations?.[1]).toMatchObject({type:'arrow',arrowHead:'open'})
 })
+
+it('projects aligned leaders onto the facing edge and keeps offset connections curved', async()=>{
+  const {smoothLeader}=await import('./leaders')
+  const {resolveDecoration}=await import('../components/decorationGeometry')
+  const {annotations:[note],decorations}=parseProject(createChartFile(input)).config
+  const arrow=decorations![0]
+  const target={x:note.x+note.width+80,y:note.y+18,key:arrow.endAnchor!.elementKey!,label:''}
+  const straight=smoothLeader(arrow,note,40,[],target)
+  expect(straight.type).toBe('arrow')
+  expect(resolveDecoration(straight,[note],[target],{[note.id]:40}).height).toBeCloseTo(0)
+  const arc=smoothLeader(arrow,note,40,[],{...target,y:note.y+120})
+  expect(arc.type).toBe('curved-line')
+  expect(arc.controlPoints?.first.y).toBe(0)
+  expect(arc.controlPoints?.second.x).toBe(0)
+  expect(arc.controlPoints?.second.y).toBeLessThan(0)
+  expect(smoothLeader(arc,note,40,[],target)).toBe(arc)
+})

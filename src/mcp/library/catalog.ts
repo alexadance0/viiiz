@@ -83,7 +83,7 @@ const samples = Array.from({ length: 220 }, (_, i) =>
 const distribution = { table: table(['Сезон', 'Минуты'], samples), roles: { group: 'Сезон', y: ['Минуты'] } }
 const focus = {
   seriesStyles: Object.fromEntries(
-    markets.map((name, i) => [name, { color: i ? '#8992A2' : purple, lineWidth: i ? 2 : 5 }]),
+    markets.map((name, i) => [name, { color: i ? '#8992A2' : purple, lineWidth: i ? 2 : 5, showMarker: false }]),
   ),
 }
 function entry(id: string, group: Group, title: string, technique: string, avoid: string, chart: Chart) {
@@ -100,21 +100,21 @@ export const examples = [
   entry(
     'peak-context',
     'Динамика',
-    'В 2021 году инвестиции на Севере выросли в 2,5 раза',
+    'Инвестиции на Севере выросли в 2,5 раза',
     'Один яркий ряд на фоне остальных. Подписи у концов линий освобождают место для пояснения пика.',
     'Если все ряды равноценны, сохраните различимые цвета.',
     {
       kind: 'line',
       ...wide('Год', years, markets, growth),
       ySuffix: ' млн',
-      settings: { ...focus, showDirectLabels: true, showLegend: false },
+      settings: { ...focus, showSubtitle: true, subtitle: 'С 2020 по 2021 год объём инвестиций вырос с 32 до 81 млн', showDirectLabels: true, showLegend: false },
       elements: [{ row: 3, series: 'Север', color: purple, markerSize: 12, showLabel: true }],
     },
   ),
   entry(
     'cohorts',
     'Динамика',
-    'Как менялся выпуск квартир по годам',
+    'Больше всего квартир построили в 2008 году',
     'Цвет объединяет годы в периоды строительства, высота показывает объём за каждый год.',
     'Границы групп должны иметь обоснование.',
     {
@@ -132,20 +132,22 @@ export const examples = [
       elements: Array.from({ length: 30 }, (_, i) => ({
         row: i + 1,
         color: [blue, orange, green][Math.floor(i / 10)],
+        showLabel: i === 13,
       })),
-      settings: { showSubtitle: true, subtitle: 'Три десятилетия строительства с 1995 по 2024 год' },
+      settings: { showSubtitle: true, subtitle: 'Число квартир в год за три десятилетия с 1995 по 2024 год' },
     },
   ),
   entry(
     'currency-peak',
     'Динамика',
     'Доля доллара достигла максимума в 2016 году',
-    'Сравните три максимума, сохранив остальные годы и валюты для контекста.',
+    'Выделите весь ряд и подпишите только его максимум. Сохраните остальные валюты для контекста.',
     'Не интерпретируйте совпадение дат как причину.',
     {
       kind: 'line',
       ...currency,
-      emphasis: { mode: 'top', series: 'Доллар США', count: 3, accent: blue },
+      emphasis: { mode: 'focus', series: 'Доллар США', accent: blue },
+      elements: [{ row: 18, series: 'Доллар США', showLabel: true, showMarker: true, markerSize: 12 }],
       settings: { showSubtitle: true, subtitle: 'Валютная структура международных банковских обязательств' },
     },
   ),
@@ -180,6 +182,7 @@ export const examples = [
       yLabels: currency.yLabels.slice(0, 2),
       rows: currency.rows.map((r) => ({ ...r, values: r.values.slice(0, 2) })),
       colors: [blue, orange],
+      settings: { showSubtitle: true, subtitle: 'Доли в международных банковских обязательствах с 1999 по 2024 год' },
       elements: ['Евро', 'Доллар США'].flatMap((series) =>
         [1, 26].map((row) => ({ row, series, showLabel: true, showMarker: true })),
       ),
@@ -202,8 +205,13 @@ export const examples = [
         'Дата',
       ),
       colors: [green],
-      callouts: [{ type: 'text', x: 34, y: 19, widthPercent: 17, text: 'Пик посещаемости', highlights: [{text: 'Пик', color: orange, bold: true}], side: 'right', curve: -.4, endGap: 11, to: { row: 48 } }],
-      elements: [{ row: 48, showLabel: true, markerSize: 13, color: orange }],
+      callouts: [{
+        type: 'text', x: 29, y: 17, widthPercent: 19, text: '22 февраля, в субботу,\nв парке 880 человек',
+        highlights: [{text: '880 человек', color: orange, bold: true}],
+        side: 'right', at: .25, controls: { first: {x: 54, y: 0}, second: {x: 0, y: -16} },
+        endGap: 11, to: { row: 48 },
+      }],
+      elements: [{ row: 48, showLabel: false, markerSize: 13, color: orange }],
     },
   ),
   entry(
@@ -222,13 +230,13 @@ export const examples = [
       colors: [pale],
       elements: [{ row: 3, color: purple }],
       ySuffix: '%',
-      settings: { showSubtitle: true, subtitle: 'Доля компаний, применяющих ИИ в обслуживании клиентов' },
+      settings: { showSubtitle: true, subtitle: 'Доля компаний, применяющих ИИ в обслуживании клиентов', showVerticalGrid: false, showYAxisLabels: false },
     },
   ),
   entry(
     'top-three',
     'Сравнение',
-    'Три самых результативных месяца',
+    'Больше всего заказов в декабре, июне и августе',
     'Выделите только три лучших месяца, сохранив календарный порядок.',
     'При равенстве на границе проверьте состав лидеров.',
     {
@@ -253,7 +261,7 @@ export const examples = [
       ...one(['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж', 'З', 'И'], [-54, -32, -18, -9, 4, 16, 24, 45, 59], 'Баланс'),
       emphasis: { mode: 'bins', thresholds: [0], colors: [orange, blue] },
       ySuffix: ' млн ₽',
-      settings: { showZeroLine: true, showLegend: false },
+      settings: { showZeroLine: true, showLegend: false, showSubtitle: true, subtitle: 'Доходы за вычетом расходов по каждому филиалу' },
     },
   ),
   entry(
@@ -262,7 +270,7 @@ export const examples = [
     'Доля велопоездок выросла во всех районах',
     'Соедините наблюдения за два года, чтобы показать расстояние между ними.',
     'Обе точки пары должны относиться к одному объекту.',
-    { kind: 'dumbbell', ...pair, colors: [lilac, purple] },
+    { kind: 'dumbbell', ...pair, colors: ['#9274CF', purple], settings: { showValues: true } },
   ),
   entry(
     'mirror',
@@ -285,13 +293,14 @@ export const examples = [
       ),
       roles: { x: 'Занятие', left: ['Отцы'], right: ['Матери'] },
       colors: [purple, '#DE5282'],
+      settings: { showValues: true },
       ySuffix: '%',
     },
   ),
   entry(
     'slope',
     'Сравнение',
-    'Как менялись доли способов оплаты',
+    'Карты обошли наличные по доле платежей',
     'Наклон показывает направление изменений между двумя датами.',
     'Для промежуточных колебаний нужна временная линия.',
     {
@@ -330,7 +339,7 @@ export const examples = [
         ],
       ),
       colors: [orange, '#FAB59B', '#E5E5E9', lilac, purple],
-      settings: { showValues: true },
+      settings: { showValues: true, showVerticalGrid: false, showYAxisLabels: false },
     },
   ),
   entry(
@@ -350,13 +359,15 @@ export const examples = [
     {
       kind: 'treemap',
       ...one(['Жильё', 'Еда', 'Транспорт', 'Досуг', 'Одежда', 'Связь'], [47, 23, 12, 9, 6, 3], 'Расходы'),
+      ySuffix: '%',
+      settings: { showValues: true, treemapLabelPosition: 'top-left', treemapLeafText: { size: 19, weight: 600, fontFamily: 'Onest, sans-serif', color: '#2b2b2b', italic: false, lineHeight: 120, align: 'left' } },
       colors: [purple, '#8077AB', '#A69BCD', '#C6B9E4', '#ADA7B8', '#D3CEDB'],
     },
   ),
   entry(
     'flow',
     'Структура',
-    'Как заявки проходят через отбор',
+    'По 490 из 1 000 заявок отправили приглашения',
     'Ширина потока передаёт число заявок на каждой развилке.',
     'Проверьте баланс входящих и исходящих потоков.',
     {
@@ -383,8 +394,8 @@ export const examples = [
     {
       kind: 'ridgeline',
       ...distribution,
-      settings: { showSubtitle: true, subtitle: 'Время финиша в минутах. Линия отмечает медиану.' },
-      colors: ['#E8B4CB', '#DF81AA', '#CE487D', '#A70A4E'],
+      settings: { showSubtitle: true, subtitle: 'Время финиша в минутах. Линия отмечает медиану.', distributionBandwidth: .055, yAxisMin: 0, yAxisMax: 80 },
+      colors: ['#AB235D'],
     },
   ),
   entry(
@@ -393,7 +404,13 @@ export const examples = [
     'Как менялось время финиша по сезонам',
     'Сопоставьте медианы и межквартильные интервалы.',
     'Для показа нескольких пиков лучше использовать плотность.',
-    { kind: 'boxplot', ...distribution, colors: ['#173D60', '#297AAF', '#46A8BA', '#16815F'] },
+    {
+      kind: 'boxplot',
+      ...wide('Забег', Array.from({ length: 220 }, (_, i) => String(i + 1)), ['2022','2023','2024','2025'],
+        Array.from({ length: 220 }, (_, i) => samples.slice(i*4,i*4+4).map(r=>Number(r[1])))),
+      settings: { showLegend: false, showSubtitle: true, subtitle: 'Время в минутах. Черта внутри каждого прямоугольника показывает медиану' },
+      colors: [blue],
+    },
   ),
   entry(
     'hist',
@@ -406,6 +423,7 @@ export const examples = [
       settings: {
         showXAxisTitle: true,
         xAxisTitle: 'Время в пути, мин',
+        distributionShowMedian: false,
         showYAxisTitle: true,
         yAxisTitle: 'Число поездок',
       },
@@ -449,12 +467,13 @@ export const examples = [
     'Сравнивайте ячейки в одинаковых единицах.',
     {
       kind: 'heatmap',
-      ...wide('Отрасль', sectors, uses, survey),
+      ...wide('Применение', uses, sectors, uses.map((_, i) => survey.map(row => row[i]))),
       ySuffix: '%',
       settings: {
+        showValues: true,
         heatmapScaleMode: 'sequential',
         heatmapScaleMin: 0,
-        heatmapScaleMax: 65,
+        heatmapScaleMax: 70,
         heatmapLowColor: '#F3EFFC',
         heatmapHighColor: purple,
       },
@@ -463,7 +482,7 @@ export const examples = [
   entry(
     'markets',
     'Композиции',
-    'Во всех регионах пик инвестиций пришёлся на 2021 год',
+    'Пик инвестиций во всех регионах в 2021 году',
     'Разнесите линии по панелям с общей шкалой для сравнения уровней.',
     'Не сравнивайте наклоны при разных масштабах.',
     {
@@ -485,7 +504,7 @@ export const examples = [
   entry(
     'aligned',
     'Композиции',
-    'Компании чаще применяют ИИ в сервисе',
+    'Во всех отраслях ИИ чаще применяют в сервисе',
     'Выровняйте отрасли по строкам и отсортируйте по первому показателю.',
     'Не сортируйте панели независимо.',
     {
@@ -501,7 +520,7 @@ export const examples = [
           title,
           kind: 'horizontal-bar',
           roles: { x: 'Отрасль', y: [title] },
-          settings: { showValues: true, barFillColor: i ? lilac : purple },
+          settings: { showValues: true, showVerticalGrid: false, showYAxisLabels: false, barFillColor: i ? lilac : purple },
         })),
       },
     },

@@ -20,7 +20,7 @@ const offset = z.number().min(-4096).max(4096)
 const handle = z.strictObject({ x: offset, y: offset })
 const connector = {
   endGap: z.number().min(0).max(100).optional().describe('Clearance before data point in px, default 7.'),
-  curve: z.number().min(-2).max(2).optional().describe('Omit for automatic smooth text arrows. Zero for straight or diagonal. Signed values override automatic handles.'),
+  curve: z.number().min(-2).max(2).optional().describe('Omit for axis-aligned or smooth automatic text arrows. Zero forces straight. Avoid diagonal straight leaders. Signed values override automatic handles.'),
   controls: z.strictObject({ first: handle, second: handle }).optional().describe('Cubic handles in pixels relative to start and end respectively. Positive y points down. Overrides curve.'),
   head: z.enum(['filled','open','circle','bar']).optional(),
   lineWidth: z.number().min(.5).max(12).optional(),
@@ -45,7 +45,7 @@ export const callouts = z.array(z.strictObject({
   to: z.strictObject(target).optional().describe('Snap arrow end to data element'),
   arrows: z.array(leader).min(1).max(8).optional().describe('Text only. Instead of to, attach one or more arrows from this same text to data points. Choose opposite sides for two peaks.'),
   fitToPlot: z.boolean().optional().describe('Extend area to full plot height.'),
-})).max(80).optional().describe('Replace list. Omit both x and y for automatic text placement on single charts. Coordinates in percent of full canvas from top left. Text accepts explicit newlines and highlights. With to it adds an attached arrow. For smooth attached arrows omit curve and controls. Use side and fromLine to point from a specific line. Width is a wrap limit for automatic arcs. Shapes use x,y to x2,y2. Inspect rendered result.')
+})).max(80).optional().describe('Replace list. Omit both x and y for automatic text placement on single charts. Coordinates in percent of full canvas from top left. Text accepts explicit newlines and highlights. With to it adds an attached arrow. Omit curve and controls for automatic connectors. Use standalone arrows only for meaningful direction. Use side and fromLine to point from a specific line. Width is a wrap limit for automatic arcs. Shapes use x,y to x2,y2. Inspect rendered result.')
 export const composition = z.strictObject({
   columns: z.number().int().min(1).max(4), gap: z.number().min(0).max(120).optional(),
   sharedLegend: z.boolean().optional(), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(),

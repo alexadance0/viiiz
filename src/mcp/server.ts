@@ -17,7 +17,7 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   const routing = 'Default for NEW charts: call analyze_data and wait for the user to choose, even for a clear goal like price trends, comparison, or structure. A goal is not a chart type. For data you find online, first verify sources and units, then pass the actual table to analyze_data with sourceMode=research. Never preselect a type on the user’s behalf. Skip only for an explicitly named type, a user selection, reference reproduction or explicit delegation. Edit existing charts directly.'
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
   const server = new McpServer({
-    name: 'viiiz', title: 'Виииз', version: '1.24.0',
+    name: 'viiiz', title: 'Виииз', version: '1.25.0',
     icons: [{ src: previewOrigin + '/viiiz-mcp.png', mimeType: 'image/png', sizes: ['256x256'] }],
   }, {instructions:routing})
   registerExampleTools(server)
@@ -104,7 +104,7 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   }, async ({ projectId, image }) => inspectChart(storeId, projectId, image))
   if (storeId) server.registerTool('update_chart', {
     title: 'Доработать график Виииз',
-    description: 'Edit the same project in place using latest keys. Only pass changed fields. On stale revision use inspect_chart, compare state, keep other edits. Never recreate. ' + review,
+    description: 'Edit the same project in place using latest keys. Only pass changed fields. On stale revision use inspect_chart, compare state, keep other edits. Never recreate. For annotation edits use plan_chart with annotationHelp. Prefer automatic connectors and avoid diagonal straight arrows. ' + review,
     inputSchema: { ...editInput, changes: z.record(z.string(),z.unknown()).pipe(editInput.changes).describe(
       'Subset of create_chart fields. Objects merge, arrays replace. Use cells:[{row:1,column:"Name",value:42}] for individual cells, resetSettings for named resets. Replace table only on request. For callouts, composition or emphasis follow create_chart schema.') },
     annotations: { destructiveHint: false, openWorldHint: false },

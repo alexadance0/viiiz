@@ -12,6 +12,12 @@ export function autoDesign(table: DataTable, config: ChartConfig, measures: stri
   if ((multiple || lines || bars) && !explicit.palette && !explicit.paletteName && !explicit.color) {
     Object.assign(defaults, { palette, color: palette[0], paletteName: 'custom' })
   }
+  // A flat treemap renders leaves only. The editor has independent switches
+  // for groups and leaves, while MCP also accepts a shared values switch.
+  if (kind==='treemap' && explicit.showValues!=null) {
+    defaults.treemapShowLeafValues=explicit.showValues
+    defaults.treemapShowGroupValues=explicit.showValues
+  }
   if (kind==='pie'||kind==='donut') {
     // AddTwo 5 and 9. Preserve a manual key, custom labels and shared layouts.
     if(kind==='pie')defaults.pieStartAngle=0

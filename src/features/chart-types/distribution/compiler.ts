@@ -48,7 +48,15 @@ function compileFrequencyScene(table: DataTable, config: ChartConfig): NativeDis
   const automaticScale = niceNumericScale([prepared.rawMinimum, prepared.rawMaximum, ...profiles.flatMap(({ minimum, maximum }) => [minimum, maximum])])
   const rawDomain = histogram ? histogramDomain(prepared.rawMinimum, prepared.rawMaximum, requestedMinimum, requestedMaximum) : { minimum: automaticScale.min, maximum: automaticScale.max }
   const displayScale = niceNumericScale([rawDomain.minimum, rawDomain.maximum])
-  const valueDomain = { min: config.yAxisMin ?? (histogram && requestedMinimum == null ? displayScale.min : rawDomain.minimum), max: config.yAxisMax ?? (histogram && requestedMaximum == null ? displayScale.max : rawDomain.maximum), step: config.yAxisStep ?? displayScale.step }
+  // Rounding with padding must not invent a bin on the other side of zero.
+  // Keep the actual bin edges and explicit display bounds unchanged.
+  const autoMin = rawDomain.minimum >= 0 ? Math.max(0, displayScale.min) : displayScale.min
+  const autoMax = rawDomain.maximum <= 0 ? Math.min(0, displayScale.max) : displayScale.max
+  const valueDomain = {
+    min: config.yAxisMin ?? (histogram && requestedMinimum == null ? autoMin : rawDomain.minimum),
+    max: config.yAxisMax ?? (histogram && requestedMaximum == null ? autoMax : rawDomain.maximum),
+    step: config.yAxisStep ?? displayScale.step,
+  }
   const range = (start: number, end: number, precision = config.distributionHistogramRangeDecimals ?? 1) => { const decimals = Math.max(0, Math.min(6, Math.round(precision))); const boundary = (value: number) => value.toLocaleString(config.numberLocale ?? 'ru-RU', { minimumFractionDigits: decimals, maximumFractionDigits: decimals, useGrouping: config.numberGrouping }); return `${boundary(start)}–${boundary(end)}` }
   const histogramGroups = histogram ? groups.map((group) => {
     const seriesStyle = config.seriesStyles[group.sourceSeriesName]
