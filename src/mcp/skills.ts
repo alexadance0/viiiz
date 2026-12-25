@@ -19,7 +19,7 @@ export function designSkills(goal:string, requested?:Skill[], situation:Situatio
   const primary=selected.find(k=>['structure','trend','comparison','composition','reference'].includes(k))
   return Object.fromEntries([...new Set(selected)].map(key=>{
     const body=guides[key].split('---').slice(2).join('---').trim()
-    const notes=key===primary?rules.map(p=>p.id+' · '+p.advice+' '+p.exception):[]
+    const notes=key===primary?rules.map(p=>p.id+' · '+[p.advice,p.visual?.apply,p.exception].filter(Boolean).join(' ')):[]
     return [key,[body,...notes].join('\n')]
   }))
 }

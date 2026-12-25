@@ -1,8 +1,10 @@
+import { visualCases } from './visual'
 import type { ChartConfig, ChartKind } from '../../core/types'
 
 export type Family = 'circle' | 'bars' | 'lines' | 'areas'
 export type Principle = {
   id:string
+  visual?:typeof visualCases[string]
   source:string
   family:Family
   advice:string
@@ -17,7 +19,7 @@ export type Principle = {
 // are stable citations, not weights or globally unique rule identifiers.
 function addTwo(n:number, family:Family, advice:string, why:string, exception:string,
   example:string, settings:Principle['settings'], alternatives:ChartKind[]=[]):Principle {
-  return {id:'addtwo-'+n,source:articles[n],family,advice,why,exception,example,settings,alternatives}
+  return {id:'addtwo-'+n,source:articles[n],visual:visualCases['addtwo-'+n],family,advice,why,exception,example,settings,alternatives}
 }
 
 const articles:Record<number,string>={

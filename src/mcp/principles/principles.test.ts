@@ -63,3 +63,35 @@ it('grounds positive filled areas at zero and honors manual scales',()=>{
   expect(config(area).yAxisMin).toBe(0)
   expect(config({...area,settings:{yAxisMin:50}}).yAxisMin).toBe(50)
 })
+it('covers every article image in order without shipping the full review in hints',()=>{
+  const counts=[4,8,11,8,8,12,13,20,10,12,18,11,14,10,20,19,28,37,23,9,4,23,10,48,20,18,27,20,29,24,22,21,13,18,12,11,10,13,11,4,34]
+  counts.forEach((count,i)=>{
+    const [rule]=lookupPrinciples(['addtwo-'+(i+1)])
+    let last=0
+    for(const [end,text] of rule.visual!.groups){
+      expect(end,rule.id).toBeGreaterThan(last)
+      expect(text.length).toBeGreaterThan(15)
+      last=end
+    }
+    expect(last,rule.id).toBe(count)
+  })
+  const [hint]=hints({kind:'area'})
+  expect(hint.apply).toBeTruthy()
+  expect(hint).not.toHaveProperty('visual')
+})
+it('keeps a small share visible without blocking an explicit pie',()=>{
+  const input={table:{...table,rows:[['А',79],['Б',20],['В',1]]},goal:'parts' as const,context:'categoryShares' as const,unit:'%'}
+  expect(pickTypes({...input,recommend:'pie'}).structuredContent.choices[0].kind).toBe('horizontal-bar')
+  expect(pickTypes({...input,accentFor:'pie'}).structuredContent.choices[0].kind).toBe('pie')
+})
+it('uses vertical space for horizontal values',()=>{
+  const input={kind:'horizontal-bar' as const,title:'Рейтинг',xLabel:'Имя',yLabel:'Баллы',rows:Array.from({length:14},(_,i)=>({x:'А'+i,y:i+2}))}
+  expect(config({...input,settings:{canvasHeight:850}}).showValues).toBe(true)
+  expect(config({...input,settings:{canvasHeight:350}}).showValues).toBe(false)
+  expect(config({...input,settings:{canvasHeight:850,showValues:false}}).showValues).toBe(false)
+})
+it('uses line weight for focus without overriding manual strokes or markers',()=>{
+  const input={kind:'line' as const,title:'Продажи',xLabel:'Год',yLabels:['А','Б'],rows:[{x:2023,values:[1,20]},{x:2024,values:[15,15]}],emphasis:{mode:'focus' as const,series:'А'}}
+  expect(config(input).seriesStyles).toMatchObject({А:{lineWidth:4},Б:{lineWidth:2,showMarker:false}})
+  expect(config({...input,settings:{seriesStyles:{Б:{lineWidth:3,showMarker:true}}}}).seriesStyles.Б).toMatchObject({lineWidth:3,showMarker:true})
+})

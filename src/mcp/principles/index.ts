@@ -8,6 +8,7 @@ export type Situation = {
   rows?: number
   series?: number
   focus?: boolean
+  tinyShares?:boolean
   closeShares?: boolean
   longLabels?: boolean
   reference?: boolean
@@ -49,7 +50,7 @@ export function relevant(s:Situation,limit=3){
   const ids:(Ref|false|undefined)[]=[]
   switch(family){
     case 'circle':
-      ids.push(4,s.closeShares && 2,panels && 10,rows>5 && 3,reference && 12,kind==='donut' && 15,focus && 7,9,8,1)
+      ids.push(4,s.tinyShares && 3,s.closeShares && 2,panels && 10,rows>5 && 3,reference && 12,kind==='donut' && 15,focus && 7,9,8,1)
       break
     case 'bars':
       ids.push(s.goal==='ranking' && 19,s.longLabels && 24,dense && 17,focus && 18,
@@ -60,7 +61,7 @@ export function relevant(s:Situation,limit=3){
       ids.push(41,dense && 39,series>1 && 32,38)
       break
     case 'lines':
-      ids.push(s.log && 29,(many||panels||kind==='composition') && 31,focus && 32,
+      ids.push(s.log && 29,(many||panels||kind==='composition') && 31,focus && 32,focus && series>1 && 36,
         reference && 40,dense && 35,dense && 39,series>1 && 37,34,30,38)
       break
   }
@@ -68,7 +69,7 @@ export function relevant(s:Situation,limit=3){
 }
 
 export function hints(s:Situation,limit=3){
-  return relevant(s,limit).map(({id,advice,exception})=>({id,advice,exception}))
+  return relevant(s,limit).map(({id,advice,exception,visual})=>({id,advice,exception,apply:visual?.apply}))
 }
 
 // A local editorial heuristic for close parts, not a validation tolerance.
@@ -79,8 +80,20 @@ export function closeShares(values:(number|null)[]){
   return total>0 && (Math.max(...values.map(Number))-Math.min(...values.map(Number)))/total<=0.05
 }
 
+// A small slice can disappear even in a short list. This only ranks
+// suggestions, never aggregates or filters data or blocks explicit types.
+export function tinyShares(values:(number|null)[]){
+  if(values.length<3 || values.some(v=>v==null || v<0))return false
+  const sum=values.reduce<number>((total,v)=>total+Number(v),0)
+  return sum>0 && values.some(v=>Number(v)/sum<0.03)
+}
+
 export function choiceWeight(s:Situation){
   const {kind,closeShares:close,comparison,series=1,focus}=s
+  if(s.tinyShares){
+    if(kind==='horizontal-bar'||kind==='dot-plot')return 40
+    if(kind==='pie'||kind==='donut')return -40
+  }
   if(close){
     if(kind==='horizontal-bar'||kind==='dot-plot')return comparison==='similarity'?0:30
     if(kind==='pie'||kind==='donut')return comparison==='similarity'?20:-30

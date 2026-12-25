@@ -38,7 +38,7 @@ export const emphasis = z.strictObject({
   labels:z.boolean().optional(), thresholds:z.array(z.number()).min(1).max(12).optional(),
   colors:z.array(hex).min(2).max(13).optional(),
 }).nullable().optional().describe('top/bottom count N ranks observations by Y series, others muted. focus highlights a series. scale uses editor numeric scale, bins disables it and uses increasing thresholds with N+1 colors. null resets.')
-export function highlight(config: ChartConfig, table: DataTable, rule: NonNullable<z.infer<typeof emphasis>>, fixedWidth=false) {
+export function highlight(config: ChartConfig, table: DataTable, rule: NonNullable<z.infer<typeof emphasis>>, fixedWidth=false, styles:ChartConfig['seriesStyles']={}) {
   const { mode, count=3, accent='#0069A6', neutral='#B6BEC7', labels=true, thresholds, colors } = rule
   const fields = config.yFields
   const field = rule.series ?? (fields.length===1 ? fields[0] : undefined)
@@ -56,7 +56,13 @@ export function highlight(config: ChartConfig, table: DataTable, rule: NonNullab
   for (const [index,name] of fields.entries()) {
     const color = name===field ? (mode==='focus' ? accent : neutral)
       : ['#858A92','#A68978','#819D91','#968CA6','#868E9D','#AA925C'][index%6]
-    config.seriesStyles[name] = { ...config.seriesStyles[name], color }
+    const style = { ...config.seriesStyles[name], color }
+    if(mode==='focus' && fields.length>1 && ['line','step-line','spline'].includes(config.kind)){
+      // AddTwo 32/36. Keep explicit choices, including hidden markers.
+      style.lineWidth = styles?.[name]?.lineWidth ?? (name===field ? 4 : 2)
+      if(name!==field) style.showMarker = styles?.[name]?.showMarker ?? false
+    }
+    config.seriesStyles[name] = style
   }
   if (mode==='focus') return []
   const ranked = table.rows.flatMap((r,i)=>typeof r[field]==='number' && r[config.xField]!=null ? [{value:r[field],row:i+1}] : [])

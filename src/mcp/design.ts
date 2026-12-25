@@ -1,5 +1,5 @@
 import { lineDetails, separatedEnds } from './principles'
-import { supportsDateLineInset } from '../core/chartKinds'
+import { supportsDateLineInset, usesHorizontalAxes } from '../core/chartKinds'
 import type { ChartConfig, DataTable } from '../core/types'
 
 const palette = ['#0072B2', '#D55E00', '#009E73', '#CC79A7', '#7A5A00', '#332288', '#44AA99', '#AA4499']
@@ -51,7 +51,13 @@ export function autoDesign(table: DataTable, config: ChartConfig, measures: stri
       defaults.showLegend = false
     }
   }
-  if (bars && !multiple && count <= Math.min(10, Math.floor(width / 85))) {
+  // Horizontal values occupy one text line per category (AddTwo 24).
+  const height = explicit.canvasHeight ?? config.canvasHeight ?? 600
+  const labelSize = explicit.valueText?.size ?? config.valueText?.size ?? 16
+  const capacity = usesHorizontalAxes({kind,barOrientation:explicit.barOrientation ?? config.barOrientation})
+    ? Math.min(20, Math.floor((height-180)/(labelSize*1.6)))
+    : Math.min(10, Math.floor(width/85))
+  if (bars && !multiple && count <= capacity) {
     defaults.showValues = true
     defaults.valueLabelHideOverlap = true
   }

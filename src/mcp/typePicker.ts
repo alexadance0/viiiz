@@ -1,4 +1,4 @@
-import { choiceWeight, closeShares, hints } from './principles'
+import { choiceWeight, closeShares, hints, tinyShares } from './principles'
 import { createKinds } from './settings'
 import { selectionInput, specialists, previewFile } from './selection'
 import type { Roles } from './roles'
@@ -159,7 +159,8 @@ export function pickTypes(input:Input){
   }
   const preferred=input.accentFor ?? input.recommend
   const close=input.context==='categoryShares' && !many && closeShares(preview.series[0].values)
-  const situation={rows,series:y.length,focus:!!input.focus,comparison:input.comparison,
+  const tiny=input.context==='categoryShares' && !many && tinyShares(preview.series[0].values)
+  const situation={tinyShares:tiny,rows,series:y.length,focus:!!input.focus,comparison:input.comparison,
     longLabels:labelsX.some(v=>v.length>14),closeShares:close,goal:timeline?goal:'comparison'}
   const native:Record<string,string>={}
   const choices:Choice[]=[]
@@ -173,7 +174,7 @@ export function pickTypes(input:Input){
     const kind=o.choice.kind
     const weight=choiceWeight({...situation,kind})
     // A model suggestion cannot override the user's stated comparison.
-    return kind===preferred && !(close && input.comparison)?200:o.priority+weight
+    return kind===preferred && !(tiny && (kind==='pie'||kind==='donut')) && !(close && input.comparison)?200:o.priority+weight
   }
   for(const {choice} of options.sort((a,b)=>score(b)-score(a))){
     if(input.accentFor && choice.kind!==input.accentFor)continue
@@ -187,7 +188,8 @@ export function pickTypes(input:Input){
   }
   const first=choices[0]
   if(!first)throw Error('No matching visualization for these data. Check roles, dates, units and complete parts. Do not silently substitute a different chart.')
-  if(close && first.kind==='horizontal-bar')first.reason='На общей шкале легче различить близкие доли.'
+  if(tiny && first.kind==='horizontal-bar')first.reason='На общей шкале видны и самые малые доли, которые легко пропустить в круге.'
+  else if(close && first.kind==='horizontal-bar')first.reason='На общей шкале легче различить близкие доли.'
   if(close && first.kind==='pie' && input.comparison==='similarity')first.reason='Почти равные секторы показывают, насколько похожи доли.'
   if(first.kind==='line' && input.focus && y.length>5)first.reason='Выбранный ряд можно выделить на фоне остальных.'
   const guidance=choices.map(c=>{

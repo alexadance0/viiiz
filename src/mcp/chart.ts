@@ -130,7 +130,7 @@ function buildChart(input: ChartInput) {
   config.titleHtml = styledText(config.title, input.titleHighlights)
   config.annotations = [...config.annotations]
   config.decorations = [...(config.decorations ?? [])]
-  const ranked = input.emphasis ? highlight(config, table, input.emphasis, settings?.canvasWidth != null) : []
+  const ranked = input.emphasis ? highlight(config, table, input.emphasis, settings?.canvasWidth != null, settings?.seriesStyles) : []
   if (settings?.showLegend != null) config.showLegend = settings.showLegend
   addDetails(config, table, [...ranked,...(input.elements ?? [])], input.callouts)
   const grid = input.composition
