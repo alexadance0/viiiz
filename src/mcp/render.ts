@@ -4,7 +4,7 @@ import type { ChartInput } from './chart'
 import { parseProject } from '../features/projects/project'
 
 // Serve only packaged, first-party resources. Never navigate to URLs from the chart.
-export async function renderChart(file: string, prepare?: { arrange: boolean; period?: DraftPeriod; callouts?: ChartInput['callouts']; image: boolean }) {
+export async function renderChart(file: string, prepare?: { arrange: boolean; period?: DraftPeriod; callouts?: ChartInput['callouts']; image: boolean }, offset=0) {
   const { config } = parseProject(file)
   const width = config.canvasWidth ?? 1000, height = config.canvasHeight ?? 563
   if (width > 4096 || height > 4096 || width < 100 || height < 100) throw Error('Unsupported viewport')
@@ -59,11 +59,39 @@ export async function renderChart(file: string, prepare?: { arrange: boolean; pe
     }
     try {
       await draw(file)
-      const quality = await page.evaluate(() => {
-        const host = document.getElementById('chart') as HTMLElement & { quality(): Quality }
-        return host.quality()
-      }).catch(() => undefined)
-      return { file, quality, image: (await page.screenshot({ type: 'png', timeout: 5000 })).toString('base64') }
+      const quality = await page.evaluate(start => {
+        const host = document.getElementById('chart') as HTMLElement & { quality(start:number): Quality }
+        return host.quality(start)
+      },offset).catch(() => undefined)
+      const image=(await page.screenshot({type:'png',timeout:5000})).toString('base64')
+      const plot=quality?.geometry.plot
+      if(quality && plot) {
+        // Measure the settled pixels, including canvas paths between sparse marks.
+        quality.geometry.ink=await page.evaluate(async ({image,plot,width,height,background})=>{
+          const img=new Image()
+          img.src='data:image/png;base64,'+image
+          await img.decode()
+          const canvas=document.createElement('canvas')
+          canvas.width=img.width
+          canvas.height=img.height
+          const ctx=canvas.getContext('2d',{willReadFrequently:true})!
+          ctx.fillStyle=background || '#fff'
+          ctx.fillRect(0,0,1,1)
+          const bg=ctx.getImageData(0,0,1,1).data
+          ctx.drawImage(img,0,0)
+          const pixels=ctx.getImageData(0,0,img.width,img.height).data
+          const x=(i:number)=>Math.round((plot.left+(plot.right-plot.left)*i/28)*img.width/width)
+          const y=(j:number)=>Math.round((plot.top+(plot.bottom-plot.top)*j/14)*img.height/height)
+          return Array.from({length:14},(_,j)=>Array.from({length:28},(_,i)=>{
+            for(let r=y(j);r<y(j+1);r++) for(let c=x(i);c<x(i+1);c++){
+              const k=4*(r*img.width+c)
+              if(Math.max(...[0,1,2].map(n=>Math.abs(pixels[k+n]-bg[n])))>48)return '#'
+            }
+            return ' '
+          }).join(''))
+        },{image,plot,width,height,background:config.canvasBackground}).catch(()=>undefined)
+      }
+      return {file,quality,image}
     } catch (error) {
       if (!prepare) throw error
       return { file }

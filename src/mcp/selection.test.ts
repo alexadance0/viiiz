@@ -1,6 +1,6 @@
 import { it,expect } from 'vitest'
-import { pickTypes } from './typePicker'
-import { prepareChart } from './prepare'
+import { pickTypes } from './fixtures/typePicker'
+import { prepareChart } from './fixtures/prepare'
 import { tableInput } from './roles'
 import { createKinds } from './settings'
 import { parseProject } from '../features/projects/project'

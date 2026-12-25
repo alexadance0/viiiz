@@ -81,8 +81,8 @@ export function placeNotes(file:string, period: DraftPeriod, chart: ChartCanvasH
     if (start<0 || end<start) throw Error('Use observed date bounds in chronological order')
     const line=period.mode==='line'
     if (line && (start!==end || period.from!==period.to)) throw Error('Use a single unambiguous date for an event line.')
-    const x=line || period.gap ? dates[start].x : start ? (dates[start-1].x+dates[start].x)/2 : left
-    const limit=line || period.gap ? dates[end].x : end+1<dates.length ? (dates[end].x+dates[end+1].x)/2 : right
+    const x=line || period.mode==='gap' ? dates[start].x : start ? (dates[start-1].x+dates[start].x)/2 : left
+    const limit=line || period.mode==='gap' ? dates[end].x : end+1<dates.length ? (dates[end].x+dates[end+1].x)/2 : right
     config.decorations ??= []
     if (line) config.decorations.unshift({id:'mcp-period',type:'vertical-line',x,y:top,width:0,height:bottom-top,
       color:period.color ?? '#657C94',opacity:period.opacity ?? .9,lineWidth:1.5,lineType:'dashed'})

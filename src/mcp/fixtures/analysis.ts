@@ -1,6 +1,7 @@
+// Legacy regression fixture only. Never import into the MCP server.
 import { z } from 'zod'
-import { readTable } from './formats'
-import { tableInput } from './roles'
+import { readTable } from '../formats'
+import { tableInput } from '../roles'
 
 export const analysisInput = {
   table: tableInput.describe('Original wide table with one row per observation. Preserve missing values as null. Use year for years and date for periods.'),

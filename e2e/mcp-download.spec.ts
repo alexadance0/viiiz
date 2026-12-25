@@ -225,14 +225,18 @@ test('editorial drafts render a gap, verified event, isolated peak and signed ba
   const trend={kind:'line' as const,title:'Посещаемость парка',xLabel:'Год',yLabel:'Число посетителей',
     rows:[10,12,13,72,14,12,10,9,13].map((y,i)=>({x:2016+i,y}))}
   const drafts={
-    peak:createDraft(trend),
-    gap:createDraft({...trend,rows:trend.rows.map(r=>r.x===2019||r.x===2020?{...r,y:null}:r)}),
+    peak:createDraft({...trend,callouts:[{type:'text',text:'В 2019 году посетителей стало больше',to:{row:4}}]}),
+    gap:createDraft({...trend,period:{mode:'gap',from:'2018',to:'2021',label:'Нет данных за 2019 и 2020 годы'},rows:trend.rows.map(r=>r.x===2019||r.x===2020?{...r,y:null}:r)}),
     event:createDraft({...trend,period:{mode:'line',from:'2021',to:'2021',label:'Смена методики'}}),
     signs:createDraft({kind:'bar',title:'Изменение баланса',xLabel:'Филиал',yLabel:'Баланс',
+      settings:{showZeroLine:true},emphasis:{mode:"bins",thresholds:[0],colors:["#C55324","#0072A8"]},
       rows:[-12,-6,3,7,9].map((y,i)=>({x:'ABCDE'[i],y}))}),
   }
   for(const [name,d] of Object.entries(drafts)){
-    const {file,image}=await renderChart(d.file,{arrange:!!(d.period||d.callouts),period:d.period,callouts:d.callouts,image:true})
+    const {file,image,quality}=await renderChart(d.file,{arrange:!!(d.period||d.callouts),period:d.period,callouts:d.callouts,image:true})
+    expect(quality?.geometry.ink).toHaveLength(14)
+    expect(quality?.geometry.marks.length).toBeGreaterThan(0)
+    expect(quality?.geometry.text.length).toBeGreaterThan(0)
     await writeFile(info.outputPath(name+'.png'),Buffer.from(image!,'base64'))
     const c=JSON.parse(file).config
     if(name==='signs') expect(c.showZeroLine).toBe(true)

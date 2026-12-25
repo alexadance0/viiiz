@@ -287,10 +287,12 @@ it('offers only the final chart and one interactive picker when storage is enabl
     const {tools}=await session.listTools()
     expect(tools.filter(t=>t._meta?.['openai/outputTemplate']).map(t=>t.name)).toEqual(['analyze_data','show_chart'])
     const response=await session.callTool({name:'prepare_chart',arguments:{
-      table:{columns:[{name:'Год',type:'year'},{name:'Цена',type:'number'}],rows:[[2019,14],[2020,21]]},keys:['showLegend'],
+      kind:'line',keys:['showLegend'],
     }})
     const plan=JSON.parse((response.content as {text:string}[])[0].text)
-    expect(plan.create).toEqual({kind:'line',roles:{x:'Год',y:['Цена']}})
+    expect(plan.create).toBeUndefined()
+    expect(plan.editorial).toContain('заголовок')
+    expect(plan.scenarios).toContain('Хронология')
     expect(plan.references.length).toBeGreaterThan(0)
     expect(plan.settings.items[0].key).toBe('showLegend')
     const invalid=await session.callTool({name:'update_chart',arguments:{
@@ -311,13 +313,27 @@ it('loads only the requested reference guides through MCP and rejects arbitrary 
 
 it('offers endpoint comparisons and can go straight to accents for an explicit chart',async()=>{
   const table={columns:[{name:'Год',type:'year'},{name:'А'},{name:'Б'}],rows:[[2021,40,30],[2022,31,29]]}
-  const result=await client.callTool({name:'analyze_data',arguments:{table,goal:'endpoints'}})
-  const data=result.structuredContent as {choices:{kind:string}[]}
-  expect(data.choices.map(c=>c.kind)).toEqual(['dumbbell','slope','bar','arrow-plot'])
-  const direct=await client.callTool({name:'analyze_data',arguments:{table,accentFor:'line'}})
-  expect(direct.structuredContent).toMatchObject({direct:true,choices:[{kind:'line'}]})
-  expect(direct._meta?.preview).toBeTruthy()
+  const roles={x:'Год',y:['А','Б']}
+  const line={kind:'line',title:'Линии',detail:'Сравнить динамику',roles,
+    accents:[{title:'Ряд Б',detail:'Сравнить с А',emphasis:{mode:'focus',series:'Б'}}]}
+  const bar={kind:'bar',title:'Столбцы',detail:'Сопоставить уровни',roles}
+  const pick=(args:object)=>client.callTool({name:'analyze_data',arguments:{table,...args}})
+  expect((await pick({})).isError).toBe(true)
+  const result=await pick({options:[bar,line],reason:'Видно разницу по годам'})
+  expect(result.structuredContent).toMatchObject({choices:[{...bar,reason:'Видно разницу по годам',accents:[]},line]})
+  const direct=await pick({options:[line],direct:true})
+  expect(direct.structuredContent).toMatchObject({direct:true,choices:[line]})
+  expect(Object.keys((direct._meta?.preview as {native:object}).native)).toEqual(['0','0-0'])
 })
+
+it('makes editorial guidance available by default without deciding for the model',async()=>{
+  const result=await client.callTool({name:'plan_chart',arguments:{goal:'trend'}})
+  const plan=JSON.parse((result.content as {text:string}[])[0].text)
+  expect(plan.presentation).toBe('editorial')
+  expect(plan.options).toBeUndefined()
+  expect(plan.scenarios).toContain('Смена методики')
+})
+
 
 it('routes full, cited examples through plan_chart without a new widget',async()=>{
   const plan=await client.callTool({name:'plan_chart',arguments:{goal:'parts',kind:'pie',principleIds:['addtwo-2','addtwo-9']}})

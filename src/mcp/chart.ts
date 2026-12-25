@@ -1,4 +1,3 @@
-import { applyEditorial } from './editorial'
 import { highlights, styledText } from './accents'
 import { z } from 'zod'
 import { axisDefaults, gridDefaults, isBarChart, isPointComparisonChart, isDistributionChart, isScatterChart } from '../core/chartKinds'
@@ -22,9 +21,8 @@ export const chartInput = {
   exampleId: z.string().min(1).max(64).nullable().optional().describe('Matching kind from search_examples. Applies palette and basic styling only. Supply your own emphasis, composition, roles and annotations. Null clears the reference.'),
   elements, callouts, composition, emphasis,
   titleHighlights: highlights, subtitleHighlights: highlights, noteHighlights: highlights,
-  autoAccents:z.boolean().optional().describe('Default true. Set false for a neutral chart, no accents, or faithful reproduction. Manual choices win.'),
 
-  period: z.strictObject({mode:z.enum(['band','line']).optional().describe('For a verified event use line with identical from and to at an observed date. For a known duration use band. Always label the event.'),opacity:z.number().min(0).max(1).optional(),from:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),to:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),label:z.string().max(100).optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional()}).nullable().optional().describe('Shade an inclusive date range on a time line, dual-axis or vertical bar chart, e.g. 2020 through 2022. Specify actual observed dates or years. Never guess event bounds.'),
+  period: z.strictObject({mode:z.enum(['band','line','gap']).optional().describe('For a verified event use line with identical from and to at an observed date. For a known duration use band. For verified missing observations use gap with observed dates immediately before and after the gap. Always label the event.'),opacity:z.number().min(0).max(1).optional(),from:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),to:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),label:z.string().max(100).optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional()}).nullable().optional().describe('Shade an inclusive date range on a time line, dual-axis or vertical bar chart, e.g. 2020 through 2022. Specify actual observed dates or years. Never guess event bounds.'),
   title: z.string().trim().min(1).max(120).describe('Write a natural headline stating the supported finding or subject. No bullet or middle-dot separators. Preserve verbatim user wording.'),
   kind: createKinds.describe('Chart type'),
   table: tableInput.optional().describe('Typed columns and positional rows. Use with roles instead of xLabel, yLabel(s), xFormat and rows. Use auto for dates and localized numbers. Use text only for literal categories.'),
@@ -169,9 +167,7 @@ function buildChart(input: ChartInput) {
 }
 
 export function createDraft(input: ChartInput) {
-  const project = buildChart(input)
-  const layout = applyEditorial(input,project.config,project.table)
-  return {file:serializeProject(project,true), ...layout}
+  return {file:createChartFile(input), period:input.period, callouts:input.callouts}
 }
 
 export function createChartFile(input: ChartInput): string {

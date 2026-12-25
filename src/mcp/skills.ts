@@ -8,7 +8,10 @@ import typography from '../../skills/viiiz-typography/SKILL.md?raw'
 import composition from '../../skills/viiiz-composition/SKILL.md?raw'
 import reference from '../../skills/viiiz-reference/SKILL.md?raw'
 
-const guides = { trend, comparison, structure, typography, composition, reference, annotations }
+import editorial from '../../skills/viiiz-editorial/SKILL.md?raw'
+import scenarios from '../../skills/viiiz-scenarios/SKILL.md?raw'
+
+const guides = { editorial, scenarios, trend, comparison, structure, typography, composition, reference, annotations }
 type Skill = keyof typeof guides
 export const skillInput = z.array(z.enum(Object.keys(guides) as [Skill,...Skill[]])).max(3).optional()
   .describe('Only relevant design guides. Use reference for screenshots, annotations for leaders, typography for titles.')
@@ -22,4 +25,8 @@ export function designSkills(goal:string, requested?:Skill[], situation:Situatio
     const notes=key===primary?rules.map(p=>p.id+' — '+[p.advice,p.visual?.apply,p.exception].filter(Boolean).join(' ')):[]
     return [key,[body,...notes].join('\n')]
   }))
+}
+
+export function editorialGuides() {
+  return designSkills('', ['editorial','scenarios'])
 }

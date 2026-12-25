@@ -1,12 +1,13 @@
+// Legacy regression fixture only. Never import into the MCP server.
 import { z } from 'zod'
-import type { ChartKind } from '../core/types'
-import { findMapRegion, isMapChart, mapPresetForKind } from '../features/chart-types/map/catalog'
-import { readTable } from './formats'
-import { createKinds } from './settings'
-import { rolesInput, type Roles, type TableInput } from './roles'
+import type { ChartKind } from '../../core/types'
+import { findMapRegion, isMapChart, mapPresetForKind } from '../../features/chart-types/map/catalog'
+import { readTable } from '../formats'
+import { createKinds } from '../settings'
+import { rolesInput, type Roles, type TableInput } from '../roles'
 import type { analyzeData } from './analysis'
-import { getChartPlugin } from '../core/chartRegistry'
-import { createChartFile } from './chart'
+import { getChartPlugin } from '../../core/chartRegistry'
+import { createChartFile } from '../chart'
 
 export const selectionInput={
   sourceMode:z.enum(['user','research']).optional().describe('research for externally found data. Verify comparability and carry sources into the final project.'),

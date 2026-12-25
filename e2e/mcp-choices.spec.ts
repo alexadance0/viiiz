@@ -1,11 +1,12 @@
 import { test, expect, type Page } from '@playwright/test'
-import { pickTypes } from '../src/mcp/typePicker'
+import { pickTypes } from '../src/mcp/fixtures/typePicker'
+import { pickTypes as modelChoices } from '../src/mcp/typePicker'
 import { choiceHtml } from '../src/mcp/choices'
 import { currencyData } from '../src/mcp/currencyData.fixture'
 import { tableInput } from '../src/mcp/roles'
 
 const table=(names:string[],rows:number[][])=>tableInput.parse({columns:names.map(name=>({name})),rows})
-async function show(page:Page,input:Parameters<typeof pickTypes>[0]){
+async function show(page:Page,input:Parameters<typeof pickTypes>[0]|Parameters<typeof modelChoices>[0]){
   await page.setContent(choiceHtml)
   await page.evaluate(params=>{
     window.addEventListener('message',e=>{
@@ -15,7 +16,7 @@ async function show(page:Page,input:Parameters<typeof pickTypes>[0]){
       }
     })
     window.postMessage({jsonrpc:'2.0',method:'ui/notifications/tool-result',params},'*')
-  },pickTypes(input))
+  },'options' in input ? modelChoices(input) : pickTypes(input))
   await expect(page.locator('form')).toBeVisible()
 }
 const plots=(page:Page)=>page.locator('canvas:visible').evaluateAll(nodes=>nodes.map(c=>(c as HTMLCanvasElement).toDataURL()))
@@ -94,4 +95,23 @@ test('specialized options use the editor renderer',async({page})=>{
   await page.route('**/mcp-preview/*',route=>route.fulfill({path:'dist/mcp-preview/'+route.request().url().split('/').pop(),headers:{'access-control-allow-origin':'*'}}))
   await show(page,{table:table(['Год','Ставка'],[[2021,5],[2022,12],[2023,8],[2024,15]]),context:'steps'})
   await expect(page.locator('.native .chart-canvas-shell').first()).toHaveAttribute('data-render-status','settled')
+})
+
+test('model supplies recommendation, native previews and explicit accent order',async({page})=>{
+  await page.route('**/mcp-preview/*',route=>route.fulfill({path:'dist/mcp-preview/'+route.request().url().split('/').pop(),headers:{'access-control-allow-origin':'*'}}))
+  const roles={x:'Год',y:['А','Б']}
+  await show(page,{table:sample,options:[
+    {title:'Линии',detail:'Проследить динамику',roles,kind:'line'},
+    {title:'Столбцы',detail:'Сравнить по годам',roles,kind:'bar',accents:[
+      {title:'Выделить Б',detail:'Б в 2024 году',elements:[{row:1,series:'Б',color:'#006699'}]}
+    ]}],reason:'Видно, как меняется разрыв'})
+  const settled=page.locator('.native .chart-canvas-shell[data-render-status=settled]')
+  await expect(settled).toHaveCount(2)
+  await expect(page.getByText('Рекомендуем')).toHaveCount(1)
+  await page.getByText('Столбцы',{exact:true}).click()
+  await page.getByText('Продолжить').click()
+  await expect(settled).toHaveCount(2)
+  await page.getByText('Выделить Б').click()
+  await page.getByText('Построить').click()
+  await expect(page).toHaveTitle(/вариант №2\. Акцент №1\./)
 })

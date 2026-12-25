@@ -2,7 +2,7 @@ import { previewOrigin } from './download'
 import { baseStyles, brandMark, footerStyles } from './card'
 import { miniatures } from './miniatures'
 
-export const choiceUri = 'ui://viiiz/choices-v7.html'
+export const choiceUri = 'ui://viiiz/choices-v8.html'
 export const choiceHtml = `<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -61,7 +61,8 @@ const plots=[]
 function refresh(){
   plots.forEach(plot=>{
     const {canvas,c}=plot
-    const file=preview?.native?.[c.kind]
+    const file=preview?.native?.[c.previewKey??c.kind]
+    if(!file && c.previewKey!=null)return
     if(!file)return draw(canvas,c,c.kind,preview)
     if(!canvas.isConnected)return
     if(!document.getElementById('preview-css')){
@@ -86,7 +87,7 @@ function receive(data,source){
   selected=choices[0]
   direct=data.direct
   const count=(n,forms)=>n+' '+forms[new Intl.PluralRules('ru').select(n)]
-  summary=[
+  summary=data.columns ? count(data.rows,{one:"строка",few:"строки",many:"строк"})+", "+count(data.columns,{one:"столбец",few:"столбца",many:"столбцов"}) : [
     count(data.y.length,{one:'ряд',few:'ряда',many:'рядов'}),
     count(data.rows,data.yearly?{one:'год',few:'года',many:'лет'}:data.timeline?{one:'дата',few:'даты',many:'дат'}:{one:'строка',few:'строки',many:'строк'}),
     count(data.observations,{one:'значение',few:'значения',many:'значений'})
@@ -126,7 +127,7 @@ function renderStep(next){
     if(i<options.length){
       const canvas=document.createElement('canvas')
       canvas.width=300;canvas.height=132;canvas.hidden=true;canvas.setAttribute('aria-hidden','true')
-      plots.push({canvas,c:accents?{...c,kind:selected.kind,transform:selected.transform}:c});label.append(canvas)
+      plots.push({canvas,c:accents?{...c,previewKey:c.previewKey??selected.previewKey,kind:selected.kind,transform:selected.transform}:c});label.append(canvas)
     }
     label.append(text,radio);el('#items').append(label)
     radio.onchange=()=>{
@@ -153,11 +154,11 @@ form.onsubmit=async event=>{
   if(pending || (!active && !custom.value.trim()))return
   if(active && !accents && selected.accents.length){renderStep(true);heading.focus();return}
   const number=choices.indexOf(selected)+1
-  const chart='Виииз, построй по исходной таблице вариант №'+number+' — '+selected.title+'. '
+  const chart='Виииз, построй по исходной таблице вариант №'+number+(selected.previewKey==null?' — '+selected.title:'')+'. '
   if(!active)pending=accents?chart+'Мой акцент — '+custom.value.trim():'Виииз, мой вариант — '+custom.value.trim()
   else if(accents){
     const index=selected.accents.indexOf(active)
-    pending=chart+(index<0?'Без дополнительных акцентов.':'Акцент №'+(index+1)+' — '+active.title+'.')
+    pending=chart+(index<0?'Без дополнительных акцентов.':'Акцент №'+(index+1)+(selected.previewKey==null?' — '+active.title:'')+'.')
   }else pending=chart.trim()
   form.querySelectorAll('input,textarea').forEach(field=>field.disabled=true)
   back.disabled=submit.disabled=true;statusLine.textContent='Передаём выбор…'

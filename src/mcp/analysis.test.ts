@@ -1,6 +1,6 @@
-import {pickTypes} from './typePicker'
+import {pickTypes} from './fixtures/typePicker'
 import { expect, it } from 'vitest'
-import { analyzeData } from './analysis'
+import { analyzeData } from './fixtures/analysis'
 import { currencyData } from './currencyData.fixture'
 import { tableInput } from './roles'
 

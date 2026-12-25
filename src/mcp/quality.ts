@@ -48,7 +48,7 @@ export function hasProseSeparator(text:string) {
   return /(?:\p{L}{3,}\s+[·•∙]\s+[\p{L}\p{N}]{2,}|[\p{L}\p{N}]{2,}\s+[·•∙]\s+\p{L}{3,})/u.test(text)
 }
 
-export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,chart:ChartCanvasHandle|null) {
+export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,chart:ChartCanvasHandle|null,offset=0) {
   const issues:{code:Code;items:string[];fix:string}[]=[]
   const counts=new Map<Code,number>()
   function report(code:Code,...items:string[]) {
@@ -165,6 +165,18 @@ export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,char
       }
     }
   }
-  return {issues,counts:Object.fromEntries(counts),labels:boxes.length,partial,leaders:routes.length}
+  const bounds=chart?.getPlotBounds?.()
+  const round=Math.round
+  const size=20
+  const end=offset+size
+  const geometry={
+    units:'CSS px from canvas top left. Text tuples: label,x,y,width,height. Marks: key,x,y. Ink grid covers plot, # = visible ink, spaces approximate only. Verify PNG.',
+    width:canvas.clientWidth,height:canvas.clientHeight,
+    plot:bounds && {left:round(bounds.left),right:round(bounds.right),top:round(bounds.top),bottom:round(bounds.bottom)},
+    marks:targets.slice(offset,end).map(p=>[p.key.slice(0,100),round(p.x),round(p.y)]),
+    text:boxes.slice(offset,end).map(b=>[b.label,round(b.left),round(b.top),round(b.right-b.left),round(b.bottom-b.top)]),
+    offset,nextOffset:end<Math.max(targets.length,boxes.length)?end:undefined,ink:undefined as string[]|undefined,
+  }
+  return {geometry,issues,counts:Object.fromEntries(counts),labels:boxes.length,partial,leaders:routes.length}
 }
 export type Quality = ReturnType<typeof audit>

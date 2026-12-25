@@ -9,28 +9,6 @@ export const planning = {
   seriesCount: z.number().int().positive().optional(),
   discreteChanges: z.boolean().optional(), verifiedWhole: z.boolean().optional(),
 }
-export function planChart(input: z.infer<z.ZodObject<typeof planning>>) {
-  const crowded = (input.seriesCount ?? 1) > 5
-  const options = {
-    trend: [input.discreteChanges ? 'step-line' : 'line', 'composition of lines with shared axes for separate trajectories'],
-    ranking: ['horizontal-bar','dot-plot for compact comparisons'],
-    change: ['dumbbell','slope for changes in relative positions between two dates'],
-    relationship: ['scatter','bubble only if a third quantity matters'],
-    distribution: ['histogram','boxplot to compare groups'],
-    parts: input.verifiedWhole ? ['normalized-stacked-bar','stacked-bar for amounts'] : ['bar','line for independent shares over time. Do not normalize.'],
-    uncertain: ['line for evolution','horizontal-bar for latest ranking'],
-  }[input.goal]
-  return {
-    options, ask: input.goal === 'uncertain' || input.presentation === 'explore',
-    advice: [
-      'Respect explicit chart choices. For new charts without an explicit type, selection, delegation or reference use analyze_data and wait for the user.',
-      input.presentation === 'editorial' ? 'Use a supported finding as title. Highlight the evidence with one accent, muted context and a short nearby annotation. Preserve contrary observations.' : 'Apply one evidence-backed accent where useful. Use a labeled period for verified context, a short note for a caveat and matching bold words for a highlighted series. Keep neutral requests neutral.',
-      ...(input.presentation === 'editorial' ? [annotationGuide] : []),
-      crowded && input.goal === 'trend' ? 'Consider small multiples with consistent axes and colors.' : 'Prefer direct labels if they fit. Keep zero for bars and chronological order for time.',
-      'Check denominator, units, missing periods and source. Never infer causation from timing. Inspect rendered result for overlaps, contrast and clipping.',
-    ],
-  }
-}
 const hex = z.string().regex(/^#[0-9a-f]{6}$/i)
 export const emphasis = z.strictObject({
   mode:z.enum(['top','bottom','focus','scale','bins']), series:z.string().optional(),
