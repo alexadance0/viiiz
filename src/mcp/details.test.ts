@@ -111,3 +111,12 @@ it('projects aligned leaders onto the facing edge and keeps offset connections c
   expect(arc.controlPoints?.second.y).toBeLessThan(0)
   expect(smoothLeader(arc,note,40,[],target)).toBe(arc)
 })
+
+it('distinguishes a hooked tip from a smooth quarter turn', async()=>{
+  const {tipRadius}=await import('./leaders')
+  const arrow=parseProject(createChartFile(input)).config.decorations![0]
+  const arc={...arrow,type:'curved-line' as const,x:0,y:0,width:116,height:23,
+    controlPoints:{first:{x:54,y:0},second:{x:0,y:-16}}}
+  expect(tipRadius(arc)).toBeLessThan(14)
+  expect(tipRadius({...arc,width:72,height:83,controlPoints:{first:{x:40,y:0},second:{x:0,y:-46}}})).toBeGreaterThan(30)
+})

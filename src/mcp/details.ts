@@ -48,6 +48,9 @@ export const callouts = z.array(z.strictObject({
 })).max(80).optional().describe('Replace list. Omit both x and y for automatic text placement on single charts. Coordinates in percent of full canvas from top left. Text accepts explicit newlines and highlights. With to it adds an attached arrow. Omit curve and controls for automatic connectors. Use standalone arrows only for meaningful direction. Use side and fromLine to point from a specific line. Width is a wrap limit for automatic arcs. Shapes use x,y to x2,y2. Inspect rendered result.')
 export const composition = z.strictObject({
   columns: z.number().int().min(1).max(4), gap: z.number().min(0).max(120).optional(),
+  sharedScaleLabels: z.enum(['all','left','bottom','outer']).optional().describe('Show common scale labels on the outer edges (default), left column, bottom row, or every panel.'),
+  sharedCategoryLabels: z.boolean().optional().describe('Share identical horizontal categories at the left of each row. First panel sets order.'),
+  equalCategorySpacing: z.boolean().optional(),
   sharedLegend: z.boolean().optional(), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(),
   panels: z.array(z.record(z.string(),z.unknown()).pipe(z.strictObject({
     title: z.string().min(1).max(120), kind: createKinds, roles: rolesInput,

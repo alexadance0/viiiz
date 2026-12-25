@@ -111,6 +111,7 @@ export function lineDetails(rows:number,series:number,width:number){
 // Full cases are opt-in. The topic route also covers exceptions that are
 // inappropriate as automatic defaults (e.g. dimensional illustrations).
 export const topics={
+  editorial:['dw-sign','bogachev-title','bogachev-gap','bogachev-note','dw-repeat','dw-text','dw-focus'],
   choice:[1,2,3,10,11,14,15,16,28,30,31,41],
   scale:[4,25,26,29,34,41],
   order:[5,6,19,30,39],

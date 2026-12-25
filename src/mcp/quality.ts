@@ -2,6 +2,7 @@ import type { ChartConfig, DataTable } from '../core/types'
 import type { ChartCanvasHandle } from '../components/ChartCanvas'
 import { resolveDecoration, type DecorationPoint as Point } from '../components/decorationGeometry'
 import { legacyPointElementKey } from '../features/chart-types/line/compiler'
+import { tipRadius } from './leaders'
 import { trace } from './layout'
 
 type Box = Pick<DOMRect,'left'|'right'|'top'|'bottom'> & { label:string }
@@ -9,12 +10,14 @@ const fixes = {
   clipped:'Move inward or increase canvas size',
   overlap:'Separate labels, shorten text or reduce label frequency',
   dense:'Increase spacing or show fewer tick labels, retaining endpoints',
+  wording:'Rewrite dot-separated headings or annotations as natural phrases. Keep explicit user text, formulas and units unchanged.',
   orphan:'Rebalance the title with an explicit line break',
   contrast:'Darken light text or adjust the note background',
   faint:'Increase area opacity or darken its fill',
   arrowText:'Move the note or change the departure side and handles',
   arrows:'Separate arrow routes or use opposite sides of the note',
   arrowLine:'Route the arrow through empty space, keeping the data target',
+  tightBend:'Move the note higher or closer horizontally. Leave room for a quarter turn, omit manual handles or lengthen the arrival handle.',
   gap:'Fit note width to text or change the attachment side',
 }
 type Code = keyof typeof fixes
@@ -38,6 +41,11 @@ export function checkBoxes(boxes:Box[],w:number,h:number,report:(code:Code,...it
       else if(Math.abs(a.top-b.top)<2 && b.left>=a.right) report('dense',a.label,b.label)
     }
   })
+}
+
+// Flag likely prose separators only. Keep numeric products and unit symbols intact.
+export function hasProseSeparator(text:string) {
+  return /(?:\p{L}{3,}\s+[·•∙]\s+[\p{L}\p{N}]{2,}|[\p{L}\p{N}]{2,}\s+[·•∙]\s+\p{L}{3,})/u.test(text)
 }
 
 export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,chart:ChartCanvasHandle|null) {
@@ -86,6 +94,7 @@ export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,char
     const id=el.dataset.annotationId!
     heights[id]=el.offsetHeight
     const foreground=el.querySelector<HTMLElement>('.annotation-foreground')??el
+    if (hasProseSeparator(foreground.textContent??'')) report('wording',id)
     const walker=document.createTreeWalker(foreground,NodeFilter.SHOW_TEXT)
     const range=document.createRange()
     const fragments:DOMRect[]=[]
@@ -116,6 +125,9 @@ export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,char
   }
   const limit=1500
   checkBoxes(boxes.slice(0,limit),canvas.clientWidth,canvas.clientHeight,report)
+  for (const body of [config.title,config.showSubtitle && config.subtitle,config.showNote && config.note]) {
+    if (body && hasProseSeparator(body)) report('wording',body.slice(0,42))
+  }
   const title=config.title?.trim().split(/\r?\n/)
   if(title?.length>1 && title.at(-1)!.length<Math.min(12,title[0].length*.25) && !title.at(-1)!.includes(' ')) report('orphan',title.at(-1)!)
   const marks=chart?.getMarkPositions?.()
@@ -132,6 +144,7 @@ export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,char
     }
     if(routes.length>=24){partial=true;continue}
     const shape=resolveDecoration(d,config.annotations,targets,heights)
+    if(shape.endArrow && tipRadius(shape)<14) report('tightBend',label)
     const path=[{x:shape.x,y:shape.y},...trace(shape,64),{x:shape.x+shape.width,y:shape.y+shape.height}]
     if(path.some(p=>p.x< -2 || p.y< -2 || p.x>canvas.clientWidth+2 || p.y>canvas.clientHeight+2)) report('clipped',label)
     const lines=notes.get(d.startAnchor?.annotationId??'')

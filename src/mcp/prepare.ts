@@ -35,6 +35,12 @@ export function prepareChart(input: z.infer<z.ZodObject<typeof prepareInput>>) {
     create:{kind,...(composition && {composition}),roles:{x,y},...(unit && !kind.startsWith('normalized') && {ySuffix:unit})},
     skills:designSkills(kind.startsWith('normalized')?'parts':(kind==='line'||index)?'trend':kind==='horizontal-bar'?'comparison':'relationship',input.skills,{kind,series:y.length,rows,panels:!!composition}),
     schema:roleSpec(kind), references, warnings, whole, series,
+    editorial:[
+      ...(timeline ? ['Use period only with verified context. Mark a known start with mode=line and matching from/to, or an interval with mode=band. Do not assign a cause to a spike.'] : []),
+      ...(series.some(s=>s.missing) ? ['Keep nulls. Use settings.note if coverage differs by series.'] : []),
+      ...(series.some(s=>s.min.value<0 && s.max.value>0) ? ['Preserve zero. Signed single bars split automatically unless another encoding was selected.'] : []),
+      'Use settings.subtitle for scope or denominator when needed. Repeat the focus color on exact words with highlights. Respect autoAccents=false.',
+    ],
     ...(input.keys?.length && {settings:lookupSettings({kind,keys:input.keys,access:'settings'})}),
     next:'Use create_chart with original table, verified title/source and the proposed fields. Respect explicit choices. Never copy example data.',
   }

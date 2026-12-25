@@ -62,3 +62,13 @@ it('maps the shared values switch to flat treemap leaves unless overridden',()=>
   expect(parseProject(createChartFile(input)).config.treemapShowLeafValues).toBe(true)
   expect(parseProject(createChartFile({...input,settings:{showValues:true,treemapShowLeafValues:false}})).config.treemapShowLeafValues).toBe(false)
 })
+
+it('shares outer axes by default and respects repeated panel labels', () => {
+  const input = examples.find(e=>e.id==='markets')!.input
+  const chart = (overrides:object) => parseProject(createChartFile(z.strictObject(chartInput).parse({
+    ...input, composition:{...input.composition,sharedScaleLabels:undefined,sharedXScale:undefined,...overrides},
+  }))).config.multiples
+  expect(chart({})).toMatchObject({sharedScaleLabels:'outer',sharedXScale:true})
+  const manual = {sharedScaleLabels:'all',sharedXScale:false,sharedCategoryLabels:false,equalCategorySpacing:false}
+  expect(chart(manual)).toMatchObject(manual)
+})

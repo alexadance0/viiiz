@@ -1,3 +1,4 @@
+import { editorialRules } from './editorial'
 import { visualCases } from './visual'
 import type { ChartConfig, ChartKind } from '../../core/types'
 
@@ -67,6 +68,7 @@ const articles:Record<number,string>={
 }
 
 export const principles:Principle[]=[
+  ...editorialRules,
   addTwo(1,'circle','Используй круг для доли в целом.','Замкнутый контур помогает увидеть целое.','Для точного рейтинга сравнивай длины.','Доля одного магазина в сети видна в круге. Рейтинг магазинов удобнее читать по полосам.',['pieValueFormat'],['horizontal-bar','waffle']),
   addTwo(2,'circle','Близкие доли сравнивай на общей шкале.','Малую разницу углов трудно оценить.','Для вывода о сходстве круг уместен.','Для 34, 33 и 33% полосы показывают лидера, круг показывает почти равное деление.',['pieShowNames','showValues'],['horizontal-bar','dot-plot']),
   addTwo(3,'circle','Проверь, различимы ли мелкие секторы и подписи.','Тонкие клинья теряются.','Сохрани полный фиксированный набор, если важна каждая часть. Две части тоже допустимы.','Для девяти сортов с редкими продажами лучше показать девять полос. Не объединяй их без согласования.',['pieLabelPosition'],['horizontal-bar','treemap']),

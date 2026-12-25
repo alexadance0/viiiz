@@ -90,8 +90,8 @@ function receive(data,source){
     count(data.y.length,{one:'ряд',few:'ряда',many:'рядов'}),
     count(data.rows,data.yearly?{one:'год',few:'года',many:'лет'}:data.timeline?{one:'дата',few:'даты',many:'дат'}:{one:'строка',few:'строки',many:'строк'}),
     count(data.observations,{one:'значение',few:'значения',many:'значений'})
-  ].join(' · ')
-  if(data.focus)summary+=' · '+data.focus
+  ].join(', ')
+  if(data.focus)summary+='. '+data.focus
   if(data.warnings?.length){el('#note').hidden=false;el('#note').textContent=data.warnings.join(' ')}
   form.hidden=false
   renderStep(direct)
@@ -157,7 +157,7 @@ form.onsubmit=async event=>{
   if(!active)pending=accents?chart+'Мой акцент — '+custom.value.trim():'Виииз, мой вариант — '+custom.value.trim()
   else if(accents){
     const index=selected.accents.indexOf(active)
-    pending=chart+(index<0?'Без дополнительных акцентов.':'Акцент №'+(index+1)+' — '+active.title.split(' · ')[0]+'.')
+    pending=chart+(index<0?'Без дополнительных акцентов.':'Акцент №'+(index+1)+' — '+active.title+'.')
   }else pending=chart.trim()
   form.querySelectorAll('input,textarea').forEach(field=>field.disabled=true)
   back.disabled=submit.disabled=true;statusLine.textContent='Передаём выбор…'

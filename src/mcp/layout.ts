@@ -1,8 +1,8 @@
-import { fitNote, smoothLeader } from './leaders'
+import { fitNote, smoothLeader, tipRadius } from './leaders'
 import { decorationControls, resolveDecoration, type DecorationPoint } from '../components/decorationGeometry'
 import type { ChartDecoration } from '../core/types'
 import type { ChartCanvasHandle } from '../components/ChartCanvas'
-import type { ChartInput } from './chart'
+import { calendarDay, type DraftPeriod } from './editorial'
 import { parseProject, serializeProject } from '../features/projects/project'
 import { legacyPointElementKey } from '../features/chart-types/line/compiler'
 
@@ -22,7 +22,7 @@ export function trace(shape: ChartDecoration, steps=20) {
   return path
 }
 
-export function placeNotes(file:string, period: ChartInput['period'], chart: ChartCanvasHandle, lineNumbers:(number|undefined)[][]=[]) {
+export function placeNotes(file:string, period: DraftPeriod, chart: ChartCanvasHandle, lineNumbers:(number|undefined)[][]=[]) {
   const project=parseProject(file)
   const {config,table}=project
   const plot=chart.getPlotBounds?.()
@@ -74,19 +74,24 @@ export function placeNotes(file:string, period: ChartInput['period'], chart: Cha
       const date=row[config.xField]
       if (!(date instanceof Date)) return []
       const point=config.yFields.map(name=>marks.get(legacyPointElementKey(name,date))).find(Boolean)
-      return point ? [{day:date.toISOString().slice(0,10),x:point.x}] : []
+      return point ? [{day:calendarDay(date),x:point.x}] : []
     }).sort((a,b)=>a.x-b.x)
     const start=dates.findIndex(d=>d.day.startsWith(period.from))
     const end=dates.findLastIndex(d=>d.day.startsWith(period.to))
     if (start<0 || end<start) throw Error('Use observed date bounds in chronological order')
-    const x=start ? (dates[start-1].x+dates[start].x)/2 : left
-    const limit=end+1<dates.length ? (dates[end].x+dates[end+1].x)/2 : right
+    const line=period.mode==='line'
+    if (line && (start!==end || period.from!==period.to)) throw Error('Use a single unambiguous date for an event line.')
+    const x=line || period.gap ? dates[start].x : start ? (dates[start-1].x+dates[start].x)/2 : left
+    const limit=line || period.gap ? dates[end].x : end+1<dates.length ? (dates[end].x+dates[end+1].x)/2 : right
     config.decorations ??= []
-    config.decorations.unshift({id:'mcp-period',type:'area',x,y:top,width:limit-x,height:bottom-top,
+    if (line) config.decorations.unshift({id:'mcp-period',type:'vertical-line',x,y:top,width:0,height:bottom-top,
+      color:period.color ?? '#657C94',opacity:period.opacity ?? .9,lineWidth:1.5,lineType:'dashed'})
+    else config.decorations.unshift({id:'mcp-period',type:'area',x,y:top,width:limit-x,height:bottom-top,
       color:period.color ?? '#657C94',opacity:period.opacity ?? .22,lineWidth:0,lineType:'solid',fitToPlot:true})
     if (period.label) {
       const width=Math.min(right-left, Math.max(100, period.label.length*9+24))
-      config.annotations.push({id:'mcp-period-label',x:Math.min(right-width,Math.max(left,(x+limit-width)/2)),y:top+4,width,
+      const labelX=line ? (right-x>width+12 ? x+10 : x-width-10) : (x+limit-width)/2
+      config.annotations.push({id:'mcp-period-label',x:Math.min(right-width,Math.max(left,labelX)),y:top+4,width,
         fontFamily:config.valueText.fontFamily,fontSize:15,backgroundColor:'transparent',borderColor:'transparent',textAlign:'center',
         fragments:[{id:'period',text:period.label,color:'#394359',bold:true,italic:false}]})
     }
@@ -148,6 +153,10 @@ export function placeNotes(file:string, period: ChartInput['period'], chart: Cha
           if(line.type==='arrow') penalty+=Math.min(Math.abs(line.width),Math.abs(line.height))*3
           if(line.controlPoints && !links[index].d.controlPoints) {
             const {first,second}=line.controlPoints
+            penalty+=Math.max(0,22-tipRadius(line))*8
+            // Leave room for both legs before resorting to a flattened arc.
+            const w=Math.abs(line.width), h=Math.abs(line.height)
+            penalty+=Math.max(0,Math.max(w,h)-2.5*Math.min(w,h))*.7
             if (first.x && (first.x*line.width<=0 || Math.abs(line.width)<25)) penalty+=180
             if (first.y) penalty+=80
             if (troughs.has(links[index].point.key) ? second.y<=0 || line.height> -18 : second.y>=0 || line.height<18) penalty+=60

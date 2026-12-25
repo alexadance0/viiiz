@@ -13,7 +13,7 @@ it('finds different currency stories without normalizing the source figures', ()
   expect(result.timeline).toBe(true)
   const {choices}=pickTypes({table:data,unit:'%',parts:true}).structuredContent
   expect(choices.map(c=>c.kind)).toEqual(['line','composition','dumbbell','horizontal-bar'])
-  expect(choices[0].accents[1].detail).toContain('28,1% → 16,3% · 2004–2024')
+  expect(choices[0].accents[1].detail).toContain('С 28,1% до 16,3% за период 2004–2024')
   expect(result.series[0].max).toMatchObject({at:'2016',value:63.7})
   expect(result.series[1].largestMove).toMatchObject({from:'2013',to:'2014',delta:-4.2})
   expect(result.whole).toBe(false)
@@ -26,7 +26,7 @@ it('preserves gaps, orders dates without mutating input and avoids false leaders
   const result=analyzeData({table:data})
   expect(data.rows[0][0]).toBe(2024)
   expect(result.series[0]).toMatchObject({missing:1,delta:2,largestMove:undefined,first:{row:2}})
-  expect(pickTypes({table:data}).structuredContent.choices[0].accents.some(a=>a.title.includes('Лидерство'))).toBe(false)
+  expect(pickTypes({table:data}).structuredContent.choices[0].accents.some(a=>a.title.includes('лидирует'))).toBe(false)
   expect(result.warnings).toHaveLength(2)
 })
 
@@ -45,8 +45,8 @@ it('offers relevant chart families without repeating a chart for each accent',()
   const data=table(['Год','А','Б'],[[2020,20,80],[2021,30,120],[2022,40,360]])
   const choices=pickTypes({table:data,parts:true}).structuredContent.choices
   expect(choices.map(c=>c.kind)).toEqual(['line','normalized-stacked-bar','normalized-stacked-area','composition'])
-  expect(choices[0].accents.some(a=>a.title==='Рост · А')).toBe(true)
-  expect(choices[1].accents.find(a=>a.series==='А')?.detail).toContain('20% → 10%')
+  expect(choices[0].accents.some(a=>a.title==='Рост в ряду «А»')).toBe(true)
+  expect(choices[1].accents.find(a=>a.series==='А')?.detail).toContain('С 20% до 10%')
   expect(choices.filter(c=>c.reason)).toHaveLength(1)
 })
 it('skips redundant accents for ties, flat data, missing endpoints and explicit focus',()=>{

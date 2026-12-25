@@ -17,7 +17,7 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   const routing = 'Default for NEW charts: call analyze_data and wait for the user to choose, even for a clear goal like price trends, comparison, or structure. A goal is not a chart type. For data you find online, first verify sources and units, then pass the actual table to analyze_data with sourceMode=research. Never preselect a type on the user’s behalf. Skip only for an explicitly named type, a user selection, reference reproduction or explicit delegation. Edit existing charts directly.'
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
   const server = new McpServer({
-    name: 'viiiz', title: 'Виииз', version: '1.25.0',
+    name: 'viiiz', title: 'Виииз', version: '1.27.1',
     icons: [{ src: previewOrigin + '/viiiz-mcp.png', mimeType: 'image/png', sizes: ['256x256'] }],
   }, {instructions:routing})
   registerExampleTools(server)
@@ -74,14 +74,14 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   const review = 'Private draft only. Check quality issues against the returned PNG for data fidelity, overlap, contrast and clipping. First render counts as 1 of 3. Correct visible issues with update_chart only while remaining > 0. Stop early when good. Always finish with show_chart(projectId,revision) exactly once. Never show intermediate images or keys.'
   server.registerTool('create_chart', {
     title: 'Создать график Виииз',
-    description: routing+' New charts only. For delegated decisions use prepare_chart. For a screenshot use plan_chart with reference skill. For automatic planning use prepare_chart if needed. Use table + roles or rows with xLabel and yLabel or yLabels. Use typed dates, year for years, ySuffix % for percentage points, short source. Preserve all requested series. Prefer simple charts. Use emphasis for top N and period for date bands. ' + annotationGuide + (storeId ? ' For edits always use update_chart. Private storage for seven days after last edit. ' + review : ' Return the widget.'),
+    description: routing+' New charts only. For delegated decisions use prepare_chart. For a screenshot use plan_chart with reference skill. For automatic planning use prepare_chart if needed. Use table + roles or rows with xLabel and yLabel or yLabels. Use typed dates, year for years, ySuffix % for percentage points, short source. Preserve all requested series. For endpoint values use showValues, valueLabelMode=ends and valueLabelEnds=first/last/both, not fixed rows. Share outer scales in comparable panels. Act on the data in the first draft. Add one supported insight unless neutral requested (autoAccents=false). Use period.mode=line for verified onset or band for known duration with a label. Never infer events from dates alone. Add settings.subtitle for scope or denominator, settings.note for caveats and subtitleHighlights/noteHighlights for key phrases. Use emphasis for top N. ' + annotationGuide + (storeId ? ' For edits always use update_chart. Private storage for seven days after last edit. ' + review : ' Return the widget.'),
     inputSchema: { ...chartInput, decision:z.enum(['user_named_type','user_selected','user_delegated','match_reference','unspecified']).optional()
       .describe('Why the user authorized this type. Use unspecified for a goal alone, including trends and researched data. user_selected requires an actual reply. Your own recommendation or prepare_chart does not count.') },
     ...(storeId ? {annotations:{destructiveHint:false,openWorldHint:false}} : {_meta:widget}),
   }, async ({decision,...input}) => {
     if(!decision || decision==='unspecified') return {isError:true,content:[{type:'text' as const,
       text:'No chart created. Call analyze_data with the source table now and WAIT. Do not retry create_chart by guessing a decision. '+routing}]}
-    return saveChart(storeId,input)
+    return saveChart(storeId,{...input,autoAccents:input.autoAccents ?? decision!=='match_reference'})
   })
   if (storeId) server.registerTool('show_chart', {
     title: 'Показать готовый график Виииз',
@@ -106,7 +106,7 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
     title: 'Доработать график Виииз',
     description: 'Edit the same project in place using latest keys. Only pass changed fields. On stale revision use inspect_chart, compare state, keep other edits. Never recreate. For annotation edits use plan_chart with annotationHelp. Prefer automatic connectors and avoid diagonal straight arrows. ' + review,
     inputSchema: { ...editInput, changes: z.record(z.string(),z.unknown()).pipe(editInput.changes).describe(
-      'Subset of create_chart fields. Objects merge, arrays replace. Use cells:[{row:1,column:"Name",value:42}] for individual cells, resetSettings for named resets. Replace table only on request. For callouts, composition or emphasis follow create_chart schema.') },
+      'Subset of create_chart fields. Objects merge, arrays replace. Use cells:[{row:1,column:"Name",value:42}] for individual cells, resetSettings for named resets. Replace table only on request. Write natural headlines and notes without middle-dot separators. Preserve literal user text and math. For callouts, composition or emphasis follow create_chart schema.') },
     annotations: { destructiveHint: false, openWorldHint: false },
   }, async input => saveChart(storeId, input))
   return server

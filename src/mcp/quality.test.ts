@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { checkBoxes, crosses } from './quality'
+import { checkBoxes, crosses, hasProseSeparator } from './quality'
 import { designSkills } from './skills'
 import { suggestions } from './suggestions'
 
@@ -25,4 +25,12 @@ it('keeps suggestions limited to fixed actions and skips existing text callouts'
   expect(suggestions(input)).toHaveLength(2)
   expect(suggestions(input).join('')).not.toContain('untrusted')
   expect(suggestions({...input,callouts:[{type:'text',text:'Пик'}]})).not.toContain('Подписать максимум')
+})
+
+it('flags dot-separated prose without rewriting products and units',()=>{
+  expect(hasProseSeparator('Максимум · 2019')).toBe(true)
+  expect(hasProseSeparator('2025 • Итоги')).toBe(true)
+  expect(hasProseSeparator('В 2019 году показатель вырос с 12 до 80')).toBe(false)
+  expect(hasProseSeparator('Энергия, кВт · ч')).toBe(false)
+  expect(hasProseSeparator('3 · 4 = 12')).toBe(false)
 })

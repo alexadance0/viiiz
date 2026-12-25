@@ -182,10 +182,10 @@ export const examples = [
       yLabels: currency.yLabels.slice(0, 2),
       rows: currency.rows.map((r) => ({ ...r, values: r.values.slice(0, 2) })),
       colors: [blue, orange],
-      settings: { showSubtitle: true, subtitle: 'Доли в международных банковских обязательствах с 1999 по 2024 год' },
-      elements: ['Евро', 'Доллар США'].flatMap((series) =>
-        [1, 26].map((row) => ({ row, series, showLabel: true, showMarker: true })),
-      ),
+      settings: {
+        showSubtitle: true, subtitle: 'Доли в международных банковских обязательствах с 1999 по 2024 год',
+        showValues: true, valueLabelMode: 'ends', valueLabelEnds: 'both', showValueLabelMarkers: true,
+      },
     },
   ),
   entry(
@@ -205,10 +205,11 @@ export const examples = [
         'Дата',
       ),
       colors: [green],
+      settings: { yAxisMax: 1200, yAxisStep: 200 },
       callouts: [{
-        type: 'text', x: 29, y: 17, widthPercent: 19, text: '22 февраля, в субботу,\nв парке 880 человек',
+        type: 'text', x: 33, y: 19, widthPercent: 19, text: '22 февраля, в субботу,\nв парке 880 человек',
         highlights: [{text: '880 человек', color: orange, bold: true}],
-        side: 'right', at: .25, controls: { first: {x: 54, y: 0}, second: {x: 0, y: -16} },
+        side: 'right', at: .25, controls: { first: {x: 40, y: 0}, second: {x: 0, y: -46} },
         endGap: 11, to: { row: 48 },
       }],
       elements: [{ row: 48, showLabel: false, markerSize: 13, color: orange }],
@@ -492,6 +493,7 @@ export const examples = [
       composition: {
         columns: 2,
         sharedValueScale: true,
+        sharedScaleLabels: 'outer', sharedXScale: true,
         panels: markets.map((title) => ({
           title,
           kind: 'line',
@@ -516,6 +518,7 @@ export const examples = [
         columns: 4,
         sharedValueScale: true,
         sharedLegend: false,
+        sharedCategoryLabels: true,
         panels: uses.map((title, i) => ({
           title,
           kind: 'horizontal-bar',
@@ -545,10 +548,8 @@ export const examples = [
             roles: { x: 'Год', y: [title] },
             settings: {
               seriesStyles: { [title]: { color: i ? orange : blue } },
-              showSubtitle: true,
-              subtitle: i ? '16,3% в 2024 году' : '63,2% в 2024 году',
+              showValues: true, valueLabelMode: 'ends', valueLabelEnds: 'last', showValueLabelMarkers: true,
             },
-            elements: [{ row: 26, showMarker: true, color: i ? orange : blue }],
           })),
       },
     },

@@ -1,5 +1,5 @@
 import type { ChartAnnotation, ChartDecoration } from '../core/types'
-import { textAnchorPoint, type DecorationPoint } from '../components/decorationGeometry'
+import { decorationControls, textAnchorPoint, type DecorationPoint } from '../components/decorationGeometry'
 
 export type TextLine = { left:number; right:number; top:number; bottom:number }
 
@@ -49,6 +49,16 @@ export function fitNote(a:ChartAnnotation, node:HTMLElement) {
   return fitted
 }
 
+// Radius at t=1 of a cubic Bézier. Small values mean the path turns
+// almost entirely under the arrowhead, even when both tangents look right.
+export function tipRadius(shape:ChartDecoration) {
+  if (shape.type!=='curved-line') return Infinity
+  const {first,second}=decorationControls(shape)
+  const dx=shape.x+shape.width-second.x, dy=shape.y+shape.height-second.y
+  const cross=Math.abs(dx*(first.y-second.y)-dy*(first.x-second.x))
+  return cross<1e-6 ? Infinity : 1.5*Math.hypot(dx,dy)**3/cross
+}
+
 export function smoothLeader(d:ChartDecoration, a:ChartAnnotation, height:number, lines:TextLine[], target:DecorationPoint, fromLine?:number) {
   const anchor=d.startAnchor
   if (!anchor?.annotationId || d.type!=='curved-line' || d.controlPoints || d.curvature!=null) return d
@@ -86,18 +96,19 @@ export function smoothLeader(d:ChartDecoration, a:ChartAnnotation, height:number
     : { x:lateral ? Number(side==='right') : .5, y:lateral ? .5 : Number(side==='bottom') })
   const start=textAnchorPoint(a,position,height)
   const x=target.x-start.x, y=target.y-start.y
-  const gap=d.endGap ?? 0
-  // A quarter ellipse uses ~0.55 of each radius. Give long narrow arcs
-  // extra horizontal reach so they turn early, then descend almost vertically.
-  const reach=(distance:number)=>Math.max(1,Math.abs(distance)-gap)*.56
+  const gap=Math.min(d.endGap ?? 0, Math.hypot(x,y)/3)
+  // Start with a quarter circle. On elongated arcs extend the handle
+  // on the shorter axis to distribute the bend across more of the path.
+  const along=Math.max(1,Math.abs(lateral ? x : y))
+  const across=Math.max(1,Math.abs(lateral ? y : x)-gap)
+  const reach=(axis:number,other:number)=>axis*Math.min(.85,.552*Math.sqrt(Math.max(1,other/axis)))
   const sign=side==='left'||side==='top' ? -1 : 1
-  const first=lateral
-    ? {x:sign*Math.max(1,Math.abs(x))*Math.min(.88,.52+.1*Math.abs(y)/Math.max(1,Math.abs(x))),y:0}
-    : {x:0,y:sign*Math.max(1,Math.abs(y)*.52)}
-  const second=lateral && Math.abs(y)>gap+5
-    ? {x:0,y:-Math.sign(y)*reach(y)}
-    : !lateral && Math.abs(x)>gap+5
-      ? {x:-Math.sign(x)*reach(x),y:0}
-      : {x:lateral ? -sign*reach(x):0,y:lateral ? 0:-sign*reach(y)}
+  const turn=across>5
+  const departure=sign*(turn ? reach(along,across) : along*.4)
+  const arrival=-Math.sign(lateral ? y : x)*reach(across,along)
+  const first=lateral ? {x:departure,y:0} : {x:0,y:departure}
+  const second=turn
+    ? (lateral ? {x:0,y:arrival} : {x:arrival,y:0})
+    : {x:lateral ? -departure:0,y:lateral ? 0:-departure}
   return {...d,startAnchor:{annotationId:anchor.annotationId,side,position},controlPoints:{first,second}}
 }

@@ -66,3 +66,15 @@ it('keeps dense lines clean, respects manual controls and makes short bars reada
   expect(project(pair).config).toMatchObject({ showDirectLabels: true, showLegend: false })
   expect(project({ ...pair, settings: { showLegend: true } }).config.showDirectLabels).toBeFalsy()
 })
+
+it('uses native endpoint labels and separates units from values', () => {
+  const {config} = project(series([2020,2021,2022], {ySuffix:' млн', settings:{valueLabelEnds:'last'}}))
+  expect(config).toMatchObject({showValues:true,valueLabelMode:'ends',valueLabelEnds:'last',
+    valueLabelColorBySeries:true,yAxisAffixScope:'last',valueLabelAffixesLinked:false,valueLabelSuffix:''})
+  const bar = project(series(['А','Б'], {kind:'horizontal-bar',ySuffix:'%'})).config
+  expect(bar.barValueLabelAbsorption).toBe(true)
+  expect(bar.valueLabelAffixesLinked).not.toBe(false)
+  const custom = project(series(['А','Б'], {kind:'bar',ySuffix:' млн',
+    settings:{barValueLabelAbsorption:false,valueLabelAffixesLinked:true,yAxisAffixScope:'all'}}))
+  expect(custom.config).toMatchObject({barValueLabelAbsorption:false,valueLabelAffixesLinked:true,yAxisAffixScope:'all'})
+})

@@ -1,0 +1,35 @@
+import type { Principle } from './catalog'
+
+const dw = 'https://www.datawrapper.de/blog/'
+const book = 'Александр Богачёв. Графики, которые убеждают всех. С. '
+export const editorialRules: Principle[] = [
+  {id:'dw-sign', family:'bars', source:dw+'diverging-vs-sequential-color-scales',
+    advice:'Для изменений по обе стороны нуля раздели столбцы по знаку и проведи нулевую линию.',
+    why:'Общая граница отделяет два направления изменения.', exception:'Если цвет уже различает группы, оставь только линию. Не приписывай знаку оценку.',
+    example:'Изменение числа жителей по районам относительно прошлого года.',settings:['colorEncoding','showZeroLine'],alternatives:[]},
+  {id:'dw-focus',family:'lines',source:dw+'emphasize-with-color-in-data-visualizations',
+    advice:'Сохрани контекст и выдели ряд, о котором задан вопрос.',why:'Акцент задаёт порядок чтения.',
+    exception:'При равноправном сравнении не назначай лидера произвольно.',example:'Продажи филиала среди остальных филиалов.',
+    settings:['seriesStyles','showDirectLabels'],alternatives:[]},
+  {id:'dw-repeat',family:'lines',source:dw+'remind-readers-of-colors-in-data-vis',
+    advice:'Повтори цвет ряда на его названии в пояснении и поддержи его начертанием.',why:'Читатель связывает слова с линией без поиска в легенде.',
+    exception:'Светлый цвет плохо читается на белом. Оставь полужирное начертание.',example:'Название региона в выноске над максимумом.',
+    settings:['titleHtml','subtitleHtml'],alternatives:[]},
+  {id:'dw-text',family:'lines',source:dw+'text-in-data-visualizations',
+    advice:'В подзаголовке уточни охват или базу сравнения. Методические ограничения оставь в примечании.',
+    why:'Читатель понимает, к чему относится число.',exception:'Не дублируй заголовок и не придумывай методику.',
+    example:'Для индекса поясни, какой период принят за 100.',settings:['subtitle','note'],alternatives:[]},
+  {id:'bogachev-gap',family:'lines',source:book+'148–149',
+    advice:'Сохрани разрыв ряда при отсутствии наблюдений и поясни заметный пропуск.',why:'Ноль создал бы ложное падение.',
+    exception:'Не считай нерегулярные интервалы пропусками без известного календаря.',example:'Два месяца без отчётов между наблюдениями.',
+    settings:['missingMode','note'],alternatives:[]},
+  {id:'bogachev-title',family:'bars',source:book+'206–209, 227',
+    advice:'Свяжи выделение категории в заголовке с акцентом на её столбце.',why:'Название направляет взгляд к подтверждающим данным.',
+    exception:'Не выделяй всю строку и не переопределяй цветовую шкалу.',example:'В рейтинге выделен второй по объёму торговый партнёр.',
+    settings:['titleHtml','elementStyles'],alternatives:[]},
+  {id:'bogachev-note',family:'lines',source:book+'230–231',
+    advice:'Помести краткое пояснение у исключительной точки. Сначала проверь, нужна ли стрелка.',
+    why:'Читателю легче соотнести событие с датой.',exception:'Совпадение по времени не устанавливает причину. При тесноте вынеси пояснение вниз.',
+    example:'У известной даты смены методики проведи линию, для подтверждённого интервала используй область.',
+    settings:['annotations','decorations'],alternatives:[]},
+]

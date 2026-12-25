@@ -1,3 +1,4 @@
+import { applyEditorial } from './editorial'
 import { highlights, styledText } from './accents'
 import { z } from 'zod'
 import { axisDefaults, gridDefaults, isBarChart, isPointComparisonChart, isDistributionChart, isScatterChart } from '../core/chartKinds'
@@ -20,9 +21,11 @@ const measure = z.union([z.number().finite(), z.string().trim().min(1).max(100)]
 export const chartInput = {
   exampleId: z.string().min(1).max(64).nullable().optional().describe('Matching kind from search_examples. Applies palette and basic styling only. Supply your own emphasis, composition, roles and annotations. Null clears the reference.'),
   elements, callouts, composition, emphasis,
-  titleHighlights: highlights,
-  period: z.strictObject({opacity:z.number().min(0).max(1).optional(),from:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),to:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),label:z.string().max(100).optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional()}).nullable().optional().describe('Shade an inclusive date range on a time line, dual-axis or vertical bar chart, e.g. 2020 through 2022. Specify actual observed dates or years. Never guess event bounds.'),
-  title: z.string().trim().min(1).max(120).describe('Chart title and project name'),
+  titleHighlights: highlights, subtitleHighlights: highlights, noteHighlights: highlights,
+  autoAccents:z.boolean().optional().describe('Default true. Set false for a neutral chart, no accents, or faithful reproduction. Manual choices win.'),
+
+  period: z.strictObject({mode:z.enum(['band','line']).optional().describe('For a verified event use line with identical from and to at an observed date. For a known duration use band. Always label the event.'),opacity:z.number().min(0).max(1).optional(),from:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),to:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),label:z.string().max(100).optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional()}).nullable().optional().describe('Shade an inclusive date range on a time line, dual-axis or vertical bar chart, e.g. 2020 through 2022. Specify actual observed dates or years. Never guess event bounds.'),
+  title: z.string().trim().min(1).max(120).describe('Write a natural headline stating the supported finding or subject. No bullet or middle-dot separators. Preserve verbatim user wording.'),
   kind: createKinds.describe('Chart type'),
   table: tableInput.optional().describe('Typed columns and positional rows. Use with roles instead of xLabel, yLabel(s), xFormat and rows. Use auto for dates and localized numbers. Use text only for literal categories.'),
   roles: rolesInput.optional().describe('Column names by role. Call list_chart_types with kind for required roles and an example.'),
@@ -101,7 +104,7 @@ function buildChart(input: ChartInput) {
   const orientation = { ...base, ...settings, kind: input.kind }
   const axes = axisDefaults(orientation, types[xField])
   const oriented = isBarChart(input.kind) || isPointComparisonChart(input.kind) || isDistributionChart(input.kind)
-  const design = autoDesign(table, base, measures, multiple, settings, !!input.composition)
+  const design = autoDesign(table, { ...base, numberSuffix: suffix ?? base.numberSuffix }, measures, multiple, settings, !!input.composition)
   const config: ChartConfig = {
     ...base,
     ...(oriented ? { ...axes, ...gridDefaults(orientation) } : { showXTicks: axes.showXTicks }),
@@ -128,6 +131,10 @@ function buildChart(input: ChartInput) {
   if (config.kind === 'calendar-heatmap') config.calendarHeatmapLayout = resolveCalendarLayout(table, xField, measures[0], config.calendarHeatmapLayout)
   config.elementStyles = { ...config.elementStyles }
   config.titleHtml = styledText(config.title, input.titleHighlights)
+  if (settings?.subtitle && settings.showSubtitle == null) config.showSubtitle = true
+  if (settings?.note && settings.showNote == null) config.showNote = true
+  if (input.subtitleHighlights) config.subtitleHtml = styledText(config.subtitle,input.subtitleHighlights)
+  if (input.noteHighlights) config.noteHtml = styledText(config.note,input.noteHighlights)
   config.annotations = [...config.annotations]
   config.decorations = [...(config.decorations ?? [])]
   const ranked = input.emphasis ? highlight(config, table, input.emphasis, settings?.canvasWidth != null, settings?.seriesStyles) : []
@@ -142,7 +149,13 @@ function buildChart(input: ChartInput) {
         settings: { titleText: { ...config.titleText, size: 23 }, ...panel.settings } })
       return { id: 'panel-' + i, config: child.config }
     })
-    config.multiples = { ...layout, columns, rows, gap, alignPlots: true,
+    const sameX = panelConfigs.every(({config:c}) => c.xField && c.xField===panelConfigs[0].config.xField && c.kind===panelConfigs[0].config.kind)
+    config.multiples = {
+      ...layout, columns, rows, gap, alignPlots: true,
+      sharedScaleLabels: layout.sharedScaleLabels ?? 'outer',
+      sharedCategoryLabels: layout.sharedCategoryLabels ?? true,
+      equalCategorySpacing: layout.equalCategorySpacing ?? true,
+      sharedXScale: layout.sharedXScale ?? (sameX && rows > 1 && layout.sharedValueScale === true),
       panels: Array.from({ length: columns * rows }, (_,i) => panelConfigs[i] ?? null) }
     if (!settings?.canvasHeight) config.canvasHeight = Math.max(config.canvasHeight ?? 0, rows * 390 + 160)
   }
@@ -153,6 +166,12 @@ function buildChart(input: ChartInput) {
   const validation = plugin.validate(project.table, project.config)
   if (!validation.ok) throw Error(validation.errors.map(e => e.field + ': ' + e.message).join(' '))
   return project
+}
+
+export function createDraft(input: ChartInput) {
+  const project = buildChart(input)
+  const layout = applyEditorial(input,project.config,project.table)
+  return {file:serializeProject(project,true), ...layout}
 }
 
 export function createChartFile(input: ChartInput): string {

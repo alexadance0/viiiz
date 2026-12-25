@@ -9,6 +9,27 @@ export function autoDesign(table: DataTable, config: ChartConfig, measures: stri
   const lines = supportsDateLineInset(kind)
   const bars = kind === 'bar' || kind === 'horizontal-bar'
   const defaults: Partial<ChartConfig> = {}
+  // The measure axis remains Y in the editor even when bars are horizontal.
+  const unit = explicit.numberSuffix ?? config.numberSuffix
+  const prefix = explicit.numberPrefix ?? config.numberPrefix
+  if (explicit.xAxisNumberPrefix || explicit.xAxisNumberSuffix) defaults.xAxisAffixScope='last'
+  if ((lines || bars || kind==='scatter' || kind==='dumbbell' || kind==='butterfly' || kind==='slope' || kind.includes('area') || kind.includes('stacked-bar')) && (unit || prefix)) {
+    defaults.yAxisAffixScope='last'
+    // Keep the unit if there is no visible scale to explain it.
+    if (explicit.showYAxisLabels!==false && (prefix || unit?.trim()!=='%')) {
+      defaults.valueLabelAffixesLinked=false
+      defaults.valueLabelPrefix=''
+      defaults.valueLabelSuffix=unit?.trim()==='%' ? '%' : ''
+    }
+  }
+  if (bars && explicit.valueLabelPosition==null) defaults.barValueLabelAbsorption=true
+  if (lines) {
+    if (!explicit.valueText?.color) defaults.valueLabelColorBySeries=true
+    if (explicit.valueLabelMode==='ends' || (explicit.valueLabelEnds && explicit.valueLabelEnds!=='none')) {
+      defaults.showValues=true
+      defaults.valueLabelMode='ends'
+    }
+  }
   if ((multiple || lines || bars) && !explicit.palette && !explicit.paletteName && !explicit.color) {
     Object.assign(defaults, { palette, color: palette[0], paletteName: 'custom' })
   }
@@ -47,7 +68,7 @@ export function autoDesign(table: DataTable, config: ChartConfig, measures: stri
       ...details,
       ...explicit.seriesStyles?.[field],
     }]))
-    const direct = measures.length >= 2 && measures.length <= 4 && width >= 720
+    const direct = defaults.valueLabelMode!=='ends' && measures.length >= 2 && measures.length <= 4 && width >= 720
       && measures.every(field => field.length <= 18 && table.rows.every(row => row[field] != null))
       && !Object.keys(explicit).some(k => /legend|directlabel/i.test(k))
       && !Object.values(explicit.seriesStyles ?? {}).some(style => style.legendLabel || style.showLegendItem !== undefined || style.showDirectLabel !== undefined)

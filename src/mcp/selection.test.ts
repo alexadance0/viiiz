@@ -16,7 +16,7 @@ it('compares unlike prices only as indices or independent panels regardless of p
     const result=pickTypes({...energy,sourceMode,recommend:'normalized-stacked-area'}).structuredContent
     expect(result.choices.map(c=>c.kind)).toEqual(['indexed-line','composition'])
     expect(result.choices[0].detail).toContain('2022 = 100')
-    expect(result.choices[0].accents[0].detail).toContain('100 → 200')
+    expect(result.choices[0].accents[0].detail).toContain('С 100 до 200')
     expect(result.choices[1].accents).toEqual([])
     expect(result.independent).toBe(true)
     expect(result.sources).toEqual(['Example'])

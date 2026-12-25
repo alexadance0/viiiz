@@ -217,3 +217,26 @@ test('automatic leaders align over a peak and below a trough', async () => {
   expect(rendered.quality?.counts.arrowLine).toBeUndefined()
   expect(rendered.quality?.counts.arrowText).toBeUndefined()
 })
+
+test('editorial drafts render a gap, verified event, isolated peak and signed bars',async({},info)=>{
+  const {createDraft}=await import('../src/mcp/chart')
+  const {renderChart}=await import('../src/mcp/render')
+  const {writeFile}=await import('node:fs/promises')
+  const trend={kind:'line' as const,title:'Посещаемость парка',xLabel:'Год',yLabel:'Число посетителей',
+    rows:[10,12,13,72,14,12,10,9,13].map((y,i)=>({x:2016+i,y}))}
+  const drafts={
+    peak:createDraft(trend),
+    gap:createDraft({...trend,rows:trend.rows.map(r=>r.x===2019||r.x===2020?{...r,y:null}:r)}),
+    event:createDraft({...trend,period:{mode:'line',from:'2021',to:'2021',label:'Смена методики'}}),
+    signs:createDraft({kind:'bar',title:'Изменение баланса',xLabel:'Филиал',yLabel:'Баланс',
+      rows:[-12,-6,3,7,9].map((y,i)=>({x:'ABCDE'[i],y}))}),
+  }
+  for(const [name,d] of Object.entries(drafts)){
+    const {file,image}=await renderChart(d.file,{arrange:!!(d.period||d.callouts),period:d.period,callouts:d.callouts,image:true})
+    await writeFile(info.outputPath(name+'.png'),Buffer.from(image!,'base64'))
+    const c=JSON.parse(file).config
+    if(name==='signs') expect(c.showZeroLine).toBe(true)
+    else if(name==='peak') expect(c.decorations[0].endAnchor).toBeDefined()
+    else expect(c.decorations[0].type).toBe(name==='gap'?'area':'vertical-line')
+  }
+})

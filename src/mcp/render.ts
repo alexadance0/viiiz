@@ -1,9 +1,10 @@
+import type { DraftPeriod } from './editorial'
 import type { Quality } from './quality'
 import type { ChartInput } from './chart'
 import { parseProject } from '../features/projects/project'
 
 // Serve only packaged, first-party resources. Never navigate to URLs from the chart.
-export async function renderChart(file: string, prepare?: { arrange: boolean; period?: ChartInput['period']; callouts?: ChartInput['callouts']; image: boolean }) {
+export async function renderChart(file: string, prepare?: { arrange: boolean; period?: DraftPeriod; callouts?: ChartInput['callouts']; image: boolean }) {
   const { config } = parseProject(file)
   const width = config.canvasWidth ?? 1000, height = config.canvasHeight ?? 563
   if (width > 4096 || height > 4096 || width < 100 || height < 100) throw Error('Unsupported viewport')
@@ -51,7 +52,7 @@ export async function renderChart(file: string, prepare?: { arrange: boolean; pe
     if (prepare?.arrange) {
       await draw(file)
       file = await page.evaluate(({period,lines}) => {
-        const host = document.getElementById('chart') as HTMLElement & { arrange(p: ChartInput['period'], lines: (number|undefined)[][]): string }
+        const host = document.getElementById('chart') as HTMLElement & { arrange(p: DraftPeriod, lines: (number|undefined)[][]): string }
         return host.arrange(period,lines)
       }, {period:prepare.period,lines:(prepare.callouts ?? []).map(n=>n.arrows?.map(l=>l.fromLine ?? n.fromLine) ?? [n.fromLine])})
       if (!prepare.image) return { file }
