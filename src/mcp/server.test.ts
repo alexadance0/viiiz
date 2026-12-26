@@ -1,3 +1,4 @@
+import { version } from './version'
 import { createHash } from 'node:crypto'
 import { createServer as createHttpServer, type Server } from 'node:http'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
@@ -259,7 +260,7 @@ describe('Column bindings', () => {
 it('finds gallery compositions and reads an actual preview by catalog ID', async () => {
   const results = await client.callTool({name:'search_examples',arguments:{group:'Композиции',kind:'scatter'}})
   expect(JSON.stringify(results.content)).toContain('paired-scatter')
-  const preview = await client.callTool({name:'get_example',arguments:{id:'paired-scatter'}})
+  const preview = await client.callTool({name:'get_example',arguments:{id:'paired-scatter',clientVersion:version}})
   expect(preview.content).toMatchObject([{type:'text'},{type:'image',mimeType:'image/png'}])
   expect((await client.callTool({name:'get_example',arguments:{id:'../test'}})).isError).toBe(true)
 })
@@ -285,6 +286,7 @@ it('offers only the final chart and one interactive picker when storage is enabl
   await session.connect(a)
   try {
     const {tools}=await session.listTools()
+    for(const tool of tools) expect(tool.inputSchema.properties?.clientVersion).toMatchObject({description:expect.stringContaining(version)})
     expect(tools.filter(t=>t._meta?.['openai/outputTemplate']).map(t=>t.name)).toEqual(['analyze_data','show_chart'])
     const response=await session.callTool({name:'prepare_chart',arguments:{
       kind:'line',keys:['showLegend'],
@@ -360,4 +362,16 @@ it('routes full, cited examples through plan_chart without a new widget',async()
   expect(principles[0].visual.groups.at(-1)[0]).toBe(8)
   expect(principles[1].settings).toContain('pieShowNames')
   expect((await client.callTool({name:'plan_chart',arguments:{goal:'parts',principleIds:['addtwo-99']}})).isError).toBe(true)
+})
+
+it('requests a refresh on every version mismatch and distinguishes missing client metadata',async()=>{
+  const plan=(clientVersion?:string)=>client.callTool({name:'list_chart_types',arguments:{clientVersion}})
+  const current=await plan(version)
+  expect(current.content).toHaveLength(1)
+  for(const old of ['1.33.0','1.33.0','1.33.9']){
+    const result=await plan(old)
+    expect(result.isError).not.toBe(true)
+    expect(result.content).toMatchObject([...(current.content as object[]),{text:expect.stringContaining('refresh Viiiz')}])
+  }
+  expect(JSON.stringify((await plan()).content)).toContain('Only if the field is absent')
 })

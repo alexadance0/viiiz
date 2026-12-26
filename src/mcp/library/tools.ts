@@ -1,3 +1,4 @@
+import { clientVersion, versioned } from '../version'
 import { readFile } from 'node:fs/promises'
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
 import { z } from 'zod'
@@ -12,7 +13,7 @@ export function registerExampleTools(server: McpServer) {
       title: 'Найти эталонный график',
       description:
         'Find Viiiz editorial techniques by task, kind or Russian keywords. For panels use group Композиции. Inspect a match with get_example before adapting it.',
-      inputSchema: {
+      inputSchema: { clientVersion,
         group: z.enum(groups).optional(),
         kind: createKinds.optional(),
         query: z.string().max(120).optional(),
@@ -20,7 +21,7 @@ export function registerExampleTools(server: McpServer) {
       },
       annotations,
     },
-    async ({ group, kind, query, limit }) => {
+    versioned(async ({ group, kind, query, limit }) => {
       const terms = query?.toLowerCase().split(/\s+/).filter(Boolean) ?? []
       const items = examples
         .filter((e) => (!group || group === e.group) && (!kind || kind === e.input.kind))
@@ -39,7 +40,7 @@ export function registerExampleTools(server: McpServer) {
           },
         ],
       }
-    },
+    }),
   )
   server.registerTool(
     'get_example',
@@ -47,10 +48,10 @@ export function registerExampleTools(server: McpServer) {
       title: 'Изучить пример Виииз',
       description:
         'View a rendered reference and its recipe. Use exampleId for palette and basic style. Adapt roles, focus, panels, scales and annotations to actual user data. Never reuse sample facts, sources or coordinates. Check the PNG included with the chart.',
-      inputSchema: { id: z.string().max(64), image: z.boolean().optional() },
+      inputSchema: { clientVersion, id: z.string().max(64), image: z.boolean().optional() },
       annotations,
     },
-    async ({ id, image }) => {
+    versioned(async ({ id, image }) => {
       const entry = examples.find((e) => e.id === id)
       if (!entry)
         return { isError: true, content: [{ type: 'text', text: 'Unknown example. Use search_examples.' }] }
@@ -66,6 +67,6 @@ export function registerExampleTools(server: McpServer) {
       if (image === false) return { content }
       const data = await readFile('public/examples/' + entry.id + '.png', 'base64')
       return { content: [...content, { type: 'image' as const, mimeType: 'image/png', data }] }
-    },
+    }),
   )
 }
