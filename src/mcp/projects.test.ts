@@ -6,7 +6,7 @@ import { snapshotPath } from './snapshot'
 import { parseProject } from '../features/projects/project'
 import { currencyData } from './currencyData.fixture'
 
-vi.mock('./render', () => ({ renderChart: async (file: string) => ({ file, image: 'cG5n' }) }))
+vi.mock('./render', () => ({ renderChart: async (file: string) => ({ file, image: 'cG5n', overview: 'dGlueQ==' }) }))
 
 vi.mock('@vercel/blob', () => ({
   put: vi.fn(), head: vi.fn(async () => ({ etag: "original" })), get: vi.fn(), BlobNotFoundError: class extends Error {}, BlobPreconditionFailedError: class extends Error {},
@@ -54,7 +54,8 @@ it('limits review to three silent renders and finalizes the exact saved revision
   for(const [index,result] of [created,updated,third].entries()){
     expect(result).not.toHaveProperty('_meta')
     expect(result).toMatchObject({structuredContent:{projectId,revision:index+1,iteration:index+1,remaining:2-index}})
-    expect(result.content).toContainEqual({type:'image',mimeType:'image/png',data:'cG5n'})
+    expect(result.content.slice(1)).toMatchObject([{type:'image',data:'dGlueQ=='},{type:'image',data:'cG5n'}])
+    expect(result.content[0]).toMatchObject({text:expect.stringContaining(index===2?'budget exhausted':index?'preceding PNG':'First glance')})
   }
   expect(await saveChart('store',{projectId,revision:3,changes:{title:'extra'}})).toMatchObject({isError:true})
   expect(await showChart('store',projectId,2)).toMatchObject({isError:true})

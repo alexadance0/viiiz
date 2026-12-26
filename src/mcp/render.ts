@@ -65,7 +65,22 @@ export async function renderChart(file: string, prepare?: { arrange: boolean; pe
       const image=(await page.screenshot({type:'png',timeout:5000})).toString('base64')
       const quality=await page.evaluate(({offset,image})=>
         (document.getElementById('chart') as Host).quality(offset,image),{offset,image}).catch(()=>undefined)
-      return {file,quality,image}
+      // Downsample the exact frame, without reflowing the plot or rendering it twice.
+      const overview=await page.evaluate(async data=>{
+        const source=new Image()
+        source.src='data:image/png;base64,'+data
+        await source.decode()
+        const scale=440/Math.max(source.naturalWidth,source.naturalHeight)
+        if(scale>=1) return
+        const thumb=document.createElement('canvas')
+        thumb.width=Math.round(source.naturalWidth*scale)
+        thumb.height=Math.round(source.naturalHeight*scale)
+        const ctx=thumb.getContext('2d')!
+        ctx.imageSmoothingQuality='high'
+        ctx.drawImage(source,0,0,thumb.width,thumb.height)
+        return thumb.toDataURL('image/png').split(',')[1]
+      },image).catch(()=>undefined)
+      return {file,quality,image,overview}
     } catch (error) {
       if (!prepare) throw error
       return { file }

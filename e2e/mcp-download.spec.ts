@@ -120,7 +120,10 @@ test('MCP saves balanced title breaks and renders the updated normalized area', 
   const input = { ...chartExample('normalized-stacked-area'), title }
   const base = createChartFile(input)
   expect(JSON.parse(base).config.title).toBe(title)
-  const { file, image } = await renderChart(base, { arrange: false, image: true })
+  const { file, image, overview } = await renderChart(base, { arrange: false, image: true })
+  const size=(data:string)=>[16,20].map(offset=>Buffer.from(data,'base64').readUInt32BE(offset))
+  const [w,h]=size(image!)
+  expect(size(overview!)).toEqual([w,h].map(v=>Math.round(v*440/Math.max(w,h))))
   const project = JSON.parse(file)
   expect(project.name).toBe(title)
   const lines = project.config.title.split('\n')

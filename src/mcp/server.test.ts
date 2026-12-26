@@ -295,6 +295,13 @@ it('offers only the final chart and one interactive picker when storage is enabl
     expect(plan.scenarios).toContain('Хронология')
     expect(plan.typography).toContain('titleHighlights')
     expect(plan.color).toContain('paletteIndex')
+    expect(plan.editorial).toContain('visualReview')
+    const unchecked=await session.callTool({name:'show_chart',arguments:{
+      projectId:'550e8400-e29b-41d4-a716-446655440000',revision:1,
+    }})
+    expect(unchecked.isError).toBe(true)
+    expect(unchecked._meta).toBeUndefined()
+    expect(JSON.stringify(unchecked.content)).toContain('visualReview')
     for(const suggestions of [['   '],['A','B','C','D'],['A'.repeat(101)],['A\nB']]){
       const invalid=await session.callTool({name:'show_chart',arguments:{
         projectId:'550e8400-e29b-41d4-a716-446655440000',revision:1,suggestions,
