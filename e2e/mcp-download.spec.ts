@@ -244,3 +244,52 @@ test('editorial drafts render a gap, verified event, isolated peak and signed ba
     else expect(c.decorations[0].type).toBe(name==='gap'?'area':'vertical-line')
   }
 })
+
+test('composition measures local free space and saves separate panel leaders',async({},info)=>{
+  const {renderChart}=await import('../src/mcp/render')
+  const panels=['Север','Запад','Центр','Восток'].map((title,i)=>({
+    title,kind:'line' as const,roles:{x:'Год',y:[title]},
+    callouts:i===2?[]:[{type:'text' as const,text:['Пик спроса','Спад','','Рост спроса'][i],fontSize:15,to:{row:i===1?4:3}}],
+  }))
+  const file=createChartFile({
+    title:'Как менялся спрос в регионах',kind:'line',xLabel:'Год',yLabels:panels.map(p=>p.title),xFormat:'year',
+    rows:[[15,55,18,23],[16,52,15,24],[70,55,25,62],[31,14,30,40],[29,40,44,37],[33,57,38,33]].map((values,i)=>({x:2018+i,values})),
+    settings:{canvasWidth:1160,canvasHeight:920},
+    composition:{columns:2,sharedValueScale:true,panels},
+  })
+  const rendered=await renderChart(file,{arrange:true,panelNotes:panels.map(p=>p.callouts),image:true})
+  const {writeFile}=await import('node:fs/promises')
+  await writeFile(info.outputPath('panels.png'),Buffer.from(rendered.image!,'base64'))
+  const reports=rendered.quality!.panels!
+  expect(reports).toHaveLength(4)
+  const saved=JSON.parse(rendered.file).config.multiples.panels
+  for(const [i,p] of reports.entries()){
+    expect(p.index).toBe(i+1)
+    expect(p.title).toBe(panels[i].title)
+    expect(p.geometry.free?.length).toBeGreaterThan(0)
+    expect(p.geometry.ink).toHaveLength(14)
+    expect(p.geometry.marks.length).toBeGreaterThanOrEqual(6)
+    expect(p.leaders).toBe(i===2?0:1)
+    if(i===2)continue
+    expect(p.counts.clipped).toBeUndefined()
+    expect(p.counts.arrowText).toBeUndefined()
+    const c=saved[i].config
+    expect(c.annotationLayout).toBeDefined()
+    expect(c.annotations[0].name).toBeUndefined()
+    expect(c.annotations[0].x+c.annotations[0].width).toBeLessThanOrEqual(p.geometry.width)
+    expect(c.annotations[0].y).toBeLessThan(p.geometry.height)
+  }
+})
+
+test('automatic note uses a preferred blank zone above short bars',async()=>{
+  const {renderChart}=await import('../src/mcp/render')
+  const callouts=[{type:'text' as const,zone:'top-right' as const,text:'К концу года продажи снизились'}]
+  const file=createChartFile({title:'Динамика продаж',kind:'bar',xLabel:'Месяц',yLabel:'Продажи',
+    rows:[100,95,90,85,80,40,25,20].map((y,i)=>({x:String(i+1),y})),callouts})
+  const result=await renderChart(file,{arrange:true,callouts,image:true})
+  const note=JSON.parse(result.file).config.annotations[0]
+  const geometry=result.quality!.geometry
+  expect(note.x).toBeGreaterThan(geometry.width*.62)
+  expect(note.y).toBeLessThan(geometry.height*.42)
+  expect(result.quality!.leaders).toBe(0)
+})

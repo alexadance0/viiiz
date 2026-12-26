@@ -34,3 +34,10 @@ it('flags dot-separated prose without rewriting products and units',()=>{
   expect(hasProseSeparator('Энергия, кВт · ч')).toBe(false)
   expect(hasProseSeparator('3 · 4 = 12')).toBe(false)
 })
+
+it('reports non-overlapping text-sized pockets in local coordinates',async()=>{
+  const {freeRects}=await import('./space')
+  expect(freeRects(['    #    ','    #    ','#########'],20,30,20,20))
+    .toEqual([[26,36,68,28],[126,36,68,28]])
+  expect(freeRects(['#########'],0,0,20,40)).toEqual([])
+})

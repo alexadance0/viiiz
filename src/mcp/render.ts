@@ -1,10 +1,12 @@
 import type { DraftPeriod } from './editorial'
-import type { Quality } from './quality'
+import type { PanelNotes, previewAnalysis } from './previewAnalysis'
 import type { ChartInput } from './chart'
 import { parseProject } from '../features/projects/project'
 
+type Host=HTMLElement & ReturnType<typeof previewAnalysis>
+
 // Serve only packaged, first-party resources. Never navigate to URLs from the chart.
-export async function renderChart(file: string, prepare?: { arrange: boolean; period?: DraftPeriod; callouts?: ChartInput['callouts']; image: boolean }, offset=0) {
+export async function renderChart(file: string, prepare?: { arrange: boolean; period?: DraftPeriod; callouts?: ChartInput['callouts']; image: boolean; panelNotes?:PanelNotes }, offset=0) {
   const { config } = parseProject(file)
   const width = config.canvasWidth ?? 1000, height = config.canvasHeight ?? 563
   if (width > 4096 || height > 4096 || width < 100 || height < 100) throw Error('Unsupported viewport')
@@ -34,15 +36,15 @@ export async function renderChart(file: string, prepare?: { arrange: boolean; pe
       }, file)
       if (!prepare.image && !prepare.arrange) return { file }
     }
-    const draw = async (data: string) => {
-      await page.evaluate(async source => {
+    const draw = async (data: string,preparing=false,panelNotes?:PanelNotes) => {
+      await page.evaluate(async ({source,panelNotes,preparing}) => {
         const path = '/chart.js'
         const { mount } = await import(path)
         const host = document.getElementById('chart') as HTMLElement & { dispose?: () => void }
         host.dispose?.()
         host.setAttribute('aria-busy','true')
-        host.dispose = mount(host, new TextEncoder().encode(source), () => host.setAttribute('aria-busy','error'), true)
-      }, data)
+        host.dispose = mount(host, new TextEncoder().encode(source), () => host.setAttribute('aria-busy','error'), true, undefined, panelNotes,preparing)
+      }, {source:data,panelNotes,preparing})
       await page.waitForSelector('#chart[aria-busy="false"]')
       await page.evaluate(async () => {
         await document.fonts.ready
@@ -50,47 +52,19 @@ export async function renderChart(file: string, prepare?: { arrange: boolean; pe
       })
     }
     if (prepare?.arrange) {
-      await draw(file)
-      file = await page.evaluate(({period,lines}) => {
-        const host = document.getElementById('chart') as HTMLElement & { arrange(p: DraftPeriod, lines: (number|undefined)[][]): string }
-        return host.arrange(period,lines)
-      }, {period:prepare.period,lines:(prepare.callouts ?? []).map(n=>n.arrows?.map(l=>l.fromLine ?? n.fromLine) ?? [n.fromLine])})
+      await draw(file,true,prepare.panelNotes)
+      // Exclude provisional text boxes from the occupied pixels, keep their DOM measurements.
+      const image=(await page.screenshot({type:'png',timeout:5000,style:'[data-annotation-id]{visibility:hidden!important}'})).toString('base64')
+      file=await page.evaluate(({image,period,notes})=>
+        (document.getElementById('chart') as Host).arrange(image,period,notes),
+        {image,period:prepare.period,notes:prepare.callouts})
       if (!prepare.image) return { file }
     }
     try {
       await draw(file)
-      const quality = await page.evaluate(start => {
-        const host = document.getElementById('chart') as HTMLElement & { quality(start:number): Quality }
-        return host.quality(start)
-      },offset).catch(() => undefined)
       const image=(await page.screenshot({type:'png',timeout:5000})).toString('base64')
-      const plot=quality?.geometry.plot
-      if(quality && plot) {
-        // Measure the settled pixels, including canvas paths between sparse marks.
-        quality.geometry.ink=await page.evaluate(async ({image,plot,width,height,background})=>{
-          const img=new Image()
-          img.src='data:image/png;base64,'+image
-          await img.decode()
-          const canvas=document.createElement('canvas')
-          canvas.width=img.width
-          canvas.height=img.height
-          const ctx=canvas.getContext('2d',{willReadFrequently:true})!
-          ctx.fillStyle=background || '#fff'
-          ctx.fillRect(0,0,1,1)
-          const bg=ctx.getImageData(0,0,1,1).data
-          ctx.drawImage(img,0,0)
-          const pixels=ctx.getImageData(0,0,img.width,img.height).data
-          const x=(i:number)=>Math.round((plot.left+(plot.right-plot.left)*i/28)*img.width/width)
-          const y=(j:number)=>Math.round((plot.top+(plot.bottom-plot.top)*j/14)*img.height/height)
-          return Array.from({length:14},(_,j)=>Array.from({length:28},(_,i)=>{
-            for(let r=y(j);r<y(j+1);r++) for(let c=x(i);c<x(i+1);c++){
-              const k=4*(r*img.width+c)
-              if(Math.max(...[0,1,2].map(n=>Math.abs(pixels[k+n]-bg[n])))>48)return '#'
-            }
-            return ' '
-          }).join(''))
-        },{image,plot,width,height,background:config.canvasBackground}).catch(()=>undefined)
-      }
+      const quality=await page.evaluate(({offset,image})=>
+        (document.getElementById('chart') as Host).quality(offset,image),{offset,image}).catch(()=>undefined)
       return {file,quality,image}
     } catch (error) {
       if (!prepare) throw error

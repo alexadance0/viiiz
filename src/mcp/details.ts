@@ -41,11 +41,13 @@ export const callouts = z.array(z.strictObject({
   opacity: z.number().min(0).max(1).optional(), dashed: z.boolean().optional(),
   ...connector, ...attachment, highlights,
   align: z.enum(['left','center','right']).optional(),
+  zone: z.enum(['top-left','top','top-right','left','center','right','bottom-left','bottom','bottom-right']).optional()
+    .describe('Preferred plot region for automatic text only. Leave x,y unset. The layout may move it to avoid data and text.'),
   arrowColor: color.optional(),
   to: z.strictObject(target).optional().describe('Snap arrow end to data element'),
   arrows: z.array(leader).min(1).max(8).optional().describe('Text only. Instead of to, attach one or more arrows from this same text to data points. Choose opposite sides for two peaks.'),
   fitToPlot: z.boolean().optional().describe('Extend area to full plot height.'),
-})).max(80).optional().describe('Replace list. Omit both x and y for automatic text placement on single charts. Coordinates in percent of full canvas from top left. Text accepts explicit newlines and highlights. With to it adds an attached arrow. Omit curve and controls for automatic connectors. Use standalone arrows only for meaningful direction. Use side and fromLine to point from a specific line. Width is a wrap limit for automatic arcs. Shapes use x,y to x2,y2. Inspect rendered result.')
+})).max(80).optional().describe('Replace list. Omit both x and y for automatic text placement on a single chart or inside a composition panel. Coordinates in percent of that canvas or panel from top left. Text accepts explicit newlines and highlights. With to it adds an attached arrow. Omit curve and controls for automatic connectors. Use standalone arrows only for meaningful direction. Use side and fromLine to point from a specific line. Width is a wrap limit for automatic arcs. Shapes use x,y to x2,y2. Inspect rendered result.')
 export const composition = z.strictObject({
   columns: z.number().int().min(1).max(4), gap: z.number().min(0).max(120).optional(),
   sharedScaleLabels: z.enum(['all','left','bottom','outer']).optional().describe('Show common scale labels on the outer edges (default), left column, bottom row, or every panel.'),
@@ -87,6 +89,7 @@ export function addDetails(config: ChartConfig, table: DataTable, marks: z.infer
   for (const [index, note] of (notes ?? []).entries()) {
     const id = 'mcp-note-' + index
     const { type, text, to, color = '#343943' } = note
+    if(note.zone && (type!=='text' || note.x!=null)) throw Error('Use zone only for text without coordinates.')
     if ((note.x == null)!==(note.y == null) || (type!=='text' && note.x==null)) throw Error('Supply x and y together')
     const x = (note.x ?? 5) * w, y = (note.y ?? 5) * h
     if (note.arrows && (type !== 'text' || to)) throw Error('Use arrows only on text, instead of to')

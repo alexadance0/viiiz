@@ -4,7 +4,8 @@ import type { PlotBounds } from '../components/chartDecorations'
 import type { ChartDecoration, ChartConfig, DataTable } from '../core/types'
 import type { ChartCanvasHandle } from '../components/ChartCanvas'
 import { calendarDay, type DraftPeriod } from './editorial'
-import { parseProject, serializeProject } from '../features/projects/project'
+import type { ChartInput } from './chart'
+import type { Space } from './space'
 import { legacyPointElementKey } from '../features/chart-types/line/compiler'
 
 // Sample the same cubic used by the editor, including user-specified handles.
@@ -47,14 +48,17 @@ export function periodDecoration(config:ChartConfig,table:DataTable,period:NonNu
       color:period.color ?? '#657C94',opacity:period.opacity ?? .22,lineWidth:0,lineType:'solid',fitToPlot:true}
 }
 
-export function placeNotes(file:string, period: DraftPeriod, chart: ChartCanvasHandle, lineNumbers:(number|undefined)[][]=[]) {
-  const project=parseProject(file)
-  const {config,table}=project
+export function placeNotes(config:ChartConfig,table:DataTable,period:DraftPeriod,chart:ChartCanvasHandle,
+  canvas:HTMLElement,space:Space|undefined,inputs:ChartInput['callouts']|null) {
+  const frame=canvas.getBoundingClientRect()
   const plot=chart.getPlotBounds?.()
   const marks=chart.getMarkPositions?.()
   if (!plot || !marks?.size) throw Error('Cannot place notes on this chart. Use explicit coordinates.')
   const {left,right,top,bottom}=plot
-  const occupied = [...document.querySelectorAll('.chart-canvas svg text')].filter(el=>!el.closest('[data-annotation-id]') && el.getAttribute('fill-opacity')!=='0').map(el=>el.getBoundingClientRect())
+  const occupied = [...canvas.querySelectorAll('.chart-canvas svg text')].filter(el=>!el.closest('[data-annotation-id]') && el.getAttribute('fill-opacity')!=='0').map(el=>{
+    const r=el.getBoundingClientRect()
+    return new DOMRect(r.left-frame.left,r.top-frame.top,r.width,r.height)
+  })
   const points=[...marks.values()]
   // Mark the space between observations too. A short series can have long
   // diagonals with no markers anywhere near the middle of the segment.
@@ -117,7 +121,7 @@ export function placeNotes(file:string, period: DraftPeriod, chart: ChartCanvasH
   const notes: DOMRect[] = []
   // Reserve fixed text first regardless of the order supplied by the caller.
   for (const a of [...config.annotations].sort((a,b) => Number(automatic(a))-Number(automatic(b)))) {
-    const node=document.querySelector<HTMLElement>('[data-annotation-id="'+CSS.escape(a.id)+'"]')
+    const node=canvas.querySelector<HTMLElement>('[data-annotation-id="'+CSS.escape(a.id)+'"]')
     const links=(config.decorations ?? []).filter(d=>d.startAnchor?.annotationId===a.id).map(d=>{
       const key=d.endAnchor?.elementKey
       const point=key && marks.get(key)
@@ -125,9 +129,10 @@ export function placeNotes(file:string, period: DraftPeriod, chart: ChartCanvasH
       return { d, point: { ...point, key, label:'' } }
     })
     const smooth = links.some(({d})=>d.type==='curved-line' && !d.controlPoints && d.curvature==null)
-    const lines=smooth && node ? fitNote(a,node) : []
+    const lines=(smooth || automatic(a)) && node ? fitNote(a,node) : []
     const height=node?.offsetHeight || 42
-    const requested=lineNumbers[Number(a.id.replace('mcp-note-',''))]
+    const input=inputs?.[Number(a.id.replace('mcp-note-',''))]
+    const requested=input?.arrows?.map(l=>l.fromLine??input.fromLine)??[input?.fromLine]
     if (requested?.some(n=>n && n>lines.length)) throw Error('fromLine exceeds rendered line count. Check line breaks or omit fromLine.')
     const resolve = (x:number,y:number,commit=false) => links.map(({d,point},i) => {
       const note={...a,x,y}
@@ -138,11 +143,15 @@ export function placeNotes(file:string, period: DraftPeriod, chart: ChartCanvasH
     if (automatic(a)) {
       delete a.name
       let best=Infinity
-      const preferX=links.length ? links.reduce((sum,l)=>sum+l.point.x,0)/links.length-a.width/2 : a.x
+      const zone=input?.zone
+      const preferX=zone ? zone.includes('left') ? left+12 : zone.includes('right') ? right-a.width-12 : (left+right-a.width)/2 : links.length ? links.reduce((sum,l)=>sum+l.point.x,0)/links.length-a.width/2 : a.x
       const clearance=smooth ? Math.max(40,Math.min(110,height*.95)) : 40
       const below=links.length>0 && links.every(({point})=>troughs.has(point.key))
-      const preferY=below ? Math.max(...links.map(l=>l.point.y))+clearance : links.length ? Math.min(...links.map(l=>l.point.y))-height-clearance : a.y
-      for(let y=top+4;y+height<=bottom;y+=10) for(let x=left+2;x+a.width<=right;x+=12){
+      const preferY=zone ? zone.includes('top') ? top+12 : zone.includes('bottom') ? bottom-height-12 : (top+bottom-height)/2 : below ? Math.max(...links.map(l=>l.point.y))+clearance : links.length ? Math.min(...links.map(l=>l.point.y))-height-clearance : a.y
+      const minX=Math.max(left+2,config.annotationLayout ? 28 : 0)
+      const maxX=Math.min(right,(config.canvasWidth??1000)-(config.annotationLayout ? 28 : 0))-a.width
+      const step=right-left<500?6:10
+      for(let y=top+4;y+height<=bottom;y+=step) for(let x=minX;x<=maxX;x+=step){
         if(a.id==='mcp-period-label' && Math.abs(x-preferX)>14) continue
         const score=Math.hypot(x-preferX,y-preferY)
         if(score>=best) continue
@@ -150,7 +159,12 @@ export function placeNotes(file:string, period: DraftPeriod, chart: ChartCanvasH
         if(points.some(p=>p.x>x-14 && p.x<x+a.width+14 && p.y>y-20 && p.y<y+height+20)) continue
         const inside = (p:DecorationPoint)=>p.x>x && p.x<x+a.width && p.y>y && p.y<y+height
         if(routes.some(inside)) continue
-        let penalty=hitsLine(x,y,a.width,height) ? 500 : 0
+        let penalty=hitsLine(x-3,y-3,a.width+6,height+6) ? 500 : 0
+        if(space){
+          const ink=space.inkAt(x,y,a.width,height)
+          if(ink) penalty+=500+Math.min(500,ink*3)
+          penalty+=Math.min(80,space.inkAt(x-10,y-8,a.width+20,height+16))
+        }
         if(notes.some(b=>x<b.right+24 && x+a.width>b.left-24 && y<b.bottom+26 && y+height>b.top-26)) penalty+=48
         if (score+penalty>=best) continue
         const siblings:DecorationPoint[]=[]
@@ -176,7 +190,7 @@ export function placeNotes(file:string, period: DraftPeriod, chart: ChartCanvasH
             penalty=Infinity
             break
           }
-          if(path.some(p=>Math.hypot(p.x-links[index].point.x,p.y-links[index].point.y)>12 && hitsLine(p.x-4,p.y-4,8,8))) penalty+=160
+          if(path.some(p=>Math.hypot(p.x-links[index].point.x,p.y-links[index].point.y)>12 && (hitsLine(p.x-4,p.y-4,8,8) || space?.inkAt(p.x-2,p.y-2,4,4)))) penalty+=160
           const crossesRoute=(route:DecorationPoint[])=>path.some(p=>route.some(q=>Math.abs(p.x-q.x)<6 && Math.abs(p.y-q.y)<6))
           if(crossesRoute(routes) || crossesRoute(siblings)) penalty+=140
           if(links.length>1) siblings.push(...path)
@@ -190,5 +204,4 @@ export function placeNotes(file:string, period: DraftPeriod, chart: ChartCanvasH
     occupied.push(box)
     notes.push(box)
   }
-  return serializeProject(project,true)
 }

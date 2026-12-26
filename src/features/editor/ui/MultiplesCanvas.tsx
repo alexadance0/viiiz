@@ -50,7 +50,7 @@ interface Props {
   onResize?(values: Partial<Multiples>): void
   onObjectLayoutsReady?(frames: Record<string, ObjectLayoutFrame>): void
   onPanelSizeChange?(width: number, height: number, frame?: ObjectLayoutFrame): void
-  renderPanel(config: ChartConfig, ref: RefCallback<ChartCanvasHandle>, active: boolean): ReactNode
+  renderPanel(config: ChartConfig, ref: RefCallback<ChartCanvasHandle>, active: boolean, index: number): ReactNode
 }
 
 function headingLines(label: string, width: number, style: ChartConfig['titleText']) {
@@ -290,7 +290,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
   }), [panelConfigs, config.customFonts])
   const panelContents = useMemo(() => grid.panels.map((panel, index) => panel ? renderPanel(panelRenderConfigs[index]!, (handle) => {
     if (handle) handles.current.set(panel.id, handle); else handles.current.delete(panel.id)
-  }, selected === index) : null), [grid.panels, panelRenderConfigs, selected, renderPanel])
+  }, selected === index, index) : null), [grid.panels, panelRenderConfigs, selected, renderPanel])
   const { customFonts } = config
   const fontFamilies = JSON.stringify(collectFontFamilies(config))
   useEffect(() => {
@@ -508,7 +508,7 @@ export const MultiplesCanvas = forwardRef<ChartCanvasHandle, Props>(function Mul
               })
             }}>
           {panel ? <>
-            <div className="multiples-chart" inert={selected !== index || Boolean(resizing)} style={resizePreview ? { width: panelConfigs[index]!.canvasWidth, height: panelConfigs[index]!.canvasHeight, visibility: resizing ? 'hidden' : undefined } : undefined}>{panelContents[index]}</div>
+            <div className="multiples-chart" data-panel-index={index} inert={selected !== index || Boolean(resizing)} style={resizePreview ? { width: panelConfigs[index]!.canvasWidth, height: panelConfigs[index]!.canvasHeight, visibility: resizing ? 'hidden' : undefined } : undefined}>{panelContents[index]}</div>
             <button hidden={Boolean(resizing)} className={`multiples-select ${selected === index ? 'is-selected' : ''}`} aria-label={`Выбрать график ${index + 1}: ${panel.config.title}`} onClick={() => onSelect(index)}><span>{index + 1}</span></button>
           </> : <button className="multiples-empty" onClick={() => onAdd(index)} aria-label={`Добавить график в ячейку ${index + 1}`}><Plus size={24}/><strong>Добавить график</strong><small>Ячейка {index + 1}</small></button>}
           {resizing && <div className="multiples-resize-preview" style={{ fontSize: Math.min(24 / previewScale, columnWidths[index % grid.columns] / 4, rowHeights[Math.floor(index / grid.columns)] / 3) }} aria-label={`${percent}% ${current.axis === 'columns' ? 'ширины' : 'высоты'}`}>{percent}%</div>}

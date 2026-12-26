@@ -1,6 +1,7 @@
-import { audit } from './quality'
+import { previewAnalysis,sizeNotes,type PanelNotes,type PanelView } from './previewAnalysis'
 import { createRef } from 'react'
-import { periodDecoration, placeNotes } from './layout'
+import type { DraftPeriod } from './editorial'
+import { periodDecoration } from './layout'
 import type { ChartCanvasHandle } from '../components/ChartCanvas'
 import './preview.css'
 import { createRoot } from 'react-dom/client'
@@ -12,8 +13,10 @@ import { localFontFaces } from '../core/textFonts'
 // Font URLs in the editor are relative to the site, not the ChatGPT sandbox.
 for (const face of localFontFaces) face.url = new URL(face.url, import.meta.url).href
 
-export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void, fullSize = false, period?: Parameters<typeof placeNotes>[1]) {
-  const { table, config } = parseProject(new TextDecoder().decode(bytes))
+export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void, fullSize = false, period?: DraftPeriod, panelNotes?:PanelNotes,preparing=false) {
+  const source=new TextDecoder().decode(bytes)
+  const { table, config } = parseProject(source)
+  const views=new Map<number,PanelView>()
   const width = config.canvasWidth ?? 1000
   const height = config.canvasHeight ?? 563
   const canvas = document.createElement('div')
@@ -65,12 +68,22 @@ export function mount(host: HTMLElement, bytes: Uint8Array, onError: () => void,
     }
   })
   observer.observe(canvas, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-render-status'] })
+  // The paths from placeholder positions must not count as occupied space.
+  const visible=(c:typeof config)=>preparing ? {...c,decorations:c.decorations?.filter(d=>!d.startAnchor)} : c
   root.render(config.multiples ? <div style={{width: width+48, height: height+48, margin: -24}}>
     <MultiplesCanvas table={table} config={config} selected={null} zoom={1} disableViewGestures
       onSelect={() => {}} onAdd={() => {}}
-      renderPanel={(panel,ref) => <ChartCanvas ref={ref} table={table} config={panel} embedded disableViewGestures/>}/>
-  </div> : <ChartCanvas ref={ref} table={table} config={config} embedded disableViewGestures/>)
-  if (fullSize) Object.assign(host, { quality: (offset:number) => audit(canvas,config,table,ref.current,offset), arrange: (period: Parameters<typeof placeNotes>[1], lines: Parameters<typeof placeNotes>[3]) => placeNotes(new TextDecoder().decode(bytes),period,ref.current!,lines) })
+      renderPanel={(panel,saveRef,_,i) => {
+        const notes=panelNotes?.[i]
+        const resolved=notes?.length ? sizeNotes(panel,config.multiples!.panels[i]!.config,notes) : panel
+        return <ChartCanvas ref={handle=>{
+          saveRef(handle)
+          if(handle)views.set(i,{handle,config:resolved})
+          else views.delete(i)
+        }} table={table} config={visible(resolved)} embedded disableViewGestures/>
+      }}/>
+  </div> : <ChartCanvas ref={ref} table={table} config={visible(config)} embedded disableViewGestures/>)
+  if (fullSize) Object.assign(host,previewAnalysis(canvas,source,()=>ref.current,views,panelNotes))
   return () => {
     observer.disconnect()
     resize.disconnect()

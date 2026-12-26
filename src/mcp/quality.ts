@@ -3,6 +3,7 @@ import type { ChartCanvasHandle } from '../components/ChartCanvas'
 import { resolveDecoration, type DecorationPoint as Point } from '../components/decorationGeometry'
 import { legacyPointElementKey } from '../features/chart-types/line/compiler'
 import { tipRadius } from './leaders'
+import type { Space } from './space'
 import { trace } from './layout'
 
 type Box = Pick<DOMRect,'left'|'right'|'top'|'bottom'> & { label:string }
@@ -14,6 +15,7 @@ const fixes = {
   orphan:'Rebalance the title with an explicit line break',
   contrast:'Darken light text or adjust the note background',
   faint:'Increase area opacity or darken its fill',
+  noteData:'Move the note to a clear region or shorten it. Check the target against the PNG.',
   arrowText:'Move the note or change the departure side and handles',
   arrows:'Separate arrow routes or use opposite sides of the note',
   arrowLine:'Route the arrow through empty space, keeping the data target',
@@ -48,7 +50,8 @@ export function hasProseSeparator(text:string) {
   return /(?:\p{L}{3,}\s+[·•∙]\s+[\p{L}\p{N}]{2,}|[\p{L}\p{N}]{2,}\s+[·•∙]\s+\p{L}{3,})/u.test(text)
 }
 
-export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,chart:ChartCanvasHandle|null,offset=0) {
+export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,chart:ChartCanvasHandle|null,offset=0,space?:Space) {
+  const frame=canvas.getBoundingClientRect()
   const issues:{code:Code;items:string[];fix:string}[]=[]
   const counts=new Map<Code,number>()
   function report(code:Code,...items:string[]) {
@@ -60,7 +63,7 @@ export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,char
   const heights:Record<string,number>={}
   const notes=new Map<string,Box[]>()
   function add(r:DOMRect,label:string) {
-    const box={left:r.left,right:r.right,top:r.top,bottom:r.bottom,label:label.trim().slice(0,42)}
+    const box={left:r.left-frame.left,right:r.right-frame.left,top:r.top-frame.top,bottom:r.bottom-frame.top,label:label.trim().slice(0,42)}
     if(r.width && r.height && box.label) boxes.push(box)
     return box
   }
@@ -132,6 +135,14 @@ export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,char
   if(title?.length>1 && title.at(-1)!.length<Math.min(12,title[0].length*.25) && !title.at(-1)!.includes(' ')) report('orphan',title.at(-1)!)
   const marks=chart?.getMarkPositions?.()
   const targets=Array.from(marks??[],([key,p])=>({...p,key,label:key}))
+  const annotations=Array.from(notes,([id,lines])=>{
+    if(!lines.length)return null
+    const left=Math.min(...lines.map(b=>b.left)),top=Math.min(...lines.map(b=>b.top))
+    const right=Math.max(...lines.map(b=>b.right)),bottom=Math.max(...lines.map(b=>b.bottom))
+    const hit=targets.find(p=>lines.some(b=>inside(p,b)))
+    if(hit)report('noteData',id,hit.key.slice(0,42))
+    return [id,lines[0].label,Math.round(left),Math.round(top),Math.ceil(right-left),Math.ceil(bottom-top)]
+  }).filter(Boolean)
   let partial=boxes.length>limit || !!config.multiples
   const routes:{label:string;path:Point[]}[]=[]
   for(const [i,d] of (config.decorations??[]).entries()){
@@ -170,13 +181,17 @@ export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,char
   const size=20
   const end=offset+size
   const geometry={
-    units:'CSS px from canvas top left. Text tuples: label,x,y,width,height. Marks: key,x,y. Ink grid covers plot, # = visible ink, spaces approximate only. Verify PNG.',
+    units:'CSS px from canvas top left. Text tuples: label,x,y,width,height. Marks: key,x,y. Annotations: id,label,x,y,width,height. Free rectangles: x,y,width,height. Ink grid covers plot, # = visible ink. Verify PNG. Panels use local px with origin on full canvas.',
     width:canvas.clientWidth,height:canvas.clientHeight,
     plot:bounds && {left:round(bounds.left),right:round(bounds.right),top:round(bounds.top),bottom:round(bounds.bottom)},
     marks:targets.slice(offset,end).map(p=>[p.key.slice(0,100),round(p.x),round(p.y)]),
     text:boxes.slice(offset,end).map(b=>[b.label,round(b.left),round(b.top),round(b.right-b.left),round(b.bottom-b.top)]),
-    offset,nextOffset:end<Math.max(targets.length,boxes.length)?end:undefined,ink:undefined as string[]|undefined,
+    annotations:annotations.slice(offset,end),
+    offset,nextOffset:end<Math.max(targets.length,boxes.length,annotations.length)?end:undefined,ink:space?.ink,free:space?.free,
   }
   return {geometry,issues,counts:Object.fromEntries(counts),labels:boxes.length,partial,leaders:routes.length}
 }
-export type Quality = ReturnType<typeof audit>
+type Audit=ReturnType<typeof audit>
+export type Quality = Audit & { panels?:Array<Omit<Audit,'geometry'> & {
+  index:number; title:string; origin:number[]; geometry:Omit<Audit['geometry'],'units'>
+}> }
