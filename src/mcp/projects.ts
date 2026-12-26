@@ -1,6 +1,7 @@
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } from '@vercel/blob'
-import { issueTicket, snapshotPath } from './snapshot'
+import { issueTicket } from './snapshot'
+import { archive, signTicket, newOpenKey, pack, unpack, statePath as path, type StoredVersion } from './storedVersion'
 import { z } from 'zod'
 import { createDraft, createChartFile, type ChartInput } from './chart'
 import { renderChart } from './render'
@@ -11,10 +12,15 @@ export const editInput = {
   revision: z.number().int().positive().describe('Latest revision of this project'),
   changes,
 }
-type Saved = { suggestions?: string[]; openKey?: string; snapshot?: string; input: ChartInput; filename: string; revision: number; expires: number }
+type Saved = StoredVersion & { suggestions?: string[]; snapshot?: string; input: ChartInput; filename: string; revision: number }
 const maxIterations = 3
 type Draft = Saved & { review?: { iteration: number; published?: Saved } }
-const path = (id: string) => 'mcp/' + createHash('sha256').update(id).digest('hex') + '.json'
+async function readFile(storeId:string, saved:Saved) {
+  if (saved.packedFile) return unpack(saved.packedFile)
+  if (!saved.snapshot) return null
+  const snapshot = await get(saved.snapshot, {storeId,access:'private',useCache:false})
+  return snapshot?.statusCode === 200 ? Buffer.from(await new Response(snapshot.stream).arrayBuffer()) : null
+}
 const conflict = 'Project changed. Call inspect_chart with the same projectId. Compare the latest state with the request, preserve other edits and reapply only compatible changes using the returned revision. Ask if edits conflict. Never create a copy.'
 const expired = 'Unknown or expired edit key. Check the original projectId. After seven days of inactivity the project expires.'
 const failure = (text: string) => ({ isError: true, content: [{ type: 'text' as const, text }] })
@@ -40,7 +46,7 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
       const iteration = (previous.review?.iteration ?? 0) + 1
       if (iteration > maxIterations) return failure('Review limit reached. Call show_chart with the current projectId and revision now. Do not retry or create a copy.')
       const published = previous.review ? previous.review.published : previous
-      draft = { ...previous, suggestions: undefined, review: { iteration, published }, input: applyChanges(previous.input, request.changes), revision: previous.revision + 1 }
+      draft = { filename:previous.filename, expires:0, review: { iteration, published }, input: applyChanges(previous.input, request.changes), revision: previous.revision + 1 }
     } else {
       draft = { review: { iteration: 1 }, input: request, filename: 'chart-' + randomUUID() + '.viiiz', revision: 1, expires: 0 }
     }
@@ -77,10 +83,7 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
   if (storeId) {
     draft.expires = Date.now() + 7 * 86400000
     try {
-      const openKey = randomBytes(32).toString('hex')
-      await put(snapshotPath(openKey), file, { storeId, access: 'private', ttlDays: 7, addRandomSuffix: false })
-      draft.snapshot = snapshotPath(openKey)
-      draft.openKey = openKey
+      draft.packedFile = pack(file)
       await put(path(projectId), JSON.stringify(draft), { storeId, access: 'private', ttlDays: 7, ifMatch, addRandomSuffix: false })
     } catch (error) {
       return failure(error instanceof BlobPreconditionFailedError ? conflict : 'Could not save project. Retry later.')
@@ -130,12 +133,12 @@ export async function showChart(storeId: string, projectId: string, revision?: n
     const draft = revision ? { ...latest, suggestions } : review ? review.published : latest
     if (!draft) return failure('No published card. Provide the reviewed revision to finalize.')
     if (draft.expires <= Date.now()) return failure(expired)
-    if (!draft.snapshot) return failure('No saved snapshot. Use a previously downloaded project if available.')
-    const snapshot = await get(draft.snapshot, options)
-    if (snapshot?.statusCode !== 200) return failure(expired)
-    const bytes = Buffer.from(await new Response(snapshot.stream).arrayBuffer())
+    const bytes = await readFile(storeId,draft)
+    if (!bytes) return failure(expired)
     if (revision) {
       if (!ifMatch) return failure('Cannot safely verify project version. Retry later.')
+      if (review?.published) await archive(storeId,review.published)
+      if (draft.packedFile) draft.openKey = newOpenKey(projectId)
       await put(path(projectId), JSON.stringify(draft), { storeId, access:'private', ttlDays:7, ifMatch, addRandomSuffix:false })
     }
     return chartCard(bytes, draft, projectId, revision ? 'Finalized' : 'Re-displayed existing')
@@ -157,8 +160,8 @@ export async function inspectChart(storeId: string, projectId: string, image = t
     const info = { type: 'text' as const, text: JSON.stringify(state) }
     if (!image) return { content: [info] }
     try {
-      const file = draft.snapshot ? await get(draft.snapshot, options) : null
-      const { image: data, quality } = await renderChart(file?.statusCode === 200 ? await new Response(file.stream).text() : createChartFile(input), undefined, offset)
+      const file = await readFile(storeId,draft)
+      const { image: data, quality } = await renderChart(file?.toString() ?? createChartFile(input), undefined, offset)
       if (!data) throw Error('Missing PNG')
       return { content: [{ ...info, text: JSON.stringify({...state,quality:quality??null}) }, { type: 'image' as const, mimeType: 'image/png', data }] }
     } catch (error) {
@@ -179,8 +182,8 @@ export async function getEditorLink(storeId: string, projectId: string, origin: 
     const draft = current.review ? current.review.published : current
     if (!draft) return failure('Finalize the reviewed draft with show_chart first.')
     if (draft.expires <= Date.now()) return failure(expired)
-    if (!draft.snapshot) return failure('This revision has no saved snapshot. Use a previously downloaded project if available.')
-    const ticket = await issueTicket(storeId, draft.snapshot)
+    const ticket = draft.packedFile && draft.openKey ? signTicket(draft.openKey)
+      : draft.snapshot ? await issueTicket(storeId,draft.snapshot) : null
     if (!ticket) return failure('Saved snapshot unavailable. Use a previously downloaded project if available.')
     const url = origin + '/editor#viiiz=' + ticket
     return {

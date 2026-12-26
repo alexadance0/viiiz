@@ -18,7 +18,7 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   const routing = editorial+'Default for NEW charts: call analyze_data and wait for the user to choose, even for a clear goal like price trends, comparison, or structure. A goal is not a chart type. For data you find online, first verify sources and units, then pass the actual table to analyze_data. Never preselect a type on the user’s behalf. Skip only for an explicitly named type, a user selection, reference reproduction or explicit delegation. Edit existing charts directly.'
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
   const server = new McpServer({
-    name: 'viiiz', title: 'Виииз', version: '1.31.0',
+    name: 'viiiz', title: 'Виииз', version: '1.32.0',
     icons: [{ src: previewOrigin + '/viiiz-mcp.png', mimeType: 'image/png', sizes: ['256x256'] }],
   }, {instructions:routing})
   registerExampleTools(server)

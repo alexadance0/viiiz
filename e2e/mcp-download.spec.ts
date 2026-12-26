@@ -11,7 +11,7 @@ test.beforeAll(() => { execFileSync(process.execPath, ['scripts/build-mcp-previe
 test('widget verifies and downloads the original project without reserializing', async ({ page }) => {
   const title = 'Май <июнь> & «июль»'
   const original = Buffer.from(createChartFile({ ...chartExample('bubble'), title }))
-  const file = { suggestions:['Сравнить группы по размеру','Показать только наблюдения с X < 10','Подписать крайние точки'], openKey: 'b'.repeat(64), revision: 1, filename: 'chart-abc.viiiz', title, blob: original.toString('base64'), sha256: createHash('sha256').update(original).digest('hex') }
+  const file = { suggestions:['Сравнить группы по размеру','Показать только наблюдения с X < 10','Подписать крайние точки'], openKey: 'b'.repeat(128), revision: 1, filename: 'chart-abc.viiiz', title, blob: original.toString('base64'), sha256: createHash('sha256').update(original).digest('hex') }
   await page.setViewportSize({ width: 650, height: 660 })
   await page.route('**/mcp-preview/*', route => route.fulfill({ path: 'dist/mcp-preview/' + route.request().url().split('/').pop() }))
   await page.route('**/widget', route => route.fulfill({ contentType: 'text/html', body: downloadHtml }))
@@ -41,7 +41,7 @@ test('widget verifies and downloads the original project without reserializing',
   await idea.click()
   await expect(page.getByRole('status')).toContainText('Запрос передан')
   await expect(idea).toHaveCount(0)
-  const ticket = 'c'.repeat(64)
+  const ticket = 'c'.repeat(236)
   await page.route('**/api/snapshot?issue', async route => {
     expect(route.request().headers().authorization).toBe('Bearer ' + file.openKey)
     await route.fulfill({ contentType: 'text/plain', body: ticket })

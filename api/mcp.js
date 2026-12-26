@@ -1057,7 +1057,7 @@ function formatTimeValue(value, profile, format = "auto", index = 0) {
   const year = value.getFullYear();
   const shortYear = `'${String(year).slice(-2)}`;
   const month = value.getMonth() + 1;
-  const day = value.getDate();
+  const day2 = value.getDate();
   const quarter = Math.floor(value.getMonth() / 3) + 1;
   const half = value.getMonth() < 6 ? 1 : 2;
   const isoWeek = isoWeekParts(value);
@@ -1085,11 +1085,11 @@ function formatTimeValue(value, profile, format = "auto", index = 0) {
   if (format === "iso") return `${year}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
   if (format === "day-month") return dateFormats.dayMonth.format(value);
   if (format === "day-month-year") return dateFormats.fullDate.format(value);
-  if (format === "date-dmy-slash") return `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
-  if (format === "date-mdy-slash") return `${String(month).padStart(2, "0")}/${String(day).padStart(2, "0")}/${year}`;
-  if (format === "date-dmy-en") return `${String(day).padStart(2, "0")} ${enMonths[value.getMonth()]} ${year}`;
-  if (format === "date-dmy-ru") return `${String(day).padStart(2, "0")} ${ruMonths[value.getMonth()]} ${year}`;
-  if (format === "date-mdy-en") return `${enMonths[value.getMonth()]} ${String(day).padStart(2, "0")}, ${year}`;
+  if (format === "date-dmy-slash") return `${String(day2).padStart(2, "0")}/${String(month).padStart(2, "0")}/${year}`;
+  if (format === "date-mdy-slash") return `${String(month).padStart(2, "0")}/${String(day2).padStart(2, "0")}/${year}`;
+  if (format === "date-dmy-en") return `${String(day2).padStart(2, "0")} ${enMonths[value.getMonth()]} ${year}`;
+  if (format === "date-dmy-ru") return `${String(day2).padStart(2, "0")} ${ruMonths[value.getMonth()]} ${year}`;
+  if (format === "date-mdy-en") return `${enMonths[value.getMonth()]} ${String(day2).padStart(2, "0")}, ${year}`;
   if (format === "quarter-year") return `\u041A${Math.floor(value.getMonth() / 3) + 1} ${year}`;
   if (format === "year-quarter") return `${year} \xB7 \u041A${Math.floor(value.getMonth() / 3) + 1}`;
   if (format === "year-month") return `${year}-${String(value.getMonth() + 1).padStart(2, "0")}`;
@@ -1190,8 +1190,8 @@ function alignmentValue(value, source, field2, owner, ownerField) {
   if (!(value instanceof Date)) return value;
   const info = calendarColumn(source, field2), main = calendarColumn(owner, ownerField);
   if (!info.dateOnly || !main.dateOnly) return value;
-  const year = info.utc ? value.getUTCFullYear() : value.getFullYear(), month = info.utc ? value.getUTCMonth() : value.getMonth(), day = info.utc ? value.getUTCDate() : value.getDate();
-  return new Date(year, month, day);
+  const year = info.utc ? value.getUTCFullYear() : value.getFullYear(), month = info.utc ? value.getUTCMonth() : value.getMonth(), day2 = info.utc ? value.getUTCDate() : value.getDate();
+  return new Date(year, month, day2);
 }
 function sourceGroups(table2) {
   const root = sourceRoot(table2);
@@ -2390,10 +2390,10 @@ var MONTHS = {
 };
 var cleanText = (value) => String(value).trim().replace(/[\u00A0\u202F]/g, " ");
 var expandYear = (year, digits, pivot = 50) => digits === 2 ? year < pivot ? 2e3 + year : 1900 + year : year;
-var validDate = (year, month, day) => {
-  if (year < 1e3 || year > 9999 || month < 1 || month > 12 || day < 1 || day > 31) return null;
-  const date = new Date(year, month - 1, day);
-  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day ? date : null;
+var validDate = (year, month, day2) => {
+  if (year < 1e3 || year > 9999 || month < 1 || month > 12 || day2 < 1 || day2 > 31) return null;
+  const date = new Date(year, month - 1, day2);
+  return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day2 ? date : null;
 };
 function parseDateValue(input, order = "dmy", pivot = 50, allowYearOnly = false) {
   if (input instanceof Date && !Number.isNaN(input.getTime())) return { value: new Date(input), format: "\u0414\u0430\u0442\u0430 Excel/ISO", ambiguous: false };
@@ -2444,29 +2444,29 @@ function parseDateValue(input, order = "dmy", pivot = 50, allowYearOnly = false)
   if (named) {
     const firstIsMonth = MONTHS[named[1]] != null;
     const month = MONTHS[firstIsMonth ? named[1] : named[2]];
-    const day = Number(firstIsMonth ? named[2] : named[1]);
+    const day2 = Number(firstIsMonth ? named[2] : named[1]);
     const yearText = named[3];
-    const date = validDate(expandYear(Number(yearText), yearText.length, pivot), month, day);
+    const date = validDate(expandYear(Number(yearText), yearText.length, pivot), month, day2);
     return date ? { value: date, format: firstIsMonth ? "MMMM D, YYYY" : "D MMMM YYYY", ambiguous: false } : null;
   }
   const numeric2 = text4.match(/^(\d{1,4})([./_-])(\d{1,2})\2(\d{1,4})(?:[ T].*)?$/);
   if (numeric2) {
     const [, a, delimiter, b, c] = numeric2;
-    let day, month, yearText;
+    let day2, month, yearText;
     if (a.length === 4 || order === "ymd") {
       yearText = a;
       month = Number(b);
-      day = Number(c);
+      day2 = Number(c);
     } else if (order === "mdy") {
       month = Number(a);
-      day = Number(b);
+      day2 = Number(b);
       yearText = c;
     } else {
-      day = Number(a);
+      day2 = Number(a);
       month = Number(b);
       yearText = c;
     }
-    const date = validDate(expandYear(Number(yearText), yearText.length, pivot), month, day);
+    const date = validDate(expandYear(Number(yearText), yearText.length, pivot), month, day2);
     const ambiguous = a.length !== 4 && Number(a) <= 12 && Number(b) <= 12;
     const yearToken = yearText.length === 2 ? "YY" : "YYYY";
     const format = a.length === 4 || order === "ymd" ? `YYYY${delimiter}MM${delimiter}DD` : order === "mdy" ? `MM${delimiter}DD${delimiter}${yearToken}` : `DD${delimiter}MM${delimiter}${yearToken}`;
@@ -2548,12 +2548,12 @@ var addPeriod = (date, frequency, businessDays, direction = 1) => {
   if (frequency === "weekly") next.setDate(next.getDate() + 7 * direction);
   const monthStep = frequency === "monthly" ? 1 : frequency === "quarterly" ? 3 : frequency === "semiannual" ? 6 : frequency === "annual" ? 12 : 0;
   if (monthStep) {
-    const day = next.getDate();
-    const wasEndOfMonth = day === new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
+    const day2 = next.getDate();
+    const wasEndOfMonth = day2 === new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
     next.setDate(1);
     next.setMonth(next.getMonth() + monthStep * direction);
     const lastDay = new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate();
-    next.setDate(wasEndOfMonth ? lastDay : Math.min(day, lastDay));
+    next.setDate(wasEndOfMonth ? lastDay : Math.min(day2, lastDay));
   }
   return next;
 };
@@ -2644,22 +2644,22 @@ var calendarBucket = (date, unit) => {
 };
 var isCalendarBoundary = (date, unit, frequency) => {
   const month = date.getMonth();
-  const day = date.getDate();
+  const day2 = date.getDate();
   if (unit === "day") return true;
   if (unit === "week") return frequency === "weekly" || date.getDay() === 1;
-  if (unit === "month") return frequency === "monthly" || day === 1;
+  if (unit === "month") return frequency === "monthly" || day2 === 1;
   if (unit === "quarter") {
     if (frequency === "quarterly") return true;
-    return month % 3 === 0 && (frequency === "monthly" || day === 1);
+    return month % 3 === 0 && (frequency === "monthly" || day2 === 1);
   }
   if (unit === "half") {
     if (frequency === "semiannual") return true;
-    return month % 6 === 0 && (frequency === "quarterly" || frequency === "monthly" || day === 1);
+    return month % 6 === 0 && (frequency === "quarterly" || frequency === "monthly" || day2 === 1);
   }
   if (frequency === "annual") return true;
   if (frequency === "semiannual" || frequency === "quarterly" || frequency === "monthly") return month === 0;
   if (frequency === "weekly") return isoWeekParts(date).week === 1;
-  return month === 0 && day === 1;
+  return month === 0 && day2 === 1;
 };
 var dateAxisPlan = (categories, table2, config, availableLength, orientation2 = "horizontal") => {
   const dates = categories.filter((value) => value instanceof Date && Number.isFinite(value.getTime()));
@@ -2701,13 +2701,13 @@ var planDateAxisTicks = (categories, table2, config, availableLength, orientatio
   const first = origin + Math.ceil((calendarBucket(start, unit) - origin) / count) * count;
   const tickDates = [];
   for (let bucket = first; bucket <= calendarBucket(new Date(max), unit); bucket += count) {
-    const day = bucketDate(bucket);
-    if (+day >= min && +day <= max && (!anchor || +day >= +anchor)) tickDates.push(day);
+    const day2 = bucketDate(bucket);
+    if (+day2 >= min && +day2 <= max && (!anchor || +day2 >= +anchor)) tickDates.push(day2);
   }
   if (unit === "week" && config.xAxisStep == null) {
     for (let bucket = calendarBucket(start, unit); bucket <= calendarBucket(new Date(max), unit); bucket++) {
-      const day = bucketDate(bucket);
-      if (+day >= min && +day <= max && (!anchor || +day >= +anchor) && isoWeekParts(day).week === 1 && !tickDates.some((tick) => +tick === +day)) tickDates.push(day);
+      const day2 = bucketDate(bucket);
+      if (+day2 >= min && +day2 <= max && (!anchor || +day2 >= +anchor) && isoWeekParts(day2).week === 1 && !tickDates.some((tick) => +tick === +day2)) tickDates.push(day2);
     }
     tickDates.sort((a, b) => +a - +b);
   }
@@ -2716,13 +2716,13 @@ var planDateAxisTicks = (categories, table2, config, availableLength, orientatio
     const gap = measureTextWidth("0000", style2.size, style2.fontFamily, style2.weight) + 12;
     if (availableLength >= gap) {
       const margin = gap / availableLength * (max - min);
-      const inner = tickDates.filter((day) => +day >= min + margin && +day <= max - margin);
+      const inner = tickDates.filter((day2) => +day2 >= min + margin && +day2 <= max - margin);
       tickDates.splice(0, tickDates.length, start, ...inner, new Date(max));
     }
   }
   if (min === max && !tickDates.length) tickDates.push(start);
-  const labels = moveDateContextToVisibleLabels(tickDates.map((day, index) => formatDateLabel(day, table2.timeProfiles?.[config.xField], format, true, index)), tickDates, format, () => true);
-  return { min, max, frequency, step: { unit, count }, ticks: tickDates.map((day, index) => ({ value: +day, label: config.categoryLabelOverrides?.x?.[day.toISOString()] ?? labels[index] })) };
+  const labels = moveDateContextToVisibleLabels(tickDates.map((day2, index) => formatDateLabel(day2, table2.timeProfiles?.[config.xField], format, true, index)), tickDates, format, () => true);
+  return { min, max, frequency, step: { unit, count }, ticks: tickDates.map((day2, index) => ({ value: +day2, label: config.categoryLabelOverrides?.x?.[day2.toISOString()] ?? labels[index] })) };
 };
 var fitCalendarAxis = (axis6, config, length, orientation2) => planDateAxisTicks([new Date(axis6.min), new Date(axis6.max)], {
   name: "",
@@ -3255,10 +3255,10 @@ function compileNativeBarScene(table2, sourceConfig, preparedData) {
   const totals = [];
   if (stack === "stacked" && config.showStackTotals) {
     categories.forEach((_, categoryIndex) => {
-      for (const sign of [1, -1]) {
+      for (const sign2 of [1, -1]) {
         const values = series.flatMap((item) => {
           const value = item.marks[categoryIndex]?.value;
-          return value != null && (sign > 0 ? value >= 0 : value < 0) ? [value] : [];
+          return value != null && (sign2 > 0 ? value >= 0 : value < 0) ? [value] : [];
         });
         if (!values.length) continue;
         const sum = values.reduce((sum2, value) => sum2 + value, 0);
@@ -3880,9 +3880,9 @@ function calendarDay(value, layout) {
   const isMonth = ["YYYY-MM", "YYYY-MNN", "MM.YYYY"].includes(parsed.format);
   if (!isDay && !(layout === "month-years" && isMonth)) return;
   const date = parsed.value;
-  const day = /* @__PURE__ */ new Date(0);
-  day.setUTCFullYear(date.getFullYear(), date.getMonth(), layout === "month-years" ? 1 : date.getDate());
-  return day.getTime();
+  const day2 = /* @__PURE__ */ new Date(0);
+  day2.setUTCFullYear(date.getFullYear(), date.getMonth(), layout === "month-years" ? 1 : date.getDate());
+  return day2.getTime();
 }
 function resolveCalendarLayout(table2, dateField, valueField, layout = "weeks") {
   if (layout === "month-years") return layout;
@@ -3894,14 +3894,14 @@ function prepareCalendarData(table2, config) {
   const values = /* @__PURE__ */ new Map();
   const years3 = /* @__PURE__ */ new Set();
   for (const row of table2.rows) {
-    const day = calendarDay(row[config.xField], config.calendarHeatmapLayout);
-    if (day == null) continue;
-    years3.add(new Date(day).getUTCFullYear());
+    const day2 = calendarDay(row[config.xField], config.calendarHeatmapLayout);
+    if (day2 == null) continue;
+    years3.add(new Date(day2).getUTCFullYear());
     const value = row[field2];
     if (typeof value !== "number" || !Number.isFinite(value)) continue;
-    const bucket = values.get(day);
+    const bucket = values.get(day2);
     if (bucket) bucket.push(value);
-    else values.set(day, [value]);
+    else values.set(day2, [value]);
   }
   const categories = [];
   for (const year of [...years3].sort((a, b) => a - b)) {
@@ -3911,10 +3911,10 @@ function prepareCalendarData(table2, config) {
       for (let month = 0; month < 12; month++) categories.push(date.setUTCMonth(month));
     } else {
       const end = calendarYearStart(year + 1);
-      for (let day = start; day < end; day += calendarDayMs) categories.push(day);
+      for (let day2 = start; day2 < end; day2 += calendarDayMs) categories.push(day2);
     }
   }
-  return { categories, series: [{ name: field2, data: categories.map((day) => aggregate2(values.get(day) ?? [], config.aggregation === "none" ? "average" : config.aggregation)) }] };
+  return { categories, series: [{ name: field2, data: categories.map((day2) => aggregate2(values.get(day2) ?? [], config.aggregation === "none" ? "average" : config.aggregation)) }] };
 }
 
 // src/features/chart-types/heatmap/compiler.ts
@@ -6992,7 +6992,7 @@ function layoutCalendar(scene, plot) {
   const yStyle = config.yAxisLabelText ?? config.axisLabelText;
   const showMonths = config.showXAxisLabels !== false;
   const showWeekdays = config.showYAxisLabels !== false;
-  const weekdayWidth = showWeekdays ? Math.max(...weekdays.map((day) => measureTextWidth(day, yStyle.size, yStyle.fontFamily, yStyle.weight))) + 8 : 0;
+  const weekdayWidth = showWeekdays ? Math.max(...weekdays.map((day2) => measureTextWidth(day2, yStyle.size, yStyle.fontFamily, yStyle.weight))) + 8 : 0;
   const { gap, sectionHeight, yearHeight, monthHeight, yearStyle, monthStyle, headerHeight } = calendarSections(plot.height, years3.length, xStyle, showMonths);
   const weekWidth = Math.max(0, plot.width - weekdayWidth) / 54;
   const weekdayHeight = Math.max(0, sectionHeight - headerHeight) / weekdays.length;
@@ -7018,17 +7018,17 @@ function layoutCalendar(scene, plot) {
         right = x + labelWidth + 8;
       });
     }
-    if (showWeekdays && height * 2 >= yStyle.size + 2) weekdays.forEach((text4, day) => {
-      if (height < yStyle.size + 2 && day % 2) return;
-      calendarLabels.push({ id: `calendar-weekday:${year}:${day}`, x: cellX - 6, y: y + headerHeight + (day + 0.5) * height, text: text4, style: yStyle, align: "right" });
+    if (showWeekdays && height * 2 >= yStyle.size + 2) weekdays.forEach((text4, day2) => {
+      if (height < yStyle.size + 2 && day2 % 2) return;
+      calendarLabels.push({ id: `calendar-weekday:${year}:${day2}`, x: cellX - 6, y: y + headerHeight + (day2 + 0.5) * height, text: text4, style: yStyle, align: "right" });
     });
   }
   for (const cell3 of scene.plot.rows[0]?.cells ?? []) {
-    const day = Number(scene.plot.categories[cell3.columnIndex].value);
-    const year = new Date(day).getUTCFullYear();
+    const day2 = Number(scene.plot.categories[cell3.columnIndex].value);
+    const year = new Date(day2).getUTCFullYear();
     const start = calendarYearStart(year);
-    const week = Math.floor(((day - start) / calendarDayMs + calendarWeekday(start)) / 7);
-    cells[cell3.id] = { x: cellX + week * width, y: rows.get(year) + headerHeight + calendarWeekday(day) * height, width, height };
+    const week = Math.floor(((day2 - start) / calendarDayMs + calendarWeekday(start)) / 7);
+    cells[cell3.id] = { x: cellX + week * width, y: rows.get(year) + headerHeight + calendarWeekday(day2) * height, width, height };
   }
   return { cells, calendarLabels };
 }
@@ -7657,9 +7657,9 @@ function layoutOutsidePieLabels(pie, plot) {
     }
   }
   const labels = new Map(columns.flatMap((column, index) => {
-    const sign = index === 0 ? -1 : 1;
-    const x = centerX + sign * (radius + leaderGap);
-    const align = sign < 0 ? "right" : "left";
+    const sign2 = index === 0 ? -1 : 1;
+    const x = centerX + sign2 * (radius + leaderGap);
+    const align = sign2 < 0 ? "right" : "left";
     const bottom = plot.y + plot.height - edgeGap;
     let remaining = heightOf(column), top = plot.y + edgeGap;
     return column.map((label) => {
@@ -7670,9 +7670,9 @@ function layoutOutsidePieLabels(pie, plot) {
       remaining -= label.height + rowGap;
       const labelLinePoints = [
         [startX, startY],
-        [centerX + sign * (radius + leaderGap * 0.16), startY],
-        [centerX + sign * (radius + leaderGap * 0.72), middle],
-        [x - sign * leaderGap * 0.16, middle]
+        [centerX + sign2 * (radius + leaderGap * 0.16), startY],
+        [centerX + sign2 * (radius + leaderGap * 0.72), middle],
+        [x - sign2 * leaderGap * 0.16, middle]
       ];
       return [label.index, { ...label, placement: { x, y, align, verticalAlign: "top", labelLinePoints } }];
     });
@@ -9133,17 +9133,17 @@ function renderConnections(scene, series) {
     data: points.map((point2) => point2 ? [point2.x, point2.y] : null),
     lineStyle: stroke
   }];
-  const path2 = connectNulls ? points.filter((point2) => point2 != null) : points;
+  const path = connectNulls ? points.filter((point2) => point2 != null) : points;
   const colorField = scene.compatibilityConfig.colorEncoding?.field;
   const colorPosition = scene.plot.yScale.type === "log" && (!colorField || colorField === series.yField) ? Math.log10 : void 0;
-  const links = path2.flatMap((to, index) => {
-    const from = path2[index - 1];
+  const links = path.flatMap((to, index) => {
+    const from = path[index - 1];
     if (!from || !to) return [];
     const stops = segmentColorStops(from.colorValue ?? null, to.colorValue ?? null, scale, colorPosition);
     return [{
       from: [from.x, from.y],
       to: [to.x, to.y],
-      startsPath: !path2[index - 2],
+      startsPath: !path[index - 2],
       colorStops: stops.map(({ value, color: color2 }) => ({ offset: value, color: color2 }))
     }];
   });
@@ -22733,8 +22733,8 @@ function serializeProject(project2, localCalendar = false) {
     const original = this[key2];
     if (!(original instanceof Date)) return value;
     if (localCalendar && !original.getHours() && !original.getMinutes() && !original.getSeconds() && !original.getMilliseconds()) {
-      const day = [original.getFullYear(), original.getMonth() + 1, original.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
-      return { $viiizDate: day + "T00:00:00" };
+      const day2 = [original.getFullYear(), original.getMonth() + 1, original.getDate()].map((n) => String(n).padStart(2, "0")).join("-");
+      return { $viiizDate: day2 + "T00:00:00" };
     }
     return { $viiizDate: original.toISOString() };
   });
@@ -23112,22 +23112,49 @@ function prepareChart({ kind, skills, keys }) {
 }
 
 // src/mcp/projects.ts
-import { createHash as createHash2, randomBytes as randomBytes2, randomUUID } from "node:crypto";
-import { get as get2, head, put as put2, BlobNotFoundError, BlobPreconditionFailedError as BlobPreconditionFailedError2 } from "@vercel/blob";
+import { createHash as createHash2, randomUUID } from "node:crypto";
+import { get as get3, head, put as put3, BlobNotFoundError, BlobPreconditionFailedError as BlobPreconditionFailedError2 } from "@vercel/blob";
+
+// src/mcp/storedVersion.ts
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { gzipSync, gunzipSync } from "node:zlib";
+import { get, put } from "@vercel/blob";
+var day = 864e5;
+var digest = (key2) => createHash("sha256").update(key2).digest("hex");
+var projectPath = (locator) => "mcp/" + locator + ".json";
+var statePath = (projectId) => projectPath(digest(projectId));
+var archivePath = (version) => "published/" + version + ".json";
+var pack = (file) => gzipSync(file).toString("base64");
+var unpack = (file) => gunzipSync(Buffer.from(file, "base64"), { maxOutputLength: 15e5 });
+var newOpenKey = (id) => digest(id) + randomBytes(32).toString("hex");
+async function archive(storeId, { expires, openKey, packedFile }) {
+  if (!packedFile || !openKey || expires <= Date.now()) return;
+  await put(archivePath(digest(openKey)), JSON.stringify({ expires, openKey, packedFile }), {
+    storeId,
+    access: "private",
+    addRandomSuffix: false,
+    allowOverwrite: true,
+    ttlDays: Math.max(1, Math.ceil((expires - Date.now()) / day))
+  });
+}
+var sign = (key2, body) => createHmac("sha256", key2).update(body).digest();
+function signTicket(key2) {
+  const locator = key2.slice(0, 64), version = digest(key2);
+  const body = locator + version + Date.now().toString(16).padStart(12, "0") + randomBytes(16).toString("hex");
+  return body + sign(key2, body).toString("hex");
+}
 
 // src/mcp/snapshot.ts
-import { createHash, randomBytes } from "node:crypto";
-import { get, put, BlobPreconditionFailedError } from "@vercel/blob";
-var digest = (key2) => createHash("sha256").update(key2).digest("hex");
-var snapshotPath = (key2) => "snapshots/" + digest(key2) + ".viiiz";
+import { randomBytes as randomBytes2 } from "node:crypto";
+import { get as get2, put as put2, BlobPreconditionFailedError } from "@vercel/blob";
 var ticketPath = (key2) => "tickets/" + digest(key2);
-async function issueTicket(storeId, path2) {
-  if (!/^snapshots\/[a-f0-9]{64}\.viiiz$/.test(path2)) return null;
-  const file = await get(path2, { storeId, access: "private", useCache: false });
+async function issueTicket(storeId, path) {
+  if (!/^snapshots\/[a-f0-9]{64}\.viiiz$/.test(path)) return null;
+  const file = await get2(path, { storeId, access: "private", useCache: false });
   await file?.stream?.cancel();
   if (file?.statusCode !== 200 || Date.now() >= file.blob.uploadedAt.getTime() + 7 * 864e5) return null;
-  const ticket = randomBytes(32).toString("hex");
-  await put(ticketPath(ticket), path2, { storeId, access: "private", ttlDays: 1, addRandomSuffix: false });
+  const ticket = randomBytes2(32).toString("hex");
+  await put2(ticketPath(ticket), path, { storeId, access: "private", ttlDays: 1, addRandomSuffix: false });
   return ticket;
 }
 
@@ -23159,16 +23186,16 @@ async function renderChart(file, prepare, offset2 = 0) {
     await page.goto(origin);
     if (prepare) {
       file = await page.evaluate(async (data) => {
-        const path2 = "/chart.js";
-        const { balanceTitle } = await import(path2);
+        const path = "/chart.js";
+        const { balanceTitle } = await import(path);
         return balanceTitle(data);
       }, file);
       if (!prepare.image && !prepare.arrange) return { file };
     }
     const draw = async (data, preparing = false, panelNotes) => {
       await page.evaluate(async ({ source, panelNotes: panelNotes2, preparing: preparing2 }) => {
-        const path2 = "/chart.js";
-        const { mount } = await import(path2);
+        const path = "/chart.js";
+        const { mount } = await import(path);
         const host = document.getElementById("chart");
         host.dispose?.();
         host.setAttribute("aria-busy", "true");
@@ -23292,7 +23319,12 @@ var editInput = {
   changes
 };
 var maxIterations = 3;
-var path = (id) => "mcp/" + createHash2("sha256").update(id).digest("hex") + ".json";
+async function readFile(storeId, saved) {
+  if (saved.packedFile) return unpack(saved.packedFile);
+  if (!saved.snapshot) return null;
+  const snapshot = await get3(saved.snapshot, { storeId, access: "private", useCache: false });
+  return snapshot?.statusCode === 200 ? Buffer.from(await new Response(snapshot.stream).arrayBuffer()) : null;
+}
 var conflict = "Project changed. Call inspect_chart with the same projectId. Compare the latest state with the request, preserve other edits and reapply only compatible changes using the returned revision. Ask if edits conflict. Never create a copy.";
 var expired = "Unknown or expired edit key. Check the original projectId. After seven days of inactivity the project expires.";
 var failure = (text4) => ({ isError: true, content: [{ type: "text", text: text4 }] });
@@ -23304,9 +23336,9 @@ async function saveChart(storeId, request) {
   try {
     if (editing) {
       if (!storeId) return failure("Editing is unavailable.");
-      ifMatch = (await head(path(projectId), { storeId })).etag;
+      ifMatch = (await head(statePath(projectId), { storeId })).etag;
       if (!ifMatch) return failure("Cannot safely verify project version. Retry later.");
-      const stored = await get2(path(projectId), { storeId, access: "private", useCache: false });
+      const stored = await get3(statePath(projectId), { storeId, access: "private", useCache: false });
       if (stored?.statusCode !== 200) return failure(expired);
       const previous = await new Response(stored.stream).json();
       if (previous.expires <= Date.now()) return failure(expired);
@@ -23314,7 +23346,7 @@ async function saveChart(storeId, request) {
       const iteration2 = (previous.review?.iteration ?? 0) + 1;
       if (iteration2 > maxIterations) return failure("Review limit reached. Call show_chart with the current projectId and revision now. Do not retry or create a copy.");
       const published = previous.review ? previous.review.published : previous;
-      draft = { ...previous, suggestions: void 0, review: { iteration: iteration2, published }, input: applyChanges(previous.input, request.changes), revision: previous.revision + 1 };
+      draft = { filename: previous.filename, expires: 0, review: { iteration: iteration2, published }, input: applyChanges(previous.input, request.changes), revision: previous.revision + 1 };
     } else {
       draft = { review: { iteration: 1 }, input: request, filename: "chart-" + randomUUID() + ".viiiz", revision: 1, expires: 0 };
     }
@@ -23351,11 +23383,8 @@ async function saveChart(storeId, request) {
   if (storeId) {
     draft.expires = Date.now() + 7 * 864e5;
     try {
-      const openKey = randomBytes2(32).toString("hex");
-      await put2(snapshotPath(openKey), file, { storeId, access: "private", ttlDays: 7, addRandomSuffix: false });
-      draft.snapshot = snapshotPath(openKey);
-      draft.openKey = openKey;
-      await put2(path(projectId), JSON.stringify(draft), { storeId, access: "private", ttlDays: 7, ifMatch, addRandomSuffix: false });
+      draft.packedFile = pack(file);
+      await put3(statePath(projectId), JSON.stringify(draft), { storeId, access: "private", ttlDays: 7, ifMatch, addRandomSuffix: false });
     } catch (error) {
       return failure(error instanceof BlobPreconditionFailedError2 ? conflict : "Could not save project. Retry later.");
     }
@@ -23387,8 +23416,8 @@ function chartCard(file, draft, projectId, action) {
 async function showChart(storeId, projectId, revision, suggestions) {
   const options = { storeId, access: "private", useCache: false };
   try {
-    const ifMatch = revision ? (await head(path(projectId), { storeId })).etag : void 0;
-    const stored = await get2(path(projectId), options);
+    const ifMatch = revision ? (await head(statePath(projectId), { storeId })).etag : void 0;
+    const stored = await get3(statePath(projectId), options);
     if (stored?.statusCode !== 200) return failure(expired);
     const current = await new Response(stored.stream).json();
     if (current.expires <= Date.now()) return failure(expired);
@@ -23398,13 +23427,13 @@ async function showChart(storeId, projectId, revision, suggestions) {
     const draft = revision ? { ...latest, suggestions } : review2 ? review2.published : latest;
     if (!draft) return failure("No published card. Provide the reviewed revision to finalize.");
     if (draft.expires <= Date.now()) return failure(expired);
-    if (!draft.snapshot) return failure("No saved snapshot. Use a previously downloaded project if available.");
-    const snapshot = await get2(draft.snapshot, options);
-    if (snapshot?.statusCode !== 200) return failure(expired);
-    const bytes = Buffer.from(await new Response(snapshot.stream).arrayBuffer());
+    const bytes = await readFile(storeId, draft);
+    if (!bytes) return failure(expired);
     if (revision) {
       if (!ifMatch) return failure("Cannot safely verify project version. Retry later.");
-      await put2(path(projectId), JSON.stringify(draft), { storeId, access: "private", ttlDays: 7, ifMatch, addRandomSuffix: false });
+      if (review2?.published) await archive(storeId, review2.published);
+      if (draft.packedFile) draft.openKey = newOpenKey(projectId);
+      await put3(statePath(projectId), JSON.stringify(draft), { storeId, access: "private", ttlDays: 7, ifMatch, addRandomSuffix: false });
     }
     return chartCard(bytes, draft, projectId, revision ? "Finalized" : "Re-displayed existing");
   } catch (error) {
@@ -23414,7 +23443,7 @@ async function showChart(storeId, projectId, revision, suggestions) {
 async function inspectChart(storeId, projectId, image = true, offset2 = 0) {
   const options = { storeId, access: "private", useCache: false };
   try {
-    const stored = await get2(path(projectId), options);
+    const stored = await get3(statePath(projectId), options);
     if (stored?.statusCode !== 200) return failure(expired);
     const draft = await new Response(stored.stream).json();
     if (draft.expires <= Date.now()) return failure(expired);
@@ -23424,8 +23453,8 @@ async function inspectChart(storeId, projectId, image = true, offset2 = 0) {
     const info = { type: "text", text: JSON.stringify(state) };
     if (!image) return { content: [info] };
     try {
-      const file = draft.snapshot ? await get2(draft.snapshot, options) : null;
-      const { image: data, quality } = await renderChart(file?.statusCode === 200 ? await new Response(file.stream).text() : createChartFile(input), void 0, offset2);
+      const file = await readFile(storeId, draft);
+      const { image: data, quality } = await renderChart(file?.toString() ?? createChartFile(input), void 0, offset2);
       if (!data) throw Error("Missing PNG");
       return { content: [{ ...info, text: JSON.stringify({ ...state, quality: quality ?? null }) }, { type: "image", mimeType: "image/png", data }] };
     } catch (error) {
@@ -23438,14 +23467,13 @@ async function inspectChart(storeId, projectId, image = true, offset2 = 0) {
 }
 async function getEditorLink(storeId, projectId, origin) {
   try {
-    const stored = await get2(path(projectId), { storeId, access: "private", useCache: false });
+    const stored = await get3(statePath(projectId), { storeId, access: "private", useCache: false });
     if (stored?.statusCode !== 200) return failure(expired);
     const current = await new Response(stored.stream).json();
     const draft = current.review ? current.review.published : current;
     if (!draft) return failure("Finalize the reviewed draft with show_chart first.");
     if (draft.expires <= Date.now()) return failure(expired);
-    if (!draft.snapshot) return failure("This revision has no saved snapshot. Use a previously downloaded project if available.");
-    const ticket = await issueTicket(storeId, draft.snapshot);
+    const ticket = draft.packedFile && draft.openKey ? signTicket(draft.openKey) : draft.snapshot ? await issueTicket(storeId, draft.snapshot) : null;
     if (!ticket) return failure("Saved snapshot unavailable. Use a previously downloaded project if available.");
     const url = origin + "/editor#viiiz=" + ticket;
     return {
@@ -23486,7 +23514,7 @@ var brandMark = `<div id="brand"><svg width="32" height="22" viewBox="0 0 89 39"
 // src/mcp/download.ts
 var domain = process.env.VERCEL_ENV === "production" ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_BRANCH_URL;
 var previewOrigin = domain && /^[a-z0-9.-]+$/i.test(domain) ? "https://" + domain : "http://127.0.0.1:5175";
-var downloadUri = "ui://viiiz/download-v6.html";
+var downloadUri = "ui://viiiz/download-v7.html";
 var downloadMime = "text/html;profile=mcp-app";
 var downloadHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -23617,7 +23645,7 @@ async function receive(result) {
         setTimeout(() => URL.revokeObjectURL(link.href),60000)
       }
     }
-    if (/^[a-f0-9]{64}$/.test(data.openKey)) {
+    if (/^(?:[a-f0-9]{64}|[a-f0-9]{128})$/.test(data.openKey)) {
       editor.hidden = false
       editor.disabled = false
       editor.onclick = async () => {
@@ -23633,7 +23661,7 @@ async function receive(result) {
             return
           }
           const ticket = await response.text()
-          if (!response.ok || !/^[a-f0-9]{64}$/.test(ticket)) throw Error()
+          if (!response.ok || !/^(?:[a-f0-9]{64}|[a-f0-9]{236})$/.test(ticket)) throw Error()
           const href = '${previewOrigin}/editor#viiiz=' + ticket
           if (window.openai?.openExternal) await window.openai.openExternal({href, redirectUrl:false})
           else if (parent !== window) {
@@ -23761,7 +23789,7 @@ function listChartTypes(kind) {
 }
 
 // src/mcp/library/tools.ts
-import { readFile } from "node:fs/promises";
+import { readFile as readFile2 } from "node:fs/promises";
 import { z as z13 } from "zod";
 function registerExampleTools(server) {
   const annotations = { readOnlyHint: true, openWorldHint: false };
@@ -23816,7 +23844,7 @@ function registerExampleTools(server) {
       });
       const content = [{ type: "text", text: text4 }];
       if (image === false) return { content };
-      const data = await readFile("public/examples/" + entry2.id + ".png", "base64");
+      const data = await readFile2("public/examples/" + entry2.id + ".png", "base64");
       return { content: [...content, { type: "image", mimeType: "image/png", data }] };
     }
   );
@@ -24194,7 +24222,7 @@ function createServer(storeId = process.env.MCP_STORE_ID) {
   const server = new McpServer({
     name: "viiiz",
     title: "\u0412\u0438\u0438\u0438\u0437",
-    version: "1.31.0",
+    version: "1.32.0",
     icons: [{ src: previewOrigin + "/viiiz-mcp.png", mimeType: "image/png", sizes: ["256x256"] }]
   }, { instructions: routing });
   registerExampleTools(server);

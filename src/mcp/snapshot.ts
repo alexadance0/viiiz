@@ -1,8 +1,8 @@
-import { createHash, randomBytes } from 'node:crypto'
+import { digest, issueVersionTicket, redeemVersion } from './storedVersion'
+import { randomBytes } from 'node:crypto'
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-const digest = (key: string) => createHash('sha256').update(key).digest('hex')
 export const snapshotPath = (key: string) => 'snapshots/' + digest(key) + '.viiiz'
 const ticketPath = (key: string) => 'tickets/' + digest(key)
 
@@ -23,17 +23,24 @@ export default async function snapshot(req: IncomingMessage, res: ServerResponse
     'Access-Control-Allow-Headers': 'Authorization', 'Access-Control-Allow-Methods': 'POST',
   }).end()
   if (req.method !== 'POST') return res.writeHead(405, { Allow: 'POST' }).end()
-  const key = /^Bearer ([a-f0-9]{64})$/.exec(req.headers.authorization ?? '')?.[1]
+  const key = /^Bearer ([a-f0-9]{64}|[a-f0-9]{128}|[a-f0-9]{236})$/.exec(req.headers.authorization ?? '')?.[1]
   const storeId = process.env.MCP_STORE_ID
   if (!storeId || !key) return res.writeHead(404).end()
   const read = { storeId, access: 'private' as const, useCache: false }
   const write = { storeId, access: 'private' as const, ttlDays: 1, addRandomSuffix: false }
   try {
     if (req.url?.split('?')[1] === 'issue') {
-      const ticket = await issueTicket(storeId, snapshotPath(key))
+      const ticket = key.length === 128 ? await issueVersionTicket(storeId,key)
+        : key.length === 64 ? await issueTicket(storeId, snapshotPath(key)) : null
       if (!ticket) return res.writeHead(404).end()
       return res.writeHead(200, { 'Content-Type': 'text/plain' }).end(ticket)
     }
+    if (key.length === 236) {
+      const file = await redeemVersion(storeId,key)
+      if (!file) return res.writeHead(404).end()
+      return res.writeHead(200, { 'Content-Type': 'application/json', 'X-Content-Type-Options': 'nosniff' }).end(file)
+    }
+    if (key.length !== 64) return res.writeHead(404).end()
     const token = await get(ticketPath(key), read)
     if (token?.statusCode !== 200 || Date.now() >= token.blob.uploadedAt.getTime() + 600000) {
       await token?.stream?.cancel()

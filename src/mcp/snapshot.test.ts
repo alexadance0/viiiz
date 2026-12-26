@@ -1,6 +1,7 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { afterEach, expect, it, vi } from 'vitest'
 import { get, put, BlobPreconditionFailedError } from '@vercel/blob'
+import { newOpenKey, pack, statePath } from './storedVersion'
 import snapshot, { snapshotPath } from './snapshot'
 
 vi.mock('@vercel/blob', () => ({ get: vi.fn(), put: vi.fn(), BlobPreconditionFailedError: class extends Error {} }))
@@ -47,4 +48,26 @@ it('issues a distinct one-time ticket, fails closed on expiry, replay and concur
   const results = await Promise.all([redeem(), redeem()])
   expect(results.map(r => r.status).sort()).toEqual([200, 404])
   expect(results.find(r => r.status === 200)?.data).toEqual(Buffer.from('chart'))
+})
+
+it('serves only published bytes through the new endpoint and fails closed if the claim cannot be saved',async()=>{
+  const id='example-project'
+  const openKey=newOpenKey(id)
+  const published={openKey,packedFile:pack(Buffer.from('published')),expires:Date.now()+60000}
+  const draft={packedFile:pack(Buffer.from('private draft')),review:{published}}
+  vi.mocked(get).mockImplementation(async path=>path===statePath(id)?{
+    statusCode:200,stream:new Response(JSON.stringify(draft)).body!,
+  } as unknown as NonNullable<Awaited<ReturnType<typeof get>>>:null)
+  const issue=()=>request('POST',openKey,'/api/snapshot?issue')
+  const ticket=(await issue()).data
+  expect(ticket).toMatch(/^[a-f0-9]{236}$/)
+  expect((await issue()).data).not.toBe(ticket)
+  expect((await request('POST',openKey)).status).toBe(404)
+  expect((await request('POST',ticket,'/api/snapshot?issue')).status).toBe(404)
+  expect(put).not.toHaveBeenCalled()
+  vi.mocked(put).mockRejectedValueOnce(Error('unavailable')).mockResolvedValueOnce({} as Awaited<ReturnType<typeof put>>)
+  expect((await request('POST',ticket)).status).toBe(503)
+  expect(await request('POST',ticket)).toEqual({status:200,data:Buffer.from('published')})
+  published.expires=0
+  expect((await issue()).status).toBe(404)
 })

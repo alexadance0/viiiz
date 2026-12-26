@@ -2,7 +2,7 @@ import { baseStyles, brandMark, footerStyles } from './card'
 const domain = process.env.VERCEL_ENV === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_BRANCH_URL
 export const previewOrigin = domain && /^[a-z0-9.-]+$/i.test(domain) ? 'https://' + domain : 'http://127.0.0.1:5175'
 // The template is static. Project data arrives only through the host bridge.
-export const downloadUri = 'ui://viiiz/download-v6.html'
+export const downloadUri = 'ui://viiiz/download-v7.html'
 export const downloadMime = 'text/html;profile=mcp-app'
 export const downloadHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -133,7 +133,7 @@ async function receive(result) {
         setTimeout(() => URL.revokeObjectURL(link.href),60000)
       }
     }
-    if (/^[a-f0-9]{64}$/.test(data.openKey)) {
+    if (/^(?:[a-f0-9]{64}|[a-f0-9]{128})$/.test(data.openKey)) {
       editor.hidden = false
       editor.disabled = false
       editor.onclick = async () => {
@@ -149,7 +149,7 @@ async function receive(result) {
             return
           }
           const ticket = await response.text()
-          if (!response.ok || !/^[a-f0-9]{64}$/.test(ticket)) throw Error()
+          if (!response.ok || !/^(?:[a-f0-9]{64}|[a-f0-9]{236})$/.test(ticket)) throw Error()
           const href = '${previewOrigin}/editor#viiiz=' + ticket
           if (window.openai?.openExternal) await window.openai.openExternal({href, redirectUrl:false})
           else if (parent !== window) {

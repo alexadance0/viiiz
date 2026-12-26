@@ -64,7 +64,7 @@ export function useProjectAutosave(project: EditorProject | null, restore: (proj
       const controller = new AbortController()
       const timeout = window.setTimeout(() => controller.abort(), 30000)
       const openSnapshot = async () => {
-        if (!/^[a-f0-9]{64}$/.test(snapshotKey)) throw Error()
+        if (!/^(?:[a-f0-9]{64}|[a-f0-9]{236})$/.test(snapshotKey)) throw Error()
         // Let StrictMode dispose the first mount before consuming a one-time ticket.
         await Promise.resolve()
         if (!alive) return
