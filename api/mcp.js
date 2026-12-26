@@ -22954,6 +22954,39 @@ var pickerInput = {
   warnings: z9.array(z9.string().max(220)).max(3).optional(),
   direct: z9.boolean().optional().describe("True only for a user requesting accent choices on one specified chart.")
 };
+function hidePreviewValues(config) {
+  Object.assign(config, {
+    showValues: false,
+    valueLabelMode: "none",
+    showStackTotals: false,
+    waterfallShowTotalValue: false,
+    intervalShowMainValues: false,
+    intervalShowBoundValues: false,
+    scatterShowLabels: false,
+    dumbbellShowStartValue: false,
+    dumbbellShowEndValue: false,
+    dumbbellShowDifference: false,
+    slopeShowValues: false,
+    slopeShowStartValue: false,
+    slopeShowEndValue: false,
+    slopeShowChange: false,
+    waffleShowValues: false,
+    treemapShowGroupValues: false,
+    treemapShowLeafValues: false,
+    distributionShowLabels: false,
+    distributionHistogramLabels: "none"
+  });
+  for (const style2 of Object.values(config.seriesStyles ?? {})) {
+    style2.showValueLabels = false;
+    style2.valueLabelMode = "none";
+    style2.distributionHistogramLabels = "none";
+  }
+  for (const style2 of Object.values(config.elementStyles ?? {})) {
+    style2.showLabel = false;
+    style2.showValue = false;
+  }
+  for (const panel of config.multiples?.panels ?? []) if (panel) hidePreviewValues(panel.config);
+}
 function pickTypes({ table: table2, options, reason, warnings, direct = false }) {
   if (options.length > 1 && !reason) throw Error("Explain your recommendation in reason.");
   if (direct && (options.length !== 1 || !options[0].accents?.length)) throw Error("Direct mode needs one chart with accents.");
@@ -22961,6 +22994,7 @@ function pickTypes({ table: table2, options, reason, warnings, direct = false })
   let bytes = 0;
   function render(key2, input) {
     const project2 = JSON.parse(createChartFile(input));
+    hidePreviewValues(project2.config);
     Object.assign(project2.config, { showTitle: false, showLegend: false, showSubtitle: false, showNote: false, showSource: false });
     if (!input.composition) Object.assign(project2.config, {
       canvasWidth: 480,

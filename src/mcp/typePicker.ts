@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { ChartConfig } from '../core/types'
 import { chartInput, createChartFile, type ChartInput } from './chart'
 import { tableInput, rolesInput } from './roles'
 
@@ -19,6 +20,28 @@ export const pickerInput = {
   direct:z.boolean().optional().describe('True only for a user requesting accent choices on one specified chart.'),
 }
 
+// Only modify the serialized miniature. The selected chart keeps its original label settings.
+function hidePreviewValues(config:ChartConfig) {
+  Object.assign(config,{
+    showValues:false, valueLabelMode:'none', showStackTotals:false, waterfallShowTotalValue:false,
+    intervalShowMainValues:false, intervalShowBoundValues:false, scatterShowLabels:false,
+    dumbbellShowStartValue:false, dumbbellShowEndValue:false, dumbbellShowDifference:false,
+    slopeShowValues:false, slopeShowStartValue:false, slopeShowEndValue:false, slopeShowChange:false,
+    waffleShowValues:false, treemapShowGroupValues:false, treemapShowLeafValues:false,
+    distributionShowLabels:false, distributionHistogramLabels:'none',
+  } satisfies Partial<ChartConfig>)
+  for(const style of Object.values(config.seriesStyles ?? {})){
+    style.showValueLabels=false
+    style.valueLabelMode='none'
+    style.distributionHistogramLabels='none'
+  }
+  for(const style of Object.values(config.elementStyles ?? {})){
+    style.showLabel=false
+    style.showValue=false
+  }
+  for(const panel of config.multiples?.panels ?? []) if(panel) hidePreviewValues(panel.config)
+}
+
 export function pickTypes({table,options,reason,warnings,direct=false}:z.infer<z.ZodObject<typeof pickerInput>>) {
   if(options.length>1 && !reason) throw Error('Explain your recommendation in reason.')
   if(direct && (options.length!==1 || !options[0].accents?.length)) throw Error('Direct mode needs one chart with accents.')
@@ -26,6 +49,7 @@ export function pickTypes({table,options,reason,warnings,direct=false}:z.infer<z
   let bytes=0
   function render(key:string,input:ChartInput) {
     const project=JSON.parse(createChartFile(input))
+    hidePreviewValues(project.config)
     Object.assign(project.config,{showTitle:false,showLegend:false,showSubtitle:false,showNote:false,showSource:false})
     if(!input.composition) Object.assign(project.config,{canvasWidth:480,canvasHeight:228,
       showXAxisLabels:false,showYAxisLabels:false,showHorizontalGrid:false,showVerticalGrid:false})
