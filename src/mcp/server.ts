@@ -18,7 +18,7 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   const routing = editorial+'Default for NEW charts: call analyze_data and wait for the user to choose, even for a clear goal like price trends, comparison, or structure. A goal is not a chart type. For data you find online, first verify sources and units, then pass the actual table to analyze_data. Never preselect a type on the user’s behalf. Skip only for an explicitly named type, a user selection, reference reproduction or explicit delegation. Edit existing charts directly.'
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
   const server = new McpServer({
-    name: 'viiiz', title: 'Виииз', version: '1.28.0',
+    name: 'viiiz', title: 'Виииз', version: '1.28.1',
     icons: [{ src: previewOrigin + '/viiiz-mcp.png', mimeType: 'image/png', sizes: ['256x256'] }],
   }, {instructions:routing})
   registerExampleTools(server)
@@ -34,7 +34,7 @@ export function createServer(storeId = process.env.MCP_STORE_ID) {
   }))
   server.registerTool('analyze_data', {
     title:'Виииз · Выбор визуализации и акцентов',
-    description:routing+' Supply your own ordered options and reason. Consider the full list_chart_types catalog, including compositions. Offer only suitable distinct comparisons. Include optional concrete accents per option if informative. Use direct only for requested accent choices.',
+    description:routing+' Supply your own ordered options, recommended first. Keep sources and calculations off both cards. Consider the full list_chart_types catalog, including compositions. Offer only suitable distinct comparisons. Offer meaningful alternative editorial angles per chart when useful. Preview the actual marks, series colors or dated bands and event lines. Never invent context. If the user delegates accents, retain their chart choice and decide the treatment yourself. Use direct only for requested accent choices.',
     inputSchema:pickerInput, annotations:{readOnlyHint:true,openWorldHint:false},
     _meta:{ui:{resourceUri:choiceUri},'openai/outputTemplate':choiceUri},
   },async input=>pickTypes(input))

@@ -1,6 +1,7 @@
 import { fitNote, smoothLeader, tipRadius } from './leaders'
 import { decorationControls, resolveDecoration, type DecorationPoint } from '../components/decorationGeometry'
-import type { ChartDecoration } from '../core/types'
+import type { PlotBounds } from '../components/chartDecorations'
+import type { ChartDecoration, ChartConfig, DataTable } from '../core/types'
 import type { ChartCanvasHandle } from '../components/ChartCanvas'
 import { calendarDay, type DraftPeriod } from './editorial'
 import { parseProject, serializeProject } from '../features/projects/project'
@@ -20,6 +21,30 @@ export function trace(shape: ChartDecoration, steps=20) {
     })
   }
   return path
+}
+
+// Both the miniature and final chart use observed mark positions on their own scales.
+export function periodDecoration(config:ChartConfig,table:DataTable,period:NonNullable<DraftPeriod>,
+  plot:PlotBounds,marks:ReadonlyMap<string,DecorationPoint>):ChartDecoration {
+  const {left,right,top,bottom}=plot
+  if (!['line','step-line','spline','bar','dual-axis'].includes(config.kind) || config.seriesField) throw Error('Period requires a wide line or vertical bar or dual-axis chart')
+  const dates=table.rows.flatMap(row=>{
+    const date=row[config.xField]
+    if (!(date instanceof Date)) return []
+    const point=config.yFields.map(name=>marks.get(legacyPointElementKey(name,date))).find(Boolean)
+    return point ? [{day:calendarDay(date),x:point.x}] : []
+  }).sort((a,b)=>a.x-b.x)
+  const start=dates.findIndex(d=>d.day.startsWith(period.from))
+  const end=dates.findLastIndex(d=>d.day.startsWith(period.to))
+  if (start<0 || end<start) throw Error('Use observed date bounds in chronological order')
+  const line=period.mode==='line'
+  if (line && (start!==end || period.from!==period.to)) throw Error('Use a single unambiguous date for an event line.')
+  const x=line || period.mode==='gap' ? dates[start].x : start ? (dates[start-1].x+dates[start].x)/2 : left
+  const limit=line || period.mode==='gap' ? dates[end].x : end+1<dates.length ? (dates[end].x+dates[end+1].x)/2 : right
+  if (line) return {id:'mcp-period',type:'vertical-line',x,y:top,width:0,height:bottom-top,
+      color:period.color ?? '#657C94',opacity:period.opacity ?? .9,lineWidth:1.5,lineType:'dashed'}
+  return {id:'mcp-period',type:'area',x,y:top,width:limit-x,height:bottom-top,
+      color:period.color ?? '#657C94',opacity:period.opacity ?? .22,lineWidth:0,lineType:'solid',fitToPlot:true}
 }
 
 export function placeNotes(file:string, period: DraftPeriod, chart: ChartCanvasHandle, lineNumbers:(number|undefined)[][]=[]) {
@@ -69,25 +94,10 @@ export function placeNotes(file:string, period: DraftPeriod, chart: ChartCanvasH
     }
   }
   if (period) {
-    if (!['line','step-line','spline','bar','dual-axis'].includes(config.kind) || config.seriesField) throw Error('Period requires a wide line or vertical bar or dual-axis chart')
-    const dates=table.rows.flatMap(row=>{
-      const date=row[config.xField]
-      if (!(date instanceof Date)) return []
-      const point=config.yFields.map(name=>marks.get(legacyPointElementKey(name,date))).find(Boolean)
-      return point ? [{day:calendarDay(date),x:point.x}] : []
-    }).sort((a,b)=>a.x-b.x)
-    const start=dates.findIndex(d=>d.day.startsWith(period.from))
-    const end=dates.findLastIndex(d=>d.day.startsWith(period.to))
-    if (start<0 || end<start) throw Error('Use observed date bounds in chronological order')
-    const line=period.mode==='line'
-    if (line && (start!==end || period.from!==period.to)) throw Error('Use a single unambiguous date for an event line.')
-    const x=line || period.mode==='gap' ? dates[start].x : start ? (dates[start-1].x+dates[start].x)/2 : left
-    const limit=line || period.mode==='gap' ? dates[end].x : end+1<dates.length ? (dates[end].x+dates[end+1].x)/2 : right
+    const shape=periodDecoration(config,table,period,plot,marks)
+    const {x}=shape, limit=x+shape.width, line=period.mode==='line'
     config.decorations ??= []
-    if (line) config.decorations.unshift({id:'mcp-period',type:'vertical-line',x,y:top,width:0,height:bottom-top,
-      color:period.color ?? '#657C94',opacity:period.opacity ?? .9,lineWidth:1.5,lineType:'dashed'})
-    else config.decorations.unshift({id:'mcp-period',type:'area',x,y:top,width:limit-x,height:bottom-top,
-      color:period.color ?? '#657C94',opacity:period.opacity ?? .22,lineWidth:0,lineType:'solid',fitToPlot:true})
+    config.decorations.unshift(shape)
     if (period.label) {
       const width=Math.min(right-left, Math.max(100, period.label.length*9+24))
       const labelX=line ? (right-x>width+12 ? x+10 : x-width-10) : (x+limit-width)/2

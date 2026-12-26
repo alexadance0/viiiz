@@ -104,7 +104,7 @@ test('model supplies recommendation, native previews and explicit accent order',
     {title:'Линии',detail:'Проследить динамику',roles,kind:'line'},
     {title:'Столбцы',detail:'Сравнить по годам',roles,kind:'bar',accents:[
       {title:'Выделить Б',detail:'Б в 2024 году',elements:[{row:1,series:'Б',color:'#006699'}]}
-    ]}],reason:'Видно, как меняется разрыв'})
+    ]}]})
   const settled=page.locator('.native .chart-canvas-shell[data-render-status=settled]')
   await expect(settled).toHaveCount(2)
   await expect(page.getByText('Рекомендуем')).toHaveCount(1)
@@ -114,4 +114,34 @@ test('model supplies recommendation, native previews and explicit accent order',
   await page.getByText('Выделить Б').click()
   await page.getByText('Построить').click()
   await expect(page).toHaveTitle(/вариант №2\. Акцент №1\./)
+})
+
+test('dated accents use the same timeline and delegation keeps the chart',async({page},info)=>{
+  await page.route('**/mcp-preview/*',route=>route.fulfill({path:'dist/mcp-preview/'+route.request().url().split('/').pop(),headers:{'access-control-allow-origin':'*'}}))
+  const data=tableInput.parse({columns:[{name:'Год',type:'year'},{name:'А',type:'number'}],rows:[[2019,10],[2020,2],[2021,5],[2022,11]]})
+  await show(page,{table:data,direct:true,options:[{
+    title:'Как менялась посещаемость',detail:'Линия показывает динамику',roles:{x:'Год',y:['А']},kind:'line',
+    accents:[
+      {title:'Период спада',detail:'Выделить два года',period:{mode:'band',from:'2020',to:'2021',color:'#ff6600'}},
+      {title:'Начало спада',detail:'Отметить дату',period:{mode:'line',from:'2020',to:'2020',color:'#ff6600'}},
+      {title:'Показать минимум',detail:'Выделить точку',elements:[{row:2,color:'#ff6600',showMarker:true,markerSize:14}]}
+    ]}]})
+  await expect(page.locator('.native:visible .chart-canvas-shell[data-render-status=settled]')).toHaveCount(4)
+  await expect(page.locator('.native').nth(1).locator('svg [fill="#ff6600"]')).not.toHaveCount(0)
+  await expect(page.locator('.native').nth(2).locator('svg [stroke="#ff6600"]')).not.toHaveCount(0)
+  for (const width of [1280,760,400]){
+    await page.setViewportSize({width,height:1100})
+    const relative=async (index:number,selector:string)=>page.locator('.native').nth(index).evaluate((host,selector)=>{
+      const box=host.querySelector(selector)!.getBoundingClientRect(),frame=host.getBoundingClientRect()
+      return [(box.left-frame.left)/frame.width,box.width/frame.width]
+    },selector)
+    // Four equally spaced years. Band spans the middle two, line hits the second.
+    // Wait for the thumbnail ResizeObserver to fit the chart after each resize.
+    await expect.poll(()=>relative(1,'svg [fill="#ff6600"]')).toEqual([expect.closeTo(.24,1),expect.closeTo(.54,1)])
+    await expect.poll(async()=>(await relative(2,'svg [stroke="#ff6600"]'))[0]).toBeCloseTo(.37,1)
+    if(width===760) await page.screenshot({path:info.outputPath('accent-options.png'),fullPage:true})
+  }
+  await page.getByText('Оформить на усмотрение модели').click()
+  await page.getByText('Построить').click()
+  await expect(page).toHaveTitle(/вариант №1.*самостоятельно выбери акценты/)
 })

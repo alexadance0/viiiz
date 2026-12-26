@@ -2,7 +2,7 @@ import { previewOrigin } from './download'
 import { baseStyles, brandMark, footerStyles } from './card'
 import { miniatures } from './miniatures'
 
-export const choiceUri = 'ui://viiiz/choices-v8.html'
+export const choiceUri = 'ui://viiiz/choices-v9.html'
 export const choiceHtml = `<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -15,7 +15,6 @@ h2{font-size:18px;line-height:1.25;letter-spacing:-.025em;margin:18px 18px 10px}
 #items label:hover{background:color-mix(in srgb,var(--ink) 4%,var(--paper))}
 #items label:has(:checked){background:color-mix(in srgb,var(--accent) 8%,var(--paper))}
 #items .recommend{font-size:12px;font-weight:650;color:var(--accent);margin-bottom:3px}
-#items .reason{color:var(--ink);margin-top:4px}
 :root{--accent:var(--ink)}
 #summary{overflow-wrap:anywhere}
 #actions button:focus-visible,textarea:focus-visible{outline:2px solid var(--ink)}
@@ -75,7 +74,7 @@ function refresh(){
     canvas.replaceWith(host)
     const fail=()=>{host.hidden=true}
     import('${previewOrigin}/mcp-preview/chart.js').then(({mount})=>{
-      if(host.isConnected)plot.dispose=mount(host,new TextEncoder().encode(file),fail)
+      if(host.isConnected)plot.dispose=mount(host,new TextEncoder().encode(file),fail,false,c.period)
     }).catch(fail)
   })
 }
@@ -110,7 +109,8 @@ function renderStep(next){
   el('#items').replaceChildren()
   plots.forEach(p=>p.dispose?.())
   plots.length=0
-  const options=accents?[{title:'Без дополнительных акцентов',detail:'Показать все данные равнозначно.'},...selected.accents]:choices
+  const delegate={delegate:true,title:'Оформить на усмотрение модели',detail:'Модель сама выберет, что выделить на этом графике.'}
+  const options=accents?[{title:'Без дополнительных акцентов',detail:'Показать все данные равнозначно.'},...selected.accents,delegate]:choices
   const initial=accents?0:choices.indexOf(selected)
   ;[...options,{title:'Свой вариант',detail:''}].forEach((c,i)=>{
     const label=document.createElement('label'), radio=document.createElement('input'), text=document.createElement('span')
@@ -118,13 +118,12 @@ function renderStep(next){
     const title=document.createElement('strong'), detail=document.createElement('small')
     title.textContent=c.title
     detail.textContent=c.detail
-    if(c.reason && choices.length>1){
-      const badge=document.createElement('small'),reason=document.createElement('small')
+    if(!accents && i===0 && choices.length>1){
+      const badge=document.createElement('small')
       badge.className='recommend';badge.textContent='Рекомендуем'
-      reason.className='reason';reason.textContent=c.reason
-      text.append(badge,title,detail,reason)
+      text.append(badge,title,detail)
     }else text.append(title,detail)
-    if(i<options.length){
+    if(i<options.length && c!==delegate){
       const canvas=document.createElement('canvas')
       canvas.width=300;canvas.height=132;canvas.hidden=true;canvas.setAttribute('aria-hidden','true')
       plots.push({canvas,c:accents?{...c,previewKey:c.previewKey??selected.previewKey,kind:selected.kind,transform:selected.transform}:c});label.append(canvas)
@@ -156,6 +155,7 @@ form.onsubmit=async event=>{
   const number=choices.indexOf(selected)+1
   const chart='Виииз, построй по исходной таблице вариант №'+number+(selected.previewKey==null?' — '+selected.title:'')+'. '
   if(!active)pending=accents?chart+'Мой акцент — '+custom.value.trim():'Виииз, мой вариант — '+custom.value.trim()
+  else if(accents && active.delegate)pending=chart+'Сохрани выбранный тип графика и самостоятельно выбери акценты по данным.'
   else if(accents){
     const index=selected.accents.indexOf(active)
     pending=chart+(index<0?'Без дополнительных акцентов.':'Акцент №'+(index+1)+(selected.previewKey==null?' — '+active.title:'')+'.')
