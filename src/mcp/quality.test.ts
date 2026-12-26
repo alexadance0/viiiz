@@ -1,7 +1,6 @@
 import { expect, it } from 'vitest'
 import { checkBoxes, crosses, hasProseSeparator } from './quality'
 import { designSkills } from './skills'
-import { suggestions } from './suggestions'
 
 it('separates clipping, collision and close spacing and ignores labels on another row',()=>{
   const results:string[][]=[]
@@ -20,13 +19,6 @@ it('routes design guides without returning unrelated content',()=>{
   expect(Object.keys(designSkills('uncertain'))).toEqual([])
   expect(Object.keys(designSkills('trend',['typography','reference','annotations']))).toEqual(['typography','reference','annotations'])
 })
-it('keeps suggestions limited to fixed actions and skips existing text callouts',()=>{
-  const input={kind:'line' as const,title:'untrusted',yLabels:['untrusted','second']}
-  expect(suggestions(input)).toHaveLength(2)
-  expect(suggestions(input).join('')).not.toContain('untrusted')
-  expect(suggestions({...input,callouts:[{type:'text',text:'Пик'}]})).not.toContain('Подписать максимум')
-})
-
 it('flags dot-separated prose without rewriting products and units',()=>{
   expect(hasProseSeparator('Максимум · 2019')).toBe(true)
   expect(hasProseSeparator('2025 • Итоги')).toBe(true)

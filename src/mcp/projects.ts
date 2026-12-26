@@ -1,4 +1,3 @@
-import { suggestions } from './suggestions'
 import { createHash, randomBytes, randomUUID } from 'node:crypto'
 import { get, head, put, BlobNotFoundError, BlobPreconditionFailedError } from '@vercel/blob'
 import { issueTicket, snapshotPath } from './snapshot'
@@ -12,7 +11,7 @@ export const editInput = {
   revision: z.number().int().positive().describe('Latest revision of this project'),
   changes,
 }
-type Saved = { openKey?: string; snapshot?: string; input: ChartInput; filename: string; revision: number; expires: number }
+type Saved = { suggestions?: string[]; openKey?: string; snapshot?: string; input: ChartInput; filename: string; revision: number; expires: number }
 const maxIterations = 3
 type Draft = Saved & { review?: { iteration: number; published?: Saved } }
 const path = (id: string) => 'mcp/' + createHash('sha256').update(id).digest('hex') + '.json'
@@ -41,7 +40,7 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
       const iteration = (previous.review?.iteration ?? 0) + 1
       if (iteration > maxIterations) return failure('Review limit reached. Call show_chart with the current projectId and revision now. Do not retry or create a copy.')
       const published = previous.review ? previous.review.published : previous
-      draft = { ...previous, review: { iteration, published }, input: applyChanges(previous.input, request.changes), revision: previous.revision + 1 }
+      draft = { ...previous, suggestions: undefined, review: { iteration, published }, input: applyChanges(previous.input, request.changes), revision: previous.revision + 1 }
     } else {
       draft = { review: { iteration: 1 }, input: request, filename: 'chart-' + randomUUID() + '.viiiz', revision: 1, expires: 0 }
     }
@@ -98,7 +97,7 @@ export async function saveChart(storeId: string | undefined, request: ChartInput
     : 'No further edits in this turn. '
   return { structuredContent: state, content: [
     { type:'text' as const, text: JSON.stringify(state) + ' Private draft. Respect explicit choices. Never show keys or attach this image. ' + check + next +
-      'Call show_chart once with this projectId and revision to display the final widget. Stop after that.' },
+      'Call show_chart once with this projectId and revision to display the final widget. Decide whether any new, concrete follow-up would help given the data, conversation, user choices and final chart. Supply 0–3 short suggestions yourself. Omit if complete. Stop after that.' },
     ...(image ? [{ type:'image' as const, mimeType:'image/png', data:image }] : []),
   ] }
 }
@@ -110,14 +109,14 @@ function chartCard(file: Buffer, draft: Saved, projectId: string | undefined, ac
   const state = projectId ? { projectId, revision } : {}
   const hint = projectId ? ' Stop now. Only for a NEW user request use update_chart with projectId ' + projectId + ' and revision ' + revision + '. Keep the edit key private.' : ''
   return { structuredContent: { filename, bytes: file.length, ...state },
-    _meta: { viiiz: { openKey, ...(projectId && { suggestions: suggestions(input) }), filename, sha256, blob, title: input.title, revision: projectId ? revision : undefined } }, content: [
+    _meta: { viiiz: { openKey, ...(projectId && draft.suggestions?.length && { suggestions: draft.suggestions }), filename, sha256, blob, title: input.title, revision: projectId ? revision : undefined } }, content: [
       { type: 'text' as const, text: action + ' project. Widget display is not confirmed. Summarize briefly without technical details, extra charts or links. Never repeat an accepted edit.' + hint },
     ] }
 }
 
 // Confirm the exact revision reviewed. A recovery request without a revision
 // may only read the last published file, including while an edit is pending.
-export async function showChart(storeId: string, projectId: string, revision?: number) {
+export async function showChart(storeId: string, projectId: string, revision?: number, suggestions?: string[]) {
   const options = { storeId, access: 'private' as const, useCache: false }
   try {
     const ifMatch = revision ? (await head(path(projectId), {storeId})).etag : undefined
@@ -128,7 +127,7 @@ export async function showChart(storeId: string, projectId: string, revision?: n
     if (revision && current.revision !== revision) return failure(conflict)
     if (revision && !current.review) return failure('Already finalized. Stop. Only recover without revision if the user requests it.')
     const { review, ...latest } = current
-    const draft = revision || !review ? latest : review.published
+    const draft = revision ? { ...latest, suggestions } : review ? review.published : latest
     if (!draft) return failure('No published card. Provide the reviewed revision to finalize.')
     if (draft.expires <= Date.now()) return failure(expired)
     if (!draft.snapshot) return failure('No saved snapshot. Use a previously downloaded project if available.')

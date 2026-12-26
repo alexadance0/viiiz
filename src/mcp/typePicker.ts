@@ -20,8 +20,11 @@ export const pickerInput = {
 }
 
 // Only modify the serialized miniature. The selected chart keeps its original label settings.
-function hidePreviewValues(config:ChartConfig) {
+function simplifyPreview(config:ChartConfig) {
   Object.assign(config,{
+    showTitle:false,showLegend:false,showSubtitle:false,showNote:false,showSource:false,
+    showXAxisLabels:false,showYAxisLabels:false,showXAxisTitle:false,showYAxisTitle:false,
+    showHorizontalGrid:false,showVerticalGrid:false,showDirectLabels:false,heatmapShowScale:false,
     showValues:false, valueLabelMode:'none', showStackTotals:false, waterfallShowTotalValue:false,
     intervalShowMainValues:false, intervalShowBoundValues:false, scatterShowLabels:false,
     dumbbellShowStartValue:false, dumbbellShowEndValue:false, dumbbellShowDifference:false,
@@ -30,6 +33,7 @@ function hidePreviewValues(config:ChartConfig) {
     distributionShowLabels:false, distributionHistogramLabels:'none',
   } satisfies Partial<ChartConfig>)
   for(const style of Object.values(config.seriesStyles ?? {})){
+    style.showDirectLabel=false
     style.showValueLabels=false
     style.valueLabelMode='none'
     style.distributionHistogramLabels='none'
@@ -38,7 +42,11 @@ function hidePreviewValues(config:ChartConfig) {
     style.showLabel=false
     style.showValue=false
   }
-  for(const panel of config.multiples?.panels ?? []) if(panel) hidePreviewValues(panel.config)
+  if(config.multiples){
+    config.multiples.sharedLegend=false
+    config.multiples.sharedCategoryLabels=false
+    for(const panel of config.multiples.panels) if(panel) simplifyPreview(panel.config)
+  }
 }
 
 export function pickTypes({table,options,warnings,direct=false}:z.infer<z.ZodObject<typeof pickerInput>>) {
@@ -49,10 +57,8 @@ export function pickTypes({table,options,warnings,direct=false}:z.infer<z.ZodObj
     if(input.period && (input.composition || !['line','step-line','spline','bar','dual-axis'].includes(input.kind) || input.roles?.series))
       throw Error('Use period on a single wide time series chart with date or year X.')
     const project=JSON.parse(createChartFile(input))
-    hidePreviewValues(project.config)
-    Object.assign(project.config,{showTitle:false,showLegend:false,showSubtitle:false,showNote:false,showSource:false})
-    if(!input.composition) Object.assign(project.config,{canvasWidth:480,canvasHeight:228,
-      showXAxisLabels:false,showYAxisLabels:false,showHorizontalGrid:false,showVerticalGrid:false})
+    simplifyPreview(project.config)
+    if(!input.composition) Object.assign(project.config,{canvasWidth:480,canvasHeight:228})
     native[key]=JSON.stringify(project)
     bytes+=new TextEncoder().encode(native[key]).length
     if(bytes>4000000) throw Error('Previews too large. Reduce the option count or omit optional accents.')

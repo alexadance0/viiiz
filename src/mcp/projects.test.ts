@@ -54,7 +54,9 @@ it('limits review to three silent renders and finalizes the exact saved revision
   expect(await saveChart('store',{projectId,revision:3,changes:{title:'extra'}})).toMatchObject({isError:true})
   expect(await showChart('store',projectId,2)).toMatchObject({isError:true})
   expect(put).toHaveBeenCalledTimes(6)
-  const card=await showChart('store',projectId,3)
+  const suggestions=['Сравнить евро и доллар в 2024 году','Показать разрыв в долях','Разделить валюты на две панели']
+  const card=await showChart('store',projectId,3,suggestions)
+  expect(card).toMatchObject({_meta:{viiiz:{suggestions}}})
   if(!('_meta' in card)) throw Error('Missing final card')
   const {blob,openKey}=card._meta.viiiz
   expect(openKey).toMatch(/^[a-f0-9]{64}$/)
@@ -69,6 +71,7 @@ it('limits review to three silent renders and finalizes the exact saved revision
   expect(await saveChart('store',{projectId,revision:3,changes:{title:'Другая задача'}})).toMatchObject({structuredContent:{projectId,revision:4,iteration:1}})
   expect(await showChart('store',projectId)).toEqual({...card,content:expect.any(Array)})
   const next=await showChart('store',projectId,4)
+  expect(next).not.toHaveProperty("_meta.viiiz.suggestions")
   expect(next).toMatchObject({structuredContent:{filename:card.structuredContent.filename,projectId,revision:4}})
   const state=await inspectChart('store',projectId,false)
   expect(state.content[0]).toMatchObject({text:expect.stringContaining('"revision":4')})

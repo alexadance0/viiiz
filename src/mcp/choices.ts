@@ -2,7 +2,7 @@ import { previewOrigin } from './download'
 import { baseStyles, brandMark, footerStyles } from './card'
 import { miniatures } from './miniatures'
 
-export const choiceUri = 'ui://viiiz/choices-v9.html'
+export const choiceUri = 'ui://viiiz/choices-v10.html'
 export const choiceHtml = `<!doctype html>
 <html lang="ru"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
@@ -115,6 +115,8 @@ function renderStep(next){
   ;[...options,{title:'Свой вариант',detail:''}].forEach((c,i)=>{
     const label=document.createElement('label'), radio=document.createElement('input'), text=document.createElement('span')
     radio.type='radio';radio.name='choice';radio.checked=i===initial
+    // A composition can contain editor buttons before the radio in DOM order.
+    radio.id='choice-'+i;label.htmlFor=radio.id
     const title=document.createElement('strong'), detail=document.createElement('small')
     title.textContent=c.title
     detail.textContent=c.detail

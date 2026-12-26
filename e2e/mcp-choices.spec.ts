@@ -145,3 +145,26 @@ test('dated accents use the same timeline and delegation keeps the chart',async(
   await page.getByText('Построить').click()
   await expect(page).toHaveTitle(/вариант №1.*самостоятельно выбери акценты/)
 })
+
+test('composition thumbnails omit legends and dates on both choice screens',async({page})=>{
+  await page.route('**/mcp-preview/*',route=>route.fulfill({path:'dist/mcp-preview/'+route.request().url().split('/').pop(),headers:{'access-control-allow-origin':'*'}}))
+  const panels=[['А','Б'],['В','Г']].map((y,i)=>({
+    title:'Панель '+i,kind:'stacked-area' as const,roles:{x:'Год',y},
+    settings:{showLegend:true,showXAxisLabels:true,showYAxisLabels:true},
+  }))
+  const option={...panels[0],title:'Две области',detail:'Сравнить состав',
+    composition:{columns:2,panels,sharedValueScale:true},
+    accents:[{title:'Цвет',detail:'Различить ряды',colors:['#006699','#AA3322']}]}
+  await show(page,{table:sample,options:[option,{...option,title:'Общая легенда',composition:{...option.composition,sharedLegend:true}}]})
+  const panelsRendered=page.locator('.native .chart-canvas-shell[data-render-status=settled]')
+  async function check(){
+    await expect(panelsRendered).toHaveCount(4)
+    await expect(page.locator('.native svg text:visible')).toHaveCount(0)
+    await expect(panelsRendered.first().locator('svg path:visible').first()).toBeVisible()
+  }
+  await check()
+  await page.getByText('Общая легенда',{exact:true}).click()
+  await page.getByText('Продолжить').click()
+  await expect(page.locator('#summary')).toHaveText('Общая легенда')
+  await check()
+})

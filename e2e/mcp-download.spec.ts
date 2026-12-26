@@ -11,7 +11,7 @@ test.beforeAll(() => { execFileSync(process.execPath, ['scripts/build-mcp-previe
 test('widget verifies and downloads the original project without reserializing', async ({ page }) => {
   const title = 'Май <июнь> & «июль»'
   const original = Buffer.from(createChartFile({ ...chartExample('bubble'), title }))
-  const file = { suggestions:['Подписать крайние точки'], openKey: 'b'.repeat(64), revision: 1, filename: 'chart-abc.viiiz', title, blob: original.toString('base64'), sha256: createHash('sha256').update(original).digest('hex') }
+  const file = { suggestions:['Сравнить группы по размеру','Показать только наблюдения с X < 10','Подписать крайние точки'], openKey: 'b'.repeat(64), revision: 1, filename: 'chart-abc.viiiz', title, blob: original.toString('base64'), sha256: createHash('sha256').update(original).digest('hex') }
   await page.setViewportSize({ width: 650, height: 660 })
   await page.route('**/mcp-preview/*', route => route.fulfill({ path: 'dist/mcp-preview/' + route.request().url().split('/').pop() }))
   await page.route('**/widget', route => route.fulfill({ contentType: 'text/html', body: downloadHtml }))
@@ -32,6 +32,7 @@ test('widget verifies and downloads the original project without reserializing',
   await expect.poll(() => page.evaluate(() => document.body.scrollWidth)).toBe(320)
   await page.locator('body').screenshot({ path: 'test-results/mobile.png' })
   const idea=page.getByRole('button',{name:'Подписать крайние точки'})
+  await expect(page.locator('#ideas button')).toHaveText(file.suggestions)
   await expect(idea).toBeVisible()
   await page.evaluate(()=>window.addEventListener('message',e=>{
     if(e.data?.method==='ui/message' && e.data.params.content[0].text.includes('Подписать крайние точки'))
@@ -60,6 +61,9 @@ test('widget verifies and downloads the original project without reserializing',
   const [download] = await Promise.all([page.waitForEvent('download'), button.click()])
   expect(download.suggestedFilename()).toBe(file.filename)
   expect((await readFile(await download.path())).equals(original)).toBe(true)
+  await deliver({...file,revision:2,suggestions:[]})
+  await expect(page.getByRole('status')).toContainText('Версия 2')
+  await expect(page.locator('#ideas button')).toHaveCount(0)
 })
 
 test('card renders every editor type', async ({ page }) => {

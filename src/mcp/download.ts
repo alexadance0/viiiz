@@ -2,7 +2,7 @@ import { baseStyles, brandMark, footerStyles } from './card'
 const domain = process.env.VERCEL_ENV === 'production' ? process.env.VERCEL_PROJECT_PRODUCTION_URL : process.env.VERCEL_BRANCH_URL
 export const previewOrigin = domain && /^[a-z0-9.-]+$/i.test(domain) ? 'https://' + domain : 'http://127.0.0.1:5175'
 // The template is static. Project data arrives only through the host bridge.
-export const downloadUri = 'ui://viiiz/download-v5.html'
+export const downloadUri = 'ui://viiiz/download-v6.html'
 export const downloadMime = 'text/html;profile=mcp-app'
 export const downloadHtml = `<!doctype html>
 <html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -22,7 +22,7 @@ ${footerStyles}@media(max-width:530px){
   #brand>svg{width:26px}#brand>div{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
 }
 #ideas:not(:empty){display:flex;gap:8px;flex-wrap:wrap;padding:0 16px 14px}
-#ideas button{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:16px;background:transparent;color:var(--ink);padding:6px 12px;cursor:pointer}
+#ideas button{max-width:100%;overflow-wrap:anywhere;text-align:left;font:inherit;font-size:13px;border:1px solid var(--line);border-radius:16px;background:transparent;color:var(--ink);padding:6px 12px;cursor:pointer}
 #ideas button:hover{border-color:currentColor}
 </style></head>
 <body><div id="preview" role="img" aria-busy="true" aria-label="График Виииз"></div>
@@ -73,13 +73,14 @@ function finishIdea(id,ok){
 }
 function offer(data){
   if(!data.revision || !Array.isArray(data.suggestions))return
-  for(const label of data.suggestions.slice(0,2)){
+  for(const label of data.suggestions.slice(0,3)){
+    if(typeof label!=='string' || !label.trim())continue
     const chip=document.createElement('button')
     chip.textContent=label
     chip.onclick=async()=>{
       if(pending)return
       const id=nextId++
-      const prompt='Виииз, обнови этот график (версия '+data.revision+'). '+label+'. Сохрани остальные настройки и данные.'
+      const prompt='Виииз, обнови этот график (версия '+data.revision+'). '+label+'\\nСохрани исходные данные и настройки, которых не касается запрос.'
       pending={id,prompt,timer:setTimeout(()=>finishIdea(id,false),12000)}
       for(const item of ideas.children)item.disabled=true
       if(window.openai?.sendFollowUpMessage){
@@ -94,12 +95,14 @@ function resize() {
 }
 async function receive(result) {
   const data = result?._meta?.viiiz ?? result?.viiiz
-  if (!data || current === data.sha256) return
+  if (!data) return
+  const cardKey = JSON.stringify([data.sha256,data.revision,data.suggestions])
+  if (current === cardKey) return
   const {blob,filename,sha256,title} = data
   if(pending)clearTimeout(pending.timer)
   pending=undefined
   ideas.replaceChildren()
-  current = sha256
+  current = cardKey
   dispose?.()
   dispose = undefined
   preview.replaceChildren()
@@ -110,11 +113,11 @@ async function receive(result) {
     if (!/^chart-[a-f0-9-]+[.]viiiz$/.test(filename)) throw Error()
     const bytes = Uint8Array.from(atob(blob), c => c.charCodeAt(0))
     const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
-    if (current !== sha256) return
+    if (current !== cardKey) return
     if (Array.from(hash, b => b.toString(16).padStart(2,'0')).join('') !== sha256) throw Error()
     preview.hidden = false
     offer(data)
-    void render(bytes,title,sha256)
+    void render(bytes,title,cardKey)
     info.textContent = (data.revision ? 'Версия ' + data.revision + ' · ' : '') + (bytes.length/1024).toLocaleString('ru',{maximumFractionDigits:1}) + ' КБ'
     button.onclick = () => {
       if (hostDownload) {
@@ -140,7 +143,7 @@ async function receive(result) {
             method:'POST', headers:{Authorization:'Bearer ' + data.openKey}, credentials:'omit',
             redirect:'error', signal:AbortSignal.timeout(20000)
           })
-          if (current !== sha256) return
+          if (current !== cardKey) return
           if (response.status === 404) {
             info.textContent = 'Срок открытия истёк. Скачайте проект.'
             return
