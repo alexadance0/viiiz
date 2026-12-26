@@ -4,7 +4,7 @@ import { tableInput } from './roles'
 
 export const changes = z.strictObject({
   title: chartInput.title.optional(), titleHighlights: chartInput.titleHighlights, subtitleHighlights: chartInput.subtitleHighlights,
-  noteHighlights: chartInput.noteHighlights,
+  noteHighlights: chartInput.noteHighlights, sourceHighlights: chartInput.sourceHighlights,
   source: chartInput.source.unwrap().or(z.literal('')).optional().describe('Empty string removes the source'),
   kind: chartInput.kind.optional(),
   exampleId: chartInput.exampleId,
@@ -57,6 +57,7 @@ export function applyChanges(input: ChartInput, patch: z.infer<typeof changes>):
   if (fields.source !== undefined) delete overrides.showSource
   return z.strictObject(chartInput).parse({
     exampleId: patch.kind && patch.kind !== input.kind ? null : input.exampleId,
+    sourceHighlights: fields.source !== undefined && fields.source !== input.source ? undefined : input.sourceHighlights,
     subtitleHighlights: settings?.subtitle !== undefined || resetSettings?.includes('subtitle') ? undefined : input.subtitleHighlights,
     noteHighlights: settings?.note !== undefined || resetSettings?.includes('note') ? undefined : input.noteHighlights,
     emphasis: input.emphasis, period: input.period,

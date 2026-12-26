@@ -40,3 +40,30 @@ it('does not silently rewrite text when a color is assigned to a series',()=>{
   expect(draft(input).titleHtml).toBeFalsy()
   expect(draft({...input,titleHighlights:[{text:'Север',color:'#006699'}]}).titleHtml).toContain('#006699')
 })
+
+it('rebinds explicit phrase colors on updates and drops stale source styling',()=>{
+  const input:ChartInput={...trend,colors:['#006699'],source:'Опрос',sourceHighlights:[{text:'Опрос',bold:true}],
+    titleHighlights:[{text:trend.title,paletteIndex:1}],
+    callouts:[{type:'text',x:10,y:15,text:'Пик',highlights:[{text:'Пик',paletteIndex:1}]}]}
+  expect(draft(input).sourceHtml).toContain('font-weight:700')
+  const result=draft(applyChanges(input,{colors:['#884422'],source:'Оценка'}))
+  expect(result.sourceHtml).toBeFalsy()
+  expect(result.titleHtml).toContain('#884422')
+  expect(result.annotations[0].html).toContain('#884422')
+  expect(()=>draft({...input,colors:undefined})).toThrow('paletteIndex')
+  expect(()=>draft({...input,titleHighlights:[{text:trend.title,paletteIndex:1,color:'#112233'}]})).toThrow('paletteIndex')
+})
+
+it('inherits or overrides panel colors and honors explicit neutral and benchmark styles',()=>{
+  const fields=['Север','Юг','Среднее']
+  const input:ChartInput={title:'Регионы',kind:'line',xLabel:'Год',yLabels:fields,colors:['#006699'],
+    rows:[{x:2020,values:[1,3,2]},{x:2021,values:[6,4,5]}],
+    settings:{seriesStyles:{Среднее:{color:'#559988'}}},
+    emphasis:{mode:'focus',series:'Север',accent:'#006699',neutral:'#8899AA'}}
+  expect(draft(input).seriesStyles).toMatchObject({Юг:{color:'#8899AA'},Среднее:{color:'#559988'}})
+  const panels=fields.slice(0,2).map((title,i)=>({kind:'line' as const,title,roles:{x:'Год',y:[title]},
+    colors:i?['#BB5522']:undefined,titleHighlights:[{text:title,paletteIndex:1}]}))
+  const grid=draft({...input,composition:{columns:2,panels}}).multiples!
+  expect(grid.panels[0]?.config.titleHtml).toContain('#006699')
+  expect(grid.panels[1]?.config.titleHtml).toContain('#BB5522')
+})

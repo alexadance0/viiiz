@@ -293,3 +293,18 @@ test('automatic note uses a preferred blank zone above short bars',async()=>{
   expect(note.y).toBeLessThan(geometry.height*.42)
   expect(result.quality!.leaders).toBe(0)
 })
+
+test('editorial review measures phrase contrast against its own fill without changing the draft',async()=>{
+  const {renderChart}=await import('../src/mcp/render')
+  const base=createChartFile({
+    title:'Север обогнал Юг',kind:'line',xLabel:'Год',yLabels:['Север','Юг'],
+    rows:[{x:2020,values:[1,3]},{x:2021,values:[6,5]}],colors:['#006B73','#AD4708'],
+    titleHighlights:[{text:'Север',paletteIndex:1},{text:'Юг',paletteIndex:2}],
+    settings:{subtitle:'На 100 жителей',note:'Оценка'},
+    subtitleHighlights:[{text:'100',color:'#FFFFFF',backgroundColor:'#006B73'}],
+    noteHighlights:[{text:'Оценка',color:'#EEEEEE'}],
+  })
+  const {quality}=await renderChart(base)
+  expect(quality?.counts.contrast).toBe(1)
+  expect(quality?.issues.find(issue=>issue.code==='contrast')?.items).toEqual(['note Оценка'])
+})

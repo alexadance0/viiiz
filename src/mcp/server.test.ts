@@ -293,6 +293,8 @@ it('offers only the final chart and one interactive picker when storage is enabl
     expect(plan.create).toBeUndefined()
     expect(plan.editorial).toContain('заголовок')
     expect(plan.scenarios).toContain('Хронология')
+    expect(plan.typography).toContain('titleHighlights')
+    expect(plan.color).toContain('paletteIndex')
     expect(plan.references.length).toBeGreaterThan(0)
     expect(plan.settings.items[0].key).toBe('showLegend')
     const invalid=await session.callTool({name:'update_chart',arguments:{

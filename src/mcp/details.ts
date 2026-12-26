@@ -5,7 +5,7 @@ import { legacyPointElementKey } from '../features/chart-types/line/compiler'
 import { rolesInput } from './roles'
 import { createKinds } from './settings'
 
-import { color, highlights, styledText } from './accents'
+import { color, highlights, palette, styledText } from './accents'
 const target = {
   row: z.number().int().min(1).max(1000).describe('One-based table row before sorting'),
   series: z.string().optional().describe('Y column name when multiple measures'),
@@ -56,11 +56,12 @@ export const composition = z.strictObject({
   sharedLegend: z.boolean().optional(), sharedValueScale: z.boolean().optional(), sharedXScale: z.boolean().optional(),
   panels: z.array(z.record(z.string(),z.unknown()).pipe(z.strictObject({
     title: z.string().min(1).max(120), kind: createKinds, roles: rolesInput,
+    colors: palette, titleHighlights: highlights, subtitleHighlights: highlights, noteHighlights: highlights,
     settings: z.record(z.string(),z.unknown()).optional(), elements, callouts,
-  }))).min(2).max(12).describe('Each panel requires title, kind and roles, plus optional settings, elements and callouts using the same schema as the parent.'),
+  }))).min(2).max(12).describe('Each panel requires title, kind and roles, plus optional colors (inherits root), titleHighlights, subtitleHighlights, noteHighlights, settings, elements and callouts using the same schema as the parent.'),
 }).nullable().optional().describe('Small multiples on the same table. Supply normal root chart plus panels in reading order. Replace whole composition, null restores single chart.')
 
-export function addDetails(config: ChartConfig, table: DataTable, marks: z.infer<typeof elements>, notes: z.infer<typeof callouts>) {
+export function addDetails(config: ChartConfig, table: DataTable, marks: z.infer<typeof elements>, notes: z.infer<typeof callouts>, colors?: string[]) {
   const bars = isNativeBarKind(config.kind)
   function key({ row, series }: { row: number; series?: string }) {
     if (!bars && !['line','spline','step-line','scatter','bubble','connected-scatter'].includes(config.kind)) throw Error('Unsupported element target for ' + config.kind)
@@ -99,7 +100,7 @@ export function addDetails(config: ChartConfig, table: DataTable, marks: z.infer
       if (x >= 100*w || note.widthPercent === 0) throw Error('Text requires positive available width')
       config.annotations.push({ id, x, y, ...(note.x==null && {name:"__auto__"}), width: Math.min(note.widthPercent ?? 22, 100-(note.x ?? 5))*w,
         fontFamily: config.valueText.fontFamily, fontSize: note.fontSize ?? 18, backgroundColor: 'transparent',
-        borderColor: 'transparent', textAlign: note.align ?? 'left', html: styledText(text, note.highlights), fragments: [{ id: id+'-text', text, color, bold: true, italic: false }] })
+        borderColor: 'transparent', textAlign: note.align ?? 'left', html: styledText(text, note.highlights, colors), fragments: [{ id: id+'-text', text, color, bold: true, italic: false }] })
       if (!to && !note.arrows) continue
     }
     const vertical = type === 'vertical-line', horizontal = type === 'horizontal-line'

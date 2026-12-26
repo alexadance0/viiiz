@@ -14,11 +14,11 @@ import { registerExampleTools } from './library/tools'
 import { choiceHtml, choiceUri } from './choices'
 
 export function createServer(storeId = process.env.MCP_STORE_ID) {
-  const editorial = 'Editorial by default, even on simple prompts. You own ALL analysis and decisions. Before choosing options or drafting, load plan_chart or prepare_chart for editorial scenarios. Verify data, units, gaps, comparisons, exceptions and context yourself. Choose one supported finding or a neutral subject if evidence is weak. Explicitly supply the headline, useful subtitle or caveat, colors, matching bold fragments and purposeful annotations. No automatic insights. Honor neutral choices and references. '
+  const editorial = 'Editorial by default, even on simple prompts. You own ALL analysis and decisions. Before choosing options or drafting, load plan_chart or prepare_chart for editorial scenarios, typography and color. Assign visual roles yourself. Reuse colors via paletteIndex in highlights and check rendered contrast. Verify data, units, gaps, comparisons, exceptions and context yourself. Choose one supported finding or a neutral subject if evidence is weak. Explicitly supply the headline, useful subtitle or caveat, colors, matching bold fragments and purposeful annotations. No automatic insights. Honor neutral choices and references. '
   const routing = editorial+'Default for NEW charts: call analyze_data and wait for the user to choose, even for a clear goal like price trends, comparison, or structure. A goal is not a chart type. For data you find online, first verify sources and units, then pass the actual table to analyze_data. Never preselect a type on the user’s behalf. Skip only for an explicitly named type, a user selection, reference reproduction or explicit delegation. Edit existing charts directly.'
   const resources = [previewOrigin, 'https://fonts.googleapis.com', 'https://fonts.gstatic.com']
   const server = new McpServer({
-    name: 'viiiz', title: 'Виииз', version: '1.29.0',
+    name: 'viiiz', title: 'Виииз', version: '1.30.0',
     icons: [{ src: previewOrigin + '/viiiz-mcp.png', mimeType: 'image/png', sizes: ['256x256'] }],
   }, {instructions:routing})
   registerExampleTools(server)

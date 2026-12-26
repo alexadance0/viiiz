@@ -15,7 +15,7 @@ export const emphasis = z.strictObject({
   count:z.number().int().min(1).max(100).optional(), accent:hex.optional(), neutral:hex.optional(),
   labels:z.boolean().optional(), thresholds:z.array(z.number()).min(1).max(12).optional(),
   colors:z.array(hex).min(2).max(13).optional(),
-}).nullable().optional().describe('top/bottom count N ranks observations by Y series, others muted. focus highlights a series. scale uses editor numeric scale, bins disables it and uses increasing thresholds with N+1 colors. null resets.')
+}).nullable().optional().describe('top/bottom count N ranks observations by Y series, others muted. focus highlights a series with accent, neutral colors peers unless overridden in seriesStyles. scale uses editor numeric scale, bins disables it and uses increasing thresholds with N+1 colors. null resets.')
 export function highlight(config: ChartConfig, table: DataTable, rule: NonNullable<z.infer<typeof emphasis>>, fixedWidth=false, styles:ChartConfig['seriesStyles']={}) {
   const { mode, count=3, accent='#0069A6', neutral='#B6BEC7', labels=true, thresholds, colors } = rule
   const fields = config.yFields
@@ -33,7 +33,7 @@ export function highlight(config: ChartConfig, table: DataTable, rule: NonNullab
   config.seriesStyles = { ...config.seriesStyles }
   for (const [index,name] of fields.entries()) {
     const color = name===field ? (mode==='focus' ? accent : neutral)
-      : ['#858A92','#A68978','#819D91','#968CA6','#868E9D','#AA925C'][index%6]
+      : styles?.[name]?.color ?? rule.neutral ?? ['#858A92','#A68978','#819D91','#968CA6','#868E9D','#AA925C'][index%6]
     const style = { ...config.seriesStyles[name], color }
     if(mode==='focus' && fields.length>1 && ['line','step-line','spline'].includes(config.kind)){
       // AddTwo 32/36. Keep explicit choices, including hidden markers.

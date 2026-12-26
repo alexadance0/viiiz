@@ -13,7 +13,8 @@ const fixes = {
   dense:'Increase spacing or show fewer tick labels, retaining endpoints',
   wording:'Rewrite dot-separated headings or annotations as natural phrases. Keep explicit user text, formulas and units unchanged.',
   orphan:'Rebalance the title with an explicit line break',
-  contrast:'Darken light text or adjust the note background',
+  contrast:'Check foreground against the actual background. Choose a more legible shade or change the fill.',
+  hierarchy:'Check whether the subtitle competes with the title at reading size.',
   faint:'Increase area opacity or darken its fill',
   noteData:'Move the note to a clear region or shorten it. Check the target against the PNG.',
   arrowText:'Move the note or change the departure side and handles',
@@ -93,6 +94,31 @@ export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,char
       return sum+weight*(u<=.04045?u/12.92:((u+.055)/1.055)**2.4)
     },0)
   }
+  function checkInk(label:string, ink:string, background?:string) {
+    const px=colors(ink,1,background)
+    const ratio=(luminance(px,0)+.05)/(luminance(px,4)+.05)
+    if(Math.max(ratio,1/ratio)<3) report('contrast',label.slice(0,42))
+  }
+  // Inspect authored styles, including opaque highlights on either theme.
+  // Read markup in an inert template, never add it to the chart.
+  const template=document.createElement('template')
+  for(const field of ['title','subtitle','note','source'] as const){
+    const visible={title:config.showTitle!==false,subtitle:config.showSubtitle,note:config.showNote,source:config.showSource}
+    if(!visible[field] || !config[field]) continue
+    const base=config[`${field}Text`]
+    const html=config[`${field}Html`]
+    if(!html) checkInk(field,base.color)
+    else {
+      template.innerHTML=html
+      for(const node of template.content.childNodes){
+        if(!node.textContent?.trim()) continue
+        const style=(node as HTMLElement).style
+        checkInk(field+' '+node.textContent,style?.color||base.color,style?.backgroundColor)
+      }
+    }
+  }
+  if(config.showTitle!==false && config.title && config.showSubtitle && config.subtitle &&
+    config.subtitleText.size>=config.titleText.size) report('hierarchy','title','subtitle')
   for(const el of canvas.querySelectorAll<HTMLElement>('[data-annotation-id]')){
     const id=el.dataset.annotationId!
     heights[id]=el.offsetHeight
@@ -108,9 +134,7 @@ export function audit(canvas:HTMLElement,config:ChartConfig,table:DataTable,char
       range.selectNodeContents(node)
       fragments.push(...range.getClientRects())
       const style=getComputedStyle(node.parentElement)
-      const px=colors(style.color,1,getComputedStyle(el).backgroundColor)
-      const ratio=(luminance(px,0)+.05)/(luminance(px,4)+.05)
-      if(Math.max(ratio,1/ratio)<3) report('contrast',value.slice(0,42))
+      checkInk(value,style.color,node.parentElement.style.backgroundColor || getComputedStyle(el).backgroundColor)
     }
     // Merge inline fragments into one box per visual line.
     const lines:DOMRect[]=[]

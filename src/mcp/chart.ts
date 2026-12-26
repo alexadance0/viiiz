@@ -1,4 +1,4 @@
-import { highlights, styledText } from './accents'
+import { highlights, palette, styledText } from './accents'
 import { z } from 'zod'
 import { axisDefaults, gridDefaults, isBarChart, isPointComparisonChart, isDistributionChart, isScatterChart } from '../core/chartKinds'
 import { getChartPlugin } from '../core/chartRegistry'
@@ -20,7 +20,7 @@ const measure = z.union([z.number().finite(), z.string().trim().min(1).max(100)]
 export const chartInput = {
   exampleId: z.string().min(1).max(64).nullable().optional().describe('Matching kind from search_examples. Applies palette and basic styling only. Supply your own emphasis, composition, roles and annotations. Null clears the reference.'),
   elements, callouts, composition, emphasis,
-  titleHighlights: highlights, subtitleHighlights: highlights, noteHighlights: highlights,
+  titleHighlights: highlights, subtitleHighlights: highlights, noteHighlights: highlights, sourceHighlights: highlights,
 
   period: z.strictObject({mode:z.enum(['band','line','gap']).optional().describe('For a verified event use line with identical from and to at an observed date. For a known duration use band. For verified missing observations use gap with observed dates immediately before and after the gap. Always label the event.'),opacity:z.number().min(0).max(1).optional(),from:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),to:z.string().regex(/^\d{4}(-\d{2}(-\d{2})?)?$/),label:z.string().max(100).optional(),color:z.string().regex(/^#[0-9a-f]{6}$/i).optional()}).nullable().optional().describe('Shade an inclusive date range on a time line, dual-axis or vertical bar chart, e.g. 2020 through 2022. Specify actual observed dates or years. Never guess event bounds.'),
   title: z.string().trim().min(1).max(120).describe('Write a natural headline stating the supported finding or subject. No bullet or middle-dot separators. Preserve verbatim user wording.'),
@@ -34,7 +34,7 @@ export const chartInput = {
   xFormat: z.enum(['auto', 'year', 'date', 'number', 'text']).optional().describe('Data format for X: year for annual observations, date for dates, number for quantitative data, text for categories; defaults to auto'),
   xStep: z.number().int().min(1).max(1000).optional().describe('Calendar step on dates (years for annual series), otherwise every Nth label. Omit for automatic spacing'),
   ySuffix: z.string().max(30).optional().describe('Suffix displayed on Y-axis labels, e.g. % for values already expressed as percentages'),
-  colors: z.array(z.string().regex(/^#[0-9a-fA-F]{6}$/)).min(1).max(20).optional().describe('Distinct series colors as hex codes'),
+  colors: palette,
   settings: z.record(z.string(), z.unknown()).optional().describe('Optional editor chart setting keys and values from get_chart_settings; cannot change data bindings or chart type'),
   rows: z.array(z.object({ x: z.union([z.string().max(200), z.number().finite()]), y: measure.optional(), values: z.array(measure).max(20).optional() })).min(1).max(1000).optional().describe('Observations in display order: use y for one series, or values for multiple series; null means missing'),
 }
@@ -128,22 +128,23 @@ function buildChart(input: ChartInput) {
   }
   if (config.kind === 'calendar-heatmap') config.calendarHeatmapLayout = resolveCalendarLayout(table, xField, measures[0], config.calendarHeatmapLayout)
   config.elementStyles = { ...config.elementStyles }
-  config.titleHtml = styledText(config.title, input.titleHighlights)
+  config.titleHtml = styledText(config.title, input.titleHighlights, colors)
   if (settings?.subtitle && settings.showSubtitle == null) config.showSubtitle = true
   if (settings?.note && settings.showNote == null) config.showNote = true
-  if (input.subtitleHighlights) config.subtitleHtml = styledText(config.subtitle,input.subtitleHighlights)
-  if (input.noteHighlights) config.noteHtml = styledText(config.note,input.noteHighlights)
+  if (input.subtitleHighlights) config.subtitleHtml = styledText(config.subtitle, input.subtitleHighlights, colors)
+  if (input.noteHighlights) config.noteHtml = styledText(config.note, input.noteHighlights, colors)
+  if (input.sourceHighlights) config.sourceHtml = styledText(config.source, input.sourceHighlights, colors)
   config.annotations = [...config.annotations]
   config.decorations = [...(config.decorations ?? [])]
   const ranked = input.emphasis ? highlight(config, table, input.emphasis, settings?.canvasWidth != null, settings?.seriesStyles) : []
   if (settings?.showLegend != null) config.showLegend = settings.showLegend
-  addDetails(config, table, [...ranked,...(input.elements ?? [])], input.callouts)
+  addDetails(config, table, [...ranked,...(input.elements ?? [])], input.callouts, colors)
   const grid = input.composition
   if (grid) {
     const { columns, panels, gap = 18, ...layout } = grid
     const rows = Math.ceil(panels.length / columns)
     const panelConfigs = panels.map((panel, i) => {
-      const child = buildChart({ ...panel, table: typed, ySuffix: input.ySuffix, colors: input.colors,
+      const child = buildChart({ ...panel, table: typed, ySuffix: input.ySuffix, colors: panel.colors ?? input.colors,
         settings: { titleText: { ...config.titleText, size: 23 }, ...panel.settings } })
       return { id: 'panel-' + i, config: child.config }
     })
